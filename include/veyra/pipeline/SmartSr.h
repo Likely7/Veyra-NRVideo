@@ -217,17 +217,14 @@ inline constexpr std::array<uint32_t,22> kSmartSrCandidates{540,576,648,720,810,
     1296,1350,1440,1512,1584,1620,1728,1800,1872,1944,2016};
 // One more probe behind the candidates: half the source height through the aligned scaler.
 inline constexpr size_t kSmartSrAlignedProbe=kSmartSrCandidates.size();
-// Behind it the lowest candidates again, through the Lanczos-2 scaler. Up to half of a 4K
-// source; the last one only tells whether the next height up fits worse.
+// Behind it the candidates again, through the Lanczos-2 scaler.
 inline constexpr size_t kSmartSrSharpProbe=kSmartSrAlignedProbe+1;
-inline constexpr size_t kSmartSrSharpHeights=10;  // 540 .. 1152
-inline constexpr size_t kSmartSrProbes=kSmartSrSharpProbe+kSmartSrSharpHeights;
+inline constexpr size_t kSmartSrProbes=kSmartSrSharpProbe+kSmartSrCandidates.size();
 // The probe that measures this height with this scaler; kSmartSrProbes when none does.
 inline size_t smartSrProbeOf(uint32_t height,SmartSrScaler scaler){
     if(scaler==SmartSrScaler::Aligned2x)return kSmartSrAlignedProbe;
     const size_t at=size_t(std::find(kSmartSrCandidates.begin(),kSmartSrCandidates.end(),height)-kSmartSrCandidates.begin());
-    if(scaler==SmartSrScaler::Lanczos2)return at<kSmartSrSharpHeights?kSmartSrSharpProbe+at:kSmartSrProbes;
-    return at<kSmartSrCandidates.size()?at:kSmartSrProbes;
+    return at==kSmartSrCandidates.size()?kSmartSrProbes:scaler==SmartSrScaler::Lanczos2?kSmartSrSharpProbe+at:at;
 }
 inline constexpr uint32_t kSmartSrProbeRows=96;
 inline constexpr uint32_t kSmartSrProbeInterval=30;  // frames between probes
@@ -281,12 +278,12 @@ inline constexpr double kSmartSrMinDeviation=0.008;
 // height: the same once the rise is a knee.
 struct SmartSrVerdict { uint32_t height=0; double knee=1.0,notch=1.0; bool spatial=false; uint32_t fit=0;
                         SmartSrScaler scaler=SmartSrScaler::Bilinear; };
-// One scaler's error curve over the first n candidates. cut: there are more candidates above
-// the last one, so it cannot be chosen, only tell whether it fits worse than the one below.
-template<size_t n> inline SmartSrVerdict smartSrDecideCurve(const std::array<double,n>& errors,bool cut=false){
-    SmartSrVerdict v;
+// One scaler's error curve over the candidates.
+using SmartSrErrors=std::array<double,kSmartSrCandidates.size()>;
+inline SmartSrVerdict smartSrDecideCurve(const SmartSrErrors& errors){
+    SmartSrVerdict v;constexpr size_t n=kSmartSrCandidates.size();
     double best=-1e30;size_t at=n;
-    for(size_t i=0;i+1+size_t(cut)<n;++i){
+    for(size_t i=0;i+1<n;++i){
         if(!(errors[i+1]<=0.02)||!std::isfinite(errors[i]))continue;  // the fit at the render height stays under 2%
         const double rise=std::log10(std::max(errors[i],1e-7))-std::log10(std::max(errors[i+1],1e-7));
         if(rise>best){best=rise;at=i;}
@@ -310,16 +307,15 @@ template<size_t n> inline SmartSrVerdict smartSrDecideCurve(const std::array<dou
 // Measured: x61 and more on that picture, at most x2.3 on every other one (native,
 // bilinear from all candidates, HDR10 and SDR captures, almost flat pictures).
 inline constexpr double kSmartSrAlignedKnee=3.0,kSmartSrAlignedWeakKnee=2.5;
-using SmartSrSharpErrors=std::array<double,kSmartSrSharpHeights>;
-inline SmartSrSharpErrors smartSrNoSharpErrors(){SmartSrSharpErrors e;e.fill(std::numeric_limits<double>::quiet_NaN());return e;}
+inline SmartSrErrors smartSrNoErrors(){SmartSrErrors e;e.fill(std::numeric_limits<double>::quiet_NaN());return e;}
 // The bilinear curve against the Lanczos-2 one: the same rules for both, and where both tell
 // something the one that fits better. Exactly 2x stays bilinear: there its inverse explains a
 // Lanczos-2 picture too (knee x5 and more on every test picture).
-inline SmartSrVerdict smartSrDecideSharp(const std::array<double,kSmartSrCandidates.size()>& errors,const SmartSrSharpErrors& sharp,uint32_t halfHeight){
+inline SmartSrVerdict smartSrDecideSharp(const SmartSrErrors& errors,const SmartSrErrors& sharp,uint32_t halfHeight){
     const auto v=smartSrDecideCurve(errors);
-    auto s=smartSrDecideCurve(sharp,true);s.scaler=SmartSrScaler::Lanczos2;
+    auto s=smartSrDecideCurve(sharp);s.scaler=SmartSrScaler::Lanczos2;
     if(!s.fit||s.fit==halfHeight)return v;
-    const auto errorAt=[](const auto& curve,uint32_t height){
+    const auto errorAt=[](const SmartSrErrors& curve,uint32_t height){
         return curve[size_t(std::find(kSmartSrCandidates.begin(),kSmartSrCandidates.end(),height)-kSmartSrCandidates.begin())];
     };
     const double fit=errorAt(sharp,s.fit);
@@ -329,17 +325,17 @@ inline SmartSrVerdict smartSrDecideSharp(const std::array<double,kSmartSrCandida
     if(v.spatial&&(!s.spatial||!(fit<errorAt(errors,v.height))))return v;
     return s.spatial||s.knee>v.knee?s:v;
 }
-inline SmartSrVerdict smartSrDecide(const std::array<double,kSmartSrCandidates.size()>& errors,
+inline SmartSrVerdict smartSrDecide(const SmartSrErrors& errors,
                                     double aligned=std::numeric_limits<double>::quiet_NaN(),uint32_t alignedHeight=0,
-                                    const SmartSrSharpErrors& sharp=smartSrNoSharpErrors()){
+                                    const SmartSrErrors& sharp=smartSrNoErrors()){
     const auto v=smartSrDecideSharp(errors,sharp,alignedHeight);
     const auto same=std::find(kSmartSrCandidates.begin(),kSmartSrCandidates.end(),alignedHeight);
     if(same==kSmartSrCandidates.end()||!(aligned<=0.02))return v;
     const size_t at=size_t(same-kSmartSrCandidates.begin());
     if(!std::isfinite(errors[at]))return v;
-    // A lower render height that fits better is the render; detail at 720 lines also gains
-    // from the aligned filter at 1080.
-    if(v.spatial&&v.height<alignedHeight){
+    // Another render height that fits better is the render: detail at 720 lines and soft
+    // Lanczos-2 pictures from above 1080 also gain from the aligned filter at 1080.
+    if(v.spatial&&(v.height<alignedHeight||v.scaler==SmartSrScaler::Lanczos2)){
         const size_t own=size_t(std::find(kSmartSrCandidates.begin(),kSmartSrCandidates.end(),v.height)-kSmartSrCandidates.begin());
         if((v.scaler==SmartSrScaler::Lanczos2?sharp[own]:errors[own])<aligned)return v;
     }
@@ -431,7 +427,7 @@ inline double smartSrKnotsStart(double ratio){return ratio<=0.5?0.55:std::max(0.
 inline double smartSrKnotsKeep(double ratio){return std::max(0.12,0.55*smartSrKnotsStart(ratio));}
 // The candidate nearest to the height the knots show, none when they do not show one.
 // errors: as for smartSrDecide. leastHeight: RTX Video SR enlarges up to 4x.
-inline SmartSrTarget smartSrNearest(const SmartSrKnots& knots,const std::array<double,kSmartSrCandidates.size()>& errors,
+inline SmartSrTarget smartSrNearest(const SmartSrKnots& knots,const SmartSrErrors& errors,
                                     uint32_t leastHeight=0,SmartSrTarget current={}){
     constexpr size_t n=kSmartSrCandidates.size();
     if(!(knots.strength>=smartSrKnotsKeep(knots.ratio)))return {};

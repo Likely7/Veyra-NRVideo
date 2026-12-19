@@ -1260,6 +1260,7 @@ private:
     ComputePass workReducePass_;   // source -> display-capped preview extent
     bool srResolveSrgb_ = false; // Sampling the SDR SR result decodes sRGB before filtering.
     ComputePass smartSrPass_;                   // SmartSrReduce: descale rows / columns
+    ComputePass smartSrRestorePass_;            // SmartSrRestore: SR's change on the render
     ComputePass smartSrProbeReducePass_, smartSrProbeResidualPass_;
     ComputePass smartSrKnotsPass_;              // SmartSrKnots: render heights that are no candidate
     ComputePass smartSrWhitePass_;              // SmartSrWhite: brightness bins behind the probe statistics

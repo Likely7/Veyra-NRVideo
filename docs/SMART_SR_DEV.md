@@ -61,7 +61,8 @@ Smart SR is therefore its own switch on the single SR pass.
   (scRGB) sources and HDR tone-mapped to SDR at ingest keep the ordinary path.
   HdrVideoSrRestore takes the extent of its base and proxy input from root
   constants [5]/[6] (0: whole texture, as every other caller binds), so the HDR
-  restore samples only the render extent. If smart SR cannot run on a raw frame
+  restore samples only the render extent. Smart SR itself restores with
+  SmartSrRestore, HDR10 and SDR. If smart SR cannot run on a raw frame
   at the work size, the frame is copied as without smart SR.
 - Order: SR has to read the source's own scaled picture. In list mode without
   NR anti-aliasing normally runs at source size ahead of SR; with smart SR it
@@ -461,6 +462,112 @@ Play test (2026-12-19, play-test builds A and C side by side, C being this): C p
 on HOME, the settings page and The Witcher 3 (render found at 1920x1080 aligned 2x;
 the white followed the scenes between 290 and 941 nits).
 
+### Against a page drawn natively in 4K (2026-12-20)
+
+A 1440-line game (Lanczos-2) showed uneven, stepped text with smart SR on. Until here the
+console's own 4K picture was the measure. It is not the goal: it enlarges in PQ codes, which
+thins light strokes and fattens dark ones. `res-probe/home/title/truth.py` draws one page of
+text at 15360x8640 and reduces it to what a game draws natively in 4K and at 1440, 1080 and
+720 lines (coverage mixed in sRGB codes; light, dark, grey, outlined and slanted strokes;
+`ctruth.py`: coloured ones). Luma error against the native page, sRGB codes of 300 nits,
+quality 4:
+
+| | console | restore until now | RTX Video SR itself | now |
+|---|---|---|---|---|
+| 1440 lines | 25.9 | 24.7 | 14.6 | 15.3 |
+| 1080 lines | 47.6 | 33.8 | 21.1 | 22.9 |
+| 720 lines | 57.9 | 53.9 | 46.0 | 47.4 |
+| light the strokes have, native = 100 % (1440) | 82-113 % | 63-121 % | 95-105 % | 90-107 % |
+| stroke strength varies along a stroke (1440) | 1.2 % | 4.1 % | 2.7 % | 2.9 % |
+
+The restore took most of SR's gain back. Three causes, all in `SmartRestore` (now `Restore` in
+`SmartSrRestore.hlsl`, the shader smart SR has for itself since then):
+
+- The base was mixed in PQ codes, SR's reference in sRGB codes. On an edge the difference of
+  the two stayed behind, in step with the render's pixels. Both are now mixed in sRGB codes.
+- The 5x5 mean put back the light of that PQ base, so also its wrong stroke weight. Dropped.
+- The bound of the nearest four render pixels cut thin slanted strokes from pixel to pixel.
+  It is the 4x4 render pixels around now, which still keeps SR's rims and dots out.
+
+On the settings page and HOME dark text now has 66-84 % of the console's weight (grey note
+51 %) at 97-109 % of its width. The native page has 72-79 % of the console's weight for dark
+text at 1080 lines, the new restore 79-82 %, the old one 93-96 %. Grey text on white is the one
+band that got worse against native at 1440 lines (RGB error 26 against 22). Flat pages stay at
+0 nit sd.
+
+Taking only SR's luma keeps neutral text neutral, but coloured text then has the colour error of
+the capture's 4:2:0 chroma (42.5 against 33.0 with SR's colour, 39.1 before), so the colour is
+taken too.
+
+The mode matters as well: high bitrate 19 keeps the render's small steps on slanted strokes,
+quality 4 smooths them (the game's text, rms off a straight line in 4K pixels: off 0.195,
+quality 19 0.219, quality 4 0.177).
+
+### The weight of dark text (2026-12-20)
+
+Native or not, dark text at 66-84 % of the console's weight (the section above) looks faint on a
+white page beside the picture without SR. On a settings page two thirds of the loss are thinner
+strokes, one third is the page next to them, which SR makes brighter (bright rim 8 -> 16 % of the
+ink). Adding the missing light back as a mean, as the old restore did, makes strokes uneven.
+
+`SmartSrRestore.hlsl` moves the edges instead: each pixel goes towards the darkest of the 3x3
+around it, by the share that brings the light of the neighbourhood (gaussian, sigma 2 px) back to
+the source picture's. Only where the neighbourhood has no bright skew (third moment of the luma
+in sRGB codes, window of 12 px), so light text on dark keeps what SR gives it. Quality 4, light
+the strokes take, the source picture = 100 %:
+
+| | before | now | native 4K |
+|---|---|---|---|
+| settings, labels and menu | 66-70 % | 94-96 % | |
+| settings, grey note | 51 % | 92 % | |
+| test page, dark text, 1440 / 1080 / 720 lines | 92-97 / 80-84 / 89-94 % | 101-103 / 100-101 / 102-103 % | 89-92 / 74-83 / 77-84 % |
+| test page, light text, 1440 / 1080 / 720 lines | 104-108 / 127-153 / 110-115 % | 104-107 / 119-142 / 106-111 % | 109-117 / 135-169 / 132-163 % |
+| strength varies along dark strokes, 1440 / 1080 lines | 4.6 / 3.7 % | 3.2 / 2.5 % | |
+
+The price: dark text is further from a native page than SR's own (RGB error at 1080 lines, black on
+white 13.1 -> 18.8, the restore before that 18.2). The steps on slanted strokes stay (0.177 -> 0.175).
+Flat pages stay at 0 nit sd. SR stage 5.07 -> 5.75 ms (1080 -> 4K, quality 4, RTX 5070 Ti).
+
+White shapes on black (the letters in the A and B buttons, the holes in the controller icon) are
+larger than without SR: their size in the render is 100 %, the console's picture has 85-90 % of
+it, this restore 96-99 %. The console's PQ enlargement shrinks them, so they are left as they are.
+The same holds for thin light lines in pictures (gold ring of a user icon: contrast 84 % of the
+render's without SR, 94 % with it). Game covers reduced back to 1080 lines differ from the render
+by 7-11 codes rms without SR and by 4-6 with it.
+
+Tried: the weight of a bilinear enlargement in PQ codes as the goal (111-114 % at 1440 lines, where
+the console uses Lanczos-2), a brightness threshold in place of the skew (light text on a dark green
+page lost 27 %), box means of 7 and 9 px (dark strokes less even).
+
+### The same restore on SDR (2026-12-20)
+
+SDR showed SR's output as it was. It had the same faults in a weaker form: dark text at 79-88 % of
+the source picture's weight (the console enlarges sRGB codes there, which thickens dark strokes
+less than PQ), grey strokes with near-black parts, rims beside edges and grain in smooth areas.
+
+With a found render SDR now takes `SmartSrRestore.hlsl` too: root constant [7] is 0, the base is
+the render's own sRGB codes and there is no knee. On native 1.8.3.0 SR reads and writes 10 bits,
+which costs nothing (SR stage 0.2-0.5 ms shorter than with 8 bits). Without a found render SDR
+keeps the ordinary pass.
+
+No capture in SDR was at hand: the pictures are the HDR10 ones, descaled, coded as 8-bit sRGB and
+enlarged in those codes (bilinear at 1080 lines, Lanczos-2 at 720 and 1440), read as 8-bit RGB
+(`veyra_sr_quality_tests OUT smart-sdr RAW`). Quality 4, the source picture = 100 %:
+
+| | before | now |
+|---|---|---|
+| settings, labels and menu | 79-88 % | 98-100 % |
+| settings, grey note | 83 % | 98 % |
+| settings at high bitrate (19) | | 98-101 % |
+| test page, dark text, 1440 / 1080 / 720 lines | 89-92 / 83-89 / 91-93 % | 101 / 99-100 / 101-102 % |
+| test page, light text, 1440 / 1080 / 720 lines | 105-109 / 119-136 / 106-109 % | 102-105 / 111-122 / 102-104 % |
+| pixels over 4 codes past the render around them, test page 1080 / HOME | 5.8 / 1.2 % | 0.6 / 0.3 % |
+| grain in smooth areas (luma codes rms), 1440p game / 720p game / HOME | 0.81 / 0.65 / 0.73 | 0.52 / 0.42 / 0.54 |
+| SR stage 720 / 1080 / 1440 lines (RTX 5070 Ti) | 2.5 / 4.6 / 8.2 ms | 3.3 / 5.3 / 8.4 ms |
+
+The price is the one of HDR10: black text on white is further from a native page than SR's own
+(RGB error at 1080 lines 12.3 -> 16.3).
+
 ## Losing the height in a blurred menu (2026-12-19)
 
 A game rendered at 720p was found at once (knee x4.4, notch x2.1). Opening its menu, where
@@ -603,7 +710,7 @@ not find sharp enlargements up to half the source (see the Lanczos-2 section for
 at a candidate height); above it sharp ones can pass for bilinear. Tested with
 pictures enlarged on purpose, not with a game that renders at such a height.
 
-## 720p enlarged with Lanczos-2 (2026-12-20)
+## Pictures enlarged with Lanczos-2 (2026-12-20)
 
 A Switch game's 720p title screen on Switch 2 (HDR10, F7 of play-test D) stayed passed
 through: the bilinear fit of 720 lines had knee x2.8-3.1 and notch x1.3, below the rules, and
@@ -619,39 +726,57 @@ from the capture, the same on both axes, against Lanczos-2:
 
 Whether the console or the game enlarges is not known.
 
-**Detection.** Nine candidates, 540 to 1080 lines, are also probed with Lanczos-2
-(`SmartSrScaler::Lanczos2`, "sharp" in the log); 1152 is measured only for the notch of 1080.
-The same rules apply to both curves, and the better fit names the scaler (`smartSrDecideSharp`).
-Two cases are settled by hand:
+**Detection.** Every candidate is also probed with Lanczos-2 (`SmartSrScaler::Lanczos2`,
+"sharp" in the log). The same rules apply to both curves, and the better fit names the scaler
+(`smartSrDecideSharp`). Two cases are settled by hand:
 
 - 1080 lines in a 4K picture stay with the bilinear or aligned inverse, which explains a
   Lanczos-2 picture there too.
-- A spatial fit below 1080 lines wins over the aligned 2x one when its error is smaller:
-  detail at 720 lines also gains from the aligned filter.
+- A spatial fit below 1080 lines, or a Lanczos-2 one above, wins over the aligned 2x one when
+  its error is smaller: detail at 720 lines and soft pictures above 1080 also gain from the
+  aligned filter.
 
-A probe round has 33 probes instead of 23 and takes 11 frames instead of 8, still three per
-frame. In a simulation of random height changes every 20 to 300 frames this does not change
-how often a moving height is switched.
+Simulated: native 4K text, as it is and blurred, reduced to 720-1728 lines, with three
+degrees of softness, with and without grain, and enlarged again (143 pictures). Right height
+and scaler:
 
-**Descaling.** The inverse has 28 taps like the others (recovers an interior signal to 9e-6,
-noise gain 0.83). The capture has the halos cut off at black, where the inverse overshoots (up
-to 37 of 1023 codes), so the result is kept within the source samples around it, as for a
-height that is not the render's.
+| Enlarged with | without Lanczos-2 above 1080 | with it |
+| --- | --- | --- |
+| Lanczos-2, 1260-1728 lines | 0 of 44 | 38 of 44 |
+| Lanczos-2, 720 and 900 lines | 22 of 22 | 22 of 22 |
+| bilinear, 720-1728 lines | 64 of 66 | 64 of 66 |
+
+Without it, sharp 1260-1728-line pictures were taken for bilinear ones of the same height
+(edges 6-20 % too steep after descaling) and soft ones were passed through or taken for 1080
+lines. The eight full-size F7 pictures at hand give the same verdict either way.
+
+A probe round has 45 probes instead of 23 and takes 15 frames instead of 8, still three per
+frame. In a simulation of random height changes every 20 to 300 frames the height in use was
+too low, or smart SR off, for about 3 % more of the time at most.
+
+**Descaling.** The inverse has 28 taps like the others (recovers an interior signal to 9e-6;
+noise gain 0.57 at 540 lines to 1.33 at 2016, below the bilinear inverse at every height). The
+capture has the halos cut off at black, where the inverse overshoots (up to 37 of 1023 codes),
+so the result is kept within the source samples around it, as for a height that is not the
+render's.
 
 | Title screen, saved frame | before | now |
 | --- | --- | --- |
 | knee / notch | x2.9 / x1.3 | x6.5 / x3.0 |
 | smart SR | pass-through | 1280x720, Lanczos-2 |
 
-Play test of build E (the same game, live, HDR10): `render 1280x720 sharp (knee x6.3 notch
-x3.0)`, and the height was kept for the next 80 probes (knee up to x18.3) with no vote against it.
+Play test of build E (Lanczos-2 up to 1080 lines; the same game, live, HDR10): `render 1280x720
+sharp (knee x6.3 notch x3.0)`, and the height was kept for the next 520 probes (knee x5.5 to
+x18.3) with no vote against it. In SDR it was found as well (knee x3.9 to x6.3).
 
 The thin light outlines around bright letters on a dark ground come from VSR: the same
 720-line picture enlarged bilinearly, which takes the bilinear path, has them equally (a ring
 around the letters: 2.21 and 2.24 nits, 1.62 in the capture).
 
-Limits: above 1080 lines only bilinear is probed. Dark 8-bit pictures can stay below the rules
-(knee x2.9 at 35 % brightness).
+Limits: above 1080 lines this is only tested on simulated pictures. A Lanczos-2 picture from a
+height that is no candidate (600, 960, 1200 lines) is found by its knots or not at all, and one
+from 540 lines counts as 1080, since no candidate below 540 gives it a knee. Dark 8-bit pictures
+can stay below the rules (knee x2.9 at 35 % brightness).
 
 ## Dynamic resolution (2026-12-20)
 
@@ -691,7 +816,8 @@ allows 16.7 ms:
 | 1836 | 1872 | 16.4 / 19.2 ms | 22.3 / 24.7 ms |
 
 A change of the height costs up to 5-6 ms once (900 / 1020 / 1200 lines in turn: 9.3 to
-14.4 ms at quality 4, 12.1 to 17.7 ms at 19).
+14.4 ms at quality 4, 12.1 to 17.7 ms at 19). The first frame smart SR runs on takes about 50 ms
+more: RTX Video SR sets itself up there.
 
 ## The limit (2026-12-20)
 

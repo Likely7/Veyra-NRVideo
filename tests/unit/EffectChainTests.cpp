@@ -1855,20 +1855,21 @@ static void testSmartSr(){
         check(std::abs(even-1.0)<1e-12&&std::abs(odd-1.0)<1e-12&&pipeline::smartSrAlignedWeight(200,97)==pipeline::smartSrAlignedWeight(200,103)&&
               pipeline::smartSrAlignedWeight(201,100)==pipeline::smartSrAlignedWeight(201,101),"smart SR: both aligned phases are symmetric and sum to one");
         double sharpWorst=0.0,sharpGain=0.0,sharpNoise=0.0;bool sharpPhases=true;
-        for(size_t c=0;c<pipeline::kSmartSrSharpHeights;++c){
+        const auto noiseOf=[](const pipeline::SmartSrAxis& axis){double worst=0.0;for(const auto& taps:axis.taps){double square=0.0;for(const float t:taps)square+=double(t)*t;worst=std::max(worst,std::sqrt(square));}return worst;};
+        for(size_t c=0;c<pipeline::kSmartSrCandidates.size();++c){
             const auto e=pipeline::smartSrRenderExtent({3840,2160},pipeline::kSmartSrCandidates[c]);
             for(const auto& axis:{pipeline::smartSrInverseAxis(3840,e.width,SmartSrScaler::Lanczos2),pipeline::smartSrInverseAxis(2160,e.height,SmartSrScaler::Lanczos2)}){
                 sharpPhases=sharpPhases&&axis.q&&axis.q<=pipeline::kSmartSrMaxPhases&&axis.taps.size()==axis.q&&axis.scaler==SmartSrScaler::Lanczos2;
                 sharpWorst=std::max(sharpWorst,pipeline::smartSrSelfCheck(axis));
-                for(const auto& taps:axis.taps){double sum=0.0,square=0.0;for(const float t:taps){sum+=t;square+=double(t)*t;}
-                    sharpGain=std::max(sharpGain,std::abs(sum-1.0));sharpNoise=std::max(sharpNoise,std::sqrt(square));}
+                for(const auto& taps:axis.taps){double sum=0.0;for(const float t:taps)sum+=t;sharpGain=std::max(sharpGain,std::abs(sum-1.0));}
+                sharpNoise=std::max(sharpNoise,noiseOf(axis)/noiseOf(pipeline::smartSrInverseAxis(axis.highLength,axis.lowLength)));
             }
         }
-        std::printf("smart SR: largest Lanczos-2 inverse error %.3e, noise gain %.3f\n",sharpWorst,sharpNoise);
-        check(sharpPhases&&sharpWorst<1e-2&&sharpGain<1e-6&&sharpNoise<1.2,"smart SR: every sharp candidate inverts its Lanczos-2 upscale, keeps a flat picture and does not amplify noise");
+        std::printf("smart SR: largest Lanczos-2 inverse error %.3e, noise against the bilinear inverse x%.3f at most\n",sharpWorst,sharpNoise);
+        check(sharpPhases&&sharpWorst<1e-2&&sharpGain<1e-6&&sharpNoise<1.0,"smart SR: every sharp candidate inverts its Lanczos-2 upscale, keeps a flat picture and amplifies noise less than the bilinear inverse");
         check(pipeline::smartSrProbeOf(1080,SmartSrScaler::Aligned2x)==pipeline::kSmartSrAlignedProbe&&pipeline::smartSrProbeOf(540,SmartSrScaler::Bilinear)==0&&
-              pipeline::smartSrProbeOf(540,SmartSrScaler::Lanczos2)==pipeline::kSmartSrSharpProbe&&pipeline::smartSrProbeOf(1152,SmartSrScaler::Lanczos2)==pipeline::kSmartSrProbes-1&&
-              pipeline::smartSrProbeOf(1260,SmartSrScaler::Lanczos2)==pipeline::kSmartSrProbes&&pipeline::smartSrProbeOf(1000,SmartSrScaler::Bilinear)==pipeline::kSmartSrProbes,
+              pipeline::smartSrProbeOf(540,SmartSrScaler::Lanczos2)==pipeline::kSmartSrSharpProbe&&pipeline::smartSrProbeOf(2016,SmartSrScaler::Lanczos2)==pipeline::kSmartSrProbes-1&&
+              pipeline::smartSrProbeOf(1000,SmartSrScaler::Lanczos2)==pipeline::kSmartSrProbes&&pipeline::smartSrProbeOf(1000,SmartSrScaler::Bilinear)==pipeline::kSmartSrProbes,
               "smart SR: every height and scaler has its own probe");
     }
     {
@@ -1938,7 +1939,7 @@ static void testSmartSr(){
         };
         // The Lanczos-2 probes of the same row.
         const auto probeSharp=[](const std::vector<float>& row){
-            auto errors=pipeline::smartSrNoSharpErrors();
+            auto errors=pipeline::smartSrNoErrors();
             const uint32_t w=uint32_t(row.size());
             double s1=0.0,s2=0.0;for(const float v:row){s1+=v;s2+=double(v)*v;}
             for(size_t c=0;c<errors.size();++c){
@@ -1992,7 +1993,8 @@ static void testSmartSr(){
         for(size_t j=0;j<row.size();++j)row[j]=float(0.5+0.2*std::sin(double(j)*2.3)+0.2*std::sin(double(j)*0.41)*std::cos(double(j)*1.1));
         check(!pipeline::smartSrDecide(probe(row),probeAligned(row),1080,probeSharp(row)).spatial,"smart SR: native detail is no aligned or sharp upscale");
         // Lanczos-2, with the halos cut off at black as a console does (live 2026-12-20: 720p).
-        for(const auto& [height,sharp]:{std::pair{720u,true},std::pair{900u,true},std::pair{1080u,false},std::pair{720u,false}}){
+        for(const auto& [height,sharp]:{std::pair{720u,true},std::pair{900u,true},std::pair{1080u,false},std::pair{1260u,true},std::pair{1440u,true},std::pair{1728u,true},
+                                       std::pair{720u,false},std::pair{1440u,false}}){
             const uint32_t low=height*16/9;const bool lanczos=sharp||height==1080;std::vector<float> cut(row.size());
             // Irregular detail: a single tone also fits some higher bilinear candidate.
             const auto sample=[&](int i){const uint32_t x=uint32_t(std::clamp(i,0,int(low)-1));const uint32_t mixed=(x*2654435761u)^(x*x*40503u);
@@ -2085,12 +2087,11 @@ static void testSmartSr(){
             using pipeline::SmartSrScaler;
             const std::array<double,n> codes{6.41,6.09,4.96,2.93,3.40,3.04,2.84,2.39,1.86,1.87,1.56,1.51,1.41,1.10,1.08,.96,.91,.77,.74,.52,.41,.28};
             std::array<double,n> title{};for(size_t i=0;i<n;++i)title[i]=codes[i]*codes[i]/32400.0;
-            auto sharp=pipeline::smartSrNoSharpErrors();
-            const std::array<double,pipeline::kSmartSrSharpHeights> sharpCodes{5.96,5.49,4.45,1.73,3.02,2.73,2.49,2.08,1.88,1.66};
-            for(size_t i=0;i<sharp.size();++i)sharp[i]=sharpCodes[i]*sharpCodes[i]/32400.0;
+            const std::array<double,n> sharpCodes{5.97,5.50,4.46,1.75,3.03,2.74,2.50,2.09,1.89,1.67,1.43,1.35,1.29,.82,.99,.89,.85,.74,.70,.52,.42,.28};
+            std::array<double,n> sharp{};for(size_t i=0;i<n;++i)sharp[i]=sharpCodes[i]*sharpCodes[i]/32400.0;
             check(!pipeline::smartSrDecide(title).spatial,"smart SR: bilinear candidates alone do not find a Lanczos-2 720p upscale (live 2026-12-20)");
             auto s=pipeline::smartSrDecide(title,nan,1080,sharp);
-            check(s.height==720&&s.spatial&&s.scaler==SmartSrScaler::Lanczos2&&s.knee>6.0&&s.notch>3.0,"smart SR: the sharp candidates find it");
+            check(s.height==720&&s.spatial&&s.scaler==SmartSrScaler::Lanczos2&&s.knee>6.0&&s.notch>2.9,"smart SR: the sharp candidates find it");
             auto clear=upscaled;for(double& e:clear)e*=0.1;
             check(pipeline::smartSrDecide(clear,nan,1080,sharp).height==1080&&pipeline::smartSrDecide(title,nan,720,sharp).scaler==SmartSrScaler::Bilinear,
                   "smart SR: a better bilinear fit wins, and exactly 2x stays bilinear");
@@ -2104,6 +2105,12 @@ static void testSmartSr(){
             check(!s.spatial&&s.fit==720&&s.scaler==SmartSrScaler::Lanczos2&&!pipeline::smartSrVote(s,{}).height&&
                   pipeline::smartSrVote(s,{720,SmartSrScaler::Lanczos2})==pipeline::SmartSrTarget{720,SmartSrScaler::Lanczos2},
                   "smart SR: a weak sharp fit only holds the sharp scaler in use");
+            // A soft 1728-line picture enlarged with Lanczos-2 (simulated): the aligned 2x filter gains x3 there as well.
+            const std::array<double,n> softBilinear{3.19e-3,2.56e-3,1.51e-3,1.2e-3,5.0e-4,3.19e-4,3.01e-4,1.75e-4,5.38e-5,9.5e-5,5.93e-5,3.44e-5,4.01e-5,2.8e-5,2.46e-5,1.22e-5,1.1e-5,2.28e-6,4.23e-6,2.92e-6,3.37e-6,1.14e-6};
+            const std::array<double,n> softSharp{2.66e-3,1.96e-3,1.04e-3,5.55e-4,2.63e-4,1.57e-4,1.35e-4,6.98e-5,5.31e-5,3.68e-5,2.64e-5,2.06e-5,1.9e-5,1.15e-5,7.88e-6,7.92e-6,6.94e-6,2.04e-6,4.09e-6,3.0e-6,3.26e-6,1.16e-6};
+            s=pipeline::smartSrDecide(softBilinear,1.78e-5,1080,softSharp);
+            check(pipeline::smartSrDecide(softBilinear,1.78e-5,1080).scaler==SmartSrScaler::Aligned2x&&s.spatial&&s.height==1728&&s.scaler==SmartSrScaler::Lanczos2,
+                  "smart SR: a sharp fit above 1080 that is better than the aligned one wins");
         }
         std::array<double,n> flat{};flat.fill(1.0);
         check(!pipeline::smartSrDecide(flat).height,"smart SR: no fit under 2 % gives no render height");

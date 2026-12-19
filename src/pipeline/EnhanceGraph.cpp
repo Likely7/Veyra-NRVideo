@@ -1008,15 +1008,16 @@ bool EnhanceGraph::initialize(const EnhanceGraphDesc& desc, const std::atomic<bo
         veyra::log::info("smart-sr","not running: high bitrate and streaming need native nvngx_vsr 1.8.3.0");
     if(srEnabled_&&smartRuns){
         smartSrAuto_=true;
-        // HDR10 goes through the SDR-like proxy and SmartRestore, not native PQ10: on
+        // HDR10 goes through the SDR-like proxy and SmartSrRestore.hlsl, not native PQ10: on
         // Switch 2 HOME, SR on PQ codes left dark strokes on the page at 73-80 % of their
         // weight, bright ones on dark at 114-136 %, and grain on the flat page.
-        // The proxy goes in 10 bits on native 1.8.3.0: in 8 bits its rounding left a
-        // 0.75-0.86 nit sd pattern on the flat page.
+        // The proxy, and the render on SDR, go in 10 bits on native 1.8.3.0: in 8 bits the
+        // rounding left a 0.75-0.86 nit sd pattern on the flat HDR10 page.
+        videoSr10Bit_=vsr183Native_;
         if(desc.hdrWorking()){
             const float fixedWhite=smartSrHdrWhiteOverride();
             smartSrHdrWhiteAuto_=!(fixedWhite>0.0f);smartSrHdrWhite_=smartSrHdrWhiteLogged_=smartSrHdrWhiteAuto_?kSmartSrHdrWhite:fixedWhite;
-            hdrVideoSrPq10_=false;videoSr10Bit_=vsr183Native_;
+            hdrVideoSrPq10_=false;
             veyra::log::info("smart-sr",smartSrHdrWhiteAuto_
                 ?std::format("HDR10 through the {}-bit sRGB proxy, linear to 0.9 of a white that follows the picture ({:.0f}-{:.0f} nits)",
                     videoSr10Bit_?10:8,kSmartSrHdrWhite,kSmartSrHdrWhiteMax)
@@ -1031,12 +1032,12 @@ bool EnhanceGraph::initialize(const EnhanceGraphDesc& desc, const std::atomic<bo
         }
         const auto half=smartSrRenderExtent({srcW_,srcH_},srcH_/2);
         smartSrProbeAxes_.push_back(half.valid()&&half.height*2==srcH_?smartSrInverseAxis(srcW_,half.width,SmartSrScaler::Aligned2x):SmartSrAxis{});
-        for(size_t i=0;i<kSmartSrSharpHeights;++i){
-            const auto e=smartSrRenderExtent({srcW_,srcH_},kSmartSrCandidates[i]);
+        for(const uint32_t height:kSmartSrCandidates){
+            const auto e=smartSrRenderExtent({srcW_,srcH_},height);
             smartSrProbeAxes_.push_back(e.valid()?smartSrInverseAxis(srcW_,e.width,SmartSrScaler::Lanczos2):SmartSrAxis{});
         }
-        veyra::log::info("smart-sr",std::format("auto: {} candidate heights{}, sharp up to {}, {} rows every {} frames, source={}x{} work={}x{} coding={}; {} until {} equal verdicts",
-            candidates,smartSrProbeAxes_[kSmartSrAlignedProbe].taps.empty()?"":" and aligned 2x",kSmartSrCandidates[kSmartSrSharpHeights-2],kSmartSrProbeRows,kSmartSrProbeInterval,srcW_,srcH_,workW_,workH_,desc.hdrInput?"PQ (HDR10)":"sRGB",
+        veyra::log::info("smart-sr",std::format("auto: {} candidate heights, bilinear and sharp{}, {} rows every {} frames, source={}x{} work={}x{} coding={}; {} until {} equal verdicts",
+            candidates,smartSrProbeAxes_[kSmartSrAlignedProbe].taps.empty()?"":", aligned 2x",kSmartSrProbeRows,kSmartSrProbeInterval,srcW_,srcH_,workW_,workH_,desc.hdrInput?"PQ (HDR10)":"sRGB",
             desc.smartSrNativeCopy?"pass-through":"whole-source SR",kSmartSrProbeStreak));
         SmartSrTarget recalled;
         {
@@ -3517,6 +3518,7 @@ bool EnhanceGraph::createComputePasses()
     if (!densifyPass_.loadShader("NvofDensify.dxil", cs) ||
         !densifyPass_.create(context_.device(), cs, 14, 5, 2)) return false;
     if(desc_.hdrWorking()&&videoSrInput_&&(!hdrVideoSrPass_.loadShader("HdrVideoSrRestore.dxil",cs)||!hdrVideoSrPass_.create(context_.device(),cs,10,3,1)))return false;
+    if(smartSrAuto_&&videoSrInput_&&(!smartSrRestorePass_.loadShader("SmartSrRestore.dxil",cs)||!smartSrRestorePass_.create(context_.device(),cs,9,4,1)))return false;
     // Three-step SR: Lanczos-2 AA before and after RTX Video SR.
     if(srPrescaled_&&(!srPrescalePass_.loadShader("NrDownsample.dxil",cs)||!srPrescalePass_.create(context_.device(),cs,2,1,1)))return false;
     if(desc_.previewDisplayReduced&&
@@ -3802,6 +3804,16 @@ bool EnhanceGraph::createViews()
             stagedSrv(videoSrInput_.Get(),videoSrFmt,hdrVideoSrPass_,8);
             stagedSrv(videoSrOutput_.Get(),videoSrFmt,hdrVideoSrPass_,9);
         }
+    }
+    if(smartSrRestorePass_.pso){
+        // Base, proxy, SR result and the source picture: 0 from the render, 4 from the whole source.
+        for(UINT set=0;set<8;set+=4){
+            stagedSrv(set||!srPrescaled_?srStageInput():srPrescaled_.Get(),DXGI_FORMAT_R16G16B16A16_FLOAT,smartSrRestorePass_,set);
+            stagedSrv(videoSrInput_.Get(),videoSrFmt,smartSrRestorePass_,set+1);
+            stagedSrv(videoSrOutput_.Get(),videoSrFmt,smartSrRestorePass_,set+2);
+            stagedSrv(srStageInput(),DXGI_FORMAT_R16G16B16A16_FLOAT,smartSrRestorePass_,set+3);
+        }
+        makeUav(context_.device(),workRgba_.Get(),DXGI_FORMAT_R16G16B16A16_FLOAT,cpu(smartSrRestorePass_,8));
     }
     // G2b: source stage -> smaller working texture (0 SRV, 1 UAV).
     if(workReducePass_.pso){
@@ -5071,7 +5083,7 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
             const bool startNew=smartSrProbeCursor_==0&&(smartSrProbeFrames_++%kSmartSrProbeInterval==0);
             if(startNew||smartSrProbeCursor_>0){
                 // Time-sliced render detection on the linear source: run 3 candidates per
-                // frame to eliminate periodic 33-candidate GPU spikes. Each candidate records
+                // frame to eliminate periodic 45-candidate GPU spikes. Each candidate records
                 // its own luma energy so collectSmartSrProbe normalises per-candidate.
                 constexpr size_t kSmartSrProbeBatch=3;
                 tracker_.transition(list,srStageInput(),D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
@@ -5189,7 +5201,9 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
                                            smartSrAuto_?inW:0,smartSrAuto_?inH:0,desc_.vsrStrength)){failedBackend_=engine::FailedBackend::Sr;return false;}
         tracker_.queueTransition(list,videoSrOutput_.Get(),D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
         tracker_.queueTransition(list,workRgba_.Get(),D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
-        if((srResolveActive()||desc_.hdrWorking())&&!hdrVideoSrPq10_)tracker_.queueTransition(list,videoSrInput_.Get(),D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
+        // Smart SR on a found render: its own restore. HDR10 takes it for the whole source too.
+        const bool smartRestore=smartSrRestorePass_.pso&&(desc_.hdrWorking()||smartExtent);
+        if((srResolveActive()||desc_.hdrWorking()||smartRestore)&&!hdrVideoSrPq10_)tracker_.queueTransition(list,videoSrInput_.Get(),D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
         tracker_.flushBarriers(list);
         // HDR restore and the resolve take the base that was encoded.
         const UINT restoreSet=prescaled?7:desc_.nrBeforeSr||sourcePostOutput_?4:0;
@@ -5198,13 +5212,17 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
                                  desc_.hdrWorking(),restoreSet,3,hdrVideoSrPq10_?2u:(srResolveSrgb_?1u:0u));
         }else{
             const float dec[8]={uintBits(workW_),uintBits(workH_),uintBits(workW_),uintBits(workH_),hdrVideoSrPq10_?-2.0f:-1.0f,0,0,0};
-            if(desc_.hdrWorking()&&!hdrVideoSrPq10_){
-                // Smart SR: the HDR base and the proxy input hold the render extent only,
-                // and [7] selects SmartRestore with the white of the proxy it encoded.
+            uint32_t groups=16;
+            if(smartRestore||(desc_.hdrWorking()&&!hdrVideoSrPq10_)){
+                // Smart SR: the base and the proxy input hold the render extent only, and [7] is
+                // the white of the proxy it encoded (nits; 0: SDR, the render's own sRGB codes).
                 const float hdrDec[8]={dec[0],dec[1],dec[2],dec[3],dec[4],smartExtent?uintBits(inW):0.0f,smartExtent?uintBits(inH):0.0f,smartSrHdrWhite_};
-                hdrVideoSrPass_.bind(list,hdrDec,gpuHandleOf(hdrVideoSrPass_,restoreSet).ptr,gpuHandleOf(hdrVideoSrPass_,3).ptr);
+                if(smartRestore){
+                    smartSrRestorePass_.bind(list,hdrDec,gpuHandleOf(smartSrRestorePass_,prescaled?0:4).ptr,gpuHandleOf(smartSrRestorePass_,8).ptr);
+                    groups=32;
+                }else hdrVideoSrPass_.bind(list,hdrDec,gpuHandleOf(hdrVideoSrPass_,restoreSet).ptr,gpuHandleOf(hdrVideoSrPass_,3).ptr);
             }else blitPass_.bind(list,dec,gpuHandleOf(blitPass_,17).ptr,gpuHandleOf(blitPass_,1).ptr);
-            list->Dispatch((workW_+15)/16,(workH_+15)/16,1);
+            list->Dispatch((workW_+groups-1)/groups,(workH_+groups-1)/groups,1);
         }
         tracker_.transition(list,workRgba_.Get(),D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
         ++metrics_.srEvaluateCount;
@@ -7321,8 +7339,8 @@ void EnhanceGraph::collectSmartSrProbe(){
     };
     std::array<double,n> errors{};
     for(size_t c=0;c<n;++c)errors[c]=errorOf(c);
-    SmartSrSharpErrors sharp{};
-    for(size_t i=0;i<kSmartSrSharpHeights;++i)sharp[i]=errorOf(kSmartSrSharpProbe+i);
+    SmartSrErrors sharp{};
+    for(size_t i=0;i<sharp.size();++i)sharp[i]=errorOf(kSmartSrSharpProbe+i);
     smartSrVerdict_=smartSrDecide(errors,errorOf(kSmartSrAlignedProbe),srcH_/2,sharp);
     // Only a spatial upscale is re-rendered; native and reconstructed frames keep the ordinary
     // SR. A weak fit at the height in use (a dark picture) counts for it.
@@ -7614,7 +7632,7 @@ void EnhanceGraph::shutdown()
     fgAntiFlicker_.reset();
     for(unsigned i=0;i<kGeneratedPoolSlots;++i){if(fgDisableMapped_[i]&&fgDisableReadback_[i]){D3D12_RANGE written{0,0};fgDisableReadback_[i]->Unmap(0,&written);}fgDisableMapped_[i]=nullptr;fgDisable_[i].Reset();fgDisableReadback_[i].Reset();generatedLeases_[i].reset();genFrame_[i].Reset();}for(auto& lease:realLeases_)lease.reset();fgDisableInit_.Reset();
     encPass_ = ComputePass{};
-    blitPass_ = ComputePass{};hdrVideoSrPass_={};srPrescalePass_={};workReducePass_={};srResolvePass_={};firstSrRestorePass_={};smartSrPass_={};
+    blitPass_ = ComputePass{};hdrVideoSrPass_={};srPrescalePass_={};workReducePass_={};srResolvePass_={};firstSrRestorePass_={};smartSrPass_={};smartSrRestorePass_={};
     smartSrProbeReducePass_={};smartSrProbeResidualPass_={};smartSrWhitePass_={};smartSrKnotsPass_={};
     yuvPass_ = ComputePass{};
     for(auto i=additionalColorInstances_.rbegin();i!=additionalColorInstances_.rend();++i)i->reset();
