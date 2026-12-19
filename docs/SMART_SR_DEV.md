@@ -598,9 +598,60 @@ The settings page is sharper as well (1200: 75 to 85 %, 1480: 81 to 84 %), with 
 error (6.5 to 9.3 and 5.0 to 6.8) because VSR draws its strokes darker and wider.
 
 Limits: small dense characters get clear edges, but their inside can fill in (600 lines, and
-the closest horizontal strokes at 1200). Up to half the source bicubic and Lanczos
-enlargements stay passed through; above it sharp ones can pass for bilinear. Tested with
+the closest horizontal strokes at 1200). The knots do
+not find sharp enlargements up to half the source (see the Lanczos-2 section for the ones
+at a candidate height); above it sharp ones can pass for bilinear. Tested with
 pictures enlarged on purpose, not with a game that renders at such a height.
+
+## 720p enlarged with Lanczos-2 (2026-12-20)
+
+A Switch game's 720p title screen on Switch 2 (HDR10, F7 of play-test D) stayed passed
+through: the bilinear fit of 720 lines had knee x2.8-3.1 and notch x1.3, below the rules, and
+other scenes of the game were at the border (x4.4-4.7, x2.0-2.1) and dropped out again.
+
+The picture is an exact pixel-centre 3x enlargement, but not a bilinear one. Weights estimated
+from the capture, the same on both axes, against Lanczos-2:
+
+| Distance in render samples | 1/3 | 2/3 | 4/3 | 5/3 |
+| --- | --- | --- | --- | --- |
+| capture | 0.784 | 0.340 | -0.090 | -0.029 |
+| Lanczos-2 | 0.790 | 0.342 | -0.086 | -0.032 |
+
+Whether the console or the game enlarges is not known.
+
+**Detection.** Nine candidates, 540 to 1080 lines, are also probed with Lanczos-2
+(`SmartSrScaler::Lanczos2`, "sharp" in the log); 1152 is measured only for the notch of 1080.
+The same rules apply to both curves, and the better fit names the scaler (`smartSrDecideSharp`).
+Two cases are settled by hand:
+
+- 1080 lines in a 4K picture stay with the bilinear or aligned inverse, which explains a
+  Lanczos-2 picture there too.
+- A spatial fit below 1080 lines wins over the aligned 2x one when its error is smaller:
+  detail at 720 lines also gains from the aligned filter.
+
+A probe round has 33 probes instead of 23 and takes 11 frames instead of 8, still three per
+frame. In a simulation of random height changes every 20 to 300 frames this does not change
+how often a moving height is switched.
+
+**Descaling.** The inverse has 28 taps like the others (recovers an interior signal to 9e-6,
+noise gain 0.83). The capture has the halos cut off at black, where the inverse overshoots (up
+to 37 of 1023 codes), so the result is kept within the source samples around it, as for a
+height that is not the render's.
+
+| Title screen, saved frame | before | now |
+| --- | --- | --- |
+| knee / notch | x2.9 / x1.3 | x6.5 / x3.0 |
+| smart SR | pass-through | 1280x720, Lanczos-2 |
+
+Play test of build E (the same game, live, HDR10): `render 1280x720 sharp (knee x6.3 notch
+x3.0)`, and the height was kept for the next 80 probes (knee up to x18.3) with no vote against it.
+
+The thin light outlines around bright letters on a dark ground come from VSR: the same
+720-line picture enlarged bilinearly, which takes the bilinear path, has them equally (a ring
+around the letters: 2.21 and 2.24 nits, 1.62 in the capture).
+
+Limits: above 1080 lines only bilinear is probed. Dark 8-bit pictures can stay below the rules
+(knee x2.9 at 35 % brightness).
 
 ## Dynamic resolution (2026-12-20)
 

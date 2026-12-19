@@ -748,7 +748,7 @@ int smart(const std::filesystem::path& directory,const std::vector<std::filesyst
         }
         if(ok&&hdr){auto* tex=graph.videoFrameResource(out.videoSlot);
             ok=tex&&tex->GetDesc().Format==DXGI_FORMAT_R16G16B16A16_FLOAT&&read(ctx,ring,tex,D3D12_RESOURCE_STATE_COMMON,8,r.image);}
-        r.extent=graph.smartSrExtent();r.verdict=graph.smartSrVerdict();r.scaler=r.verdict.scaler;r.ok=ok;if(!laterLimit)r.above=graph.smartSrAboveLimit();
+        r.extent=graph.smartSrExtent();r.verdict=graph.smartSrVerdict();r.scaler=graph.smartSrScaler();r.ok=ok;if(!laterLimit)r.above=graph.smartSrAboveLimit();
         if(!ms.empty()){std::sort(ms.begin(),ms.end());r.srMs=ms[ms.size()/2];}
         if(!whole.empty()){std::sort(whole.begin(),whole.end());r.steadyMs=whole[whole.size()/2];}
         out={};ring.drainQueue();graph.shutdown();return r;
@@ -768,7 +768,7 @@ int smart(const std::filesystem::path& directory,const std::vector<std::filesyst
             turns.push_back(frames.back().get());
         }
         const auto r=process(turns,true,limit);
-        std::cout<<"SMART_HDR raw extent="<<r.extent.width<<'x'<<r.extent.height<<" aligned="<<(r.scaler==SmartSrScaler::Aligned2x)<<" srMs="<<r.srMs<<" ok="<<r.ok
+        std::cout<<"SMART_HDR raw extent="<<r.extent.width<<'x'<<r.extent.height<<" scaler="<<unsigned(r.scaler)<<" srMs="<<r.srMs<<" ok="<<r.ok
                  <<" fit="<<r.verdict.fit<<" knee="<<r.verdict.knee<<" notch="<<r.verdict.notch
                  <<" steadyMs="<<r.steadyMs<<" changes="<<r.changes<<" changeMs="<<r.changeMs<<" above="<<r.above<<std::endl;
         if(r.ok){std::ofstream o(directory/L"smart-output.f16",std::ios::binary);o.write(reinterpret_cast<const char*>(r.image.pixels.data()),std::streamsize(r.image.pixels.size()));}
@@ -826,16 +826,27 @@ int smart(const std::filesystem::path& directory,const std::vector<std::filesyst
         ok=ok&&passed;
     }
     // Other render heights, enlarged in the codes the console sends: PQ for HDR10, sRGB for SDR.
-    const auto enlarged=[&](unsigned width,unsigned height,bool hdr){
+    const auto enlarged=[&](unsigned width,unsigned height,bool hdr,bool sharp=false){
         const auto render_=pattern(width,height);std::vector<double> rows(size_t(W)*height),code(size_t(W)*H*3);
         const auto value=[&](unsigned x,unsigned y){const auto v=render_.pixels[(size_t(y)*width+x)*4+1];return hdr?pqOf(decode(v)*200):v/255.0;};
-        for(unsigned y=0;y<height;++y)for(unsigned x=0;x<W;++x){
-            int i0,i1;double w0,w1;pipeline::smartSrBilinear(x,W,width,i0,w0,i1,w1);
-            rows[size_t(y)*W+x]=w0*value(unsigned(i0),y)+w1*value(unsigned(i1),y);
+        // Lanczos-2 or bilinear: the render samples one output sample reads.
+        struct Reads{std::array<unsigned,4> at{};std::array<double,4> weight{};};
+        const auto reads=[&](unsigned j,unsigned high,unsigned low){
+            Reads r;
+            if(sharp){int first;pipeline::smartSrLanczos(j,high,low,first,r.weight);for(int k=0;k<4;++k)r.at[size_t(k)]=unsigned(std::clamp(first+k,0,int(low)-1));}
+            else{int i0,i1;pipeline::smartSrBilinear(j,high,low,i0,r.weight[0],i1,r.weight[1]);r.at[0]=unsigned(i0);r.at[1]=unsigned(i1);}
+            return r;
+        };
+        for(unsigned x=0;x<W;++x){
+            const auto r=reads(x,W,width);
+            for(unsigned y=0;y<height;++y){double v=0;for(size_t k=0;k<4;++k)v+=r.weight[k]*value(r.at[k],y);rows[size_t(y)*W+x]=v;}
         }
         for(unsigned y=0;y<H;++y){
-            int i0,i1;double w0,w1;pipeline::smartSrBilinear(y,H,height,i0,w0,i1,w1);
-            for(unsigned x=0;x<W;++x)for(unsigned c=0;c<3;++c)code[(size_t(y)*W+x)*3+c]=w0*rows[size_t(i0)*W+x]+w1*rows[size_t(i1)*W+x];
+            const auto r=reads(y,H,height);
+            for(unsigned x=0;x<W;++x){
+                double v=0;for(size_t k=0;k<4;++k)v+=r.weight[k]*rows[size_t(r.at[k])*W+x];
+                for(unsigned c=0;c<3;++c)code[(size_t(y)*W+x)*3+c]=std::clamp(v,0.0,1.0);
+            }
         }
         if(hdr)return pqFrame(code,W,H);
         sink::RgbaImage grey;grey.width=W;grey.height=H;grey.pixels.assign(size_t(W)*H*4,255);
@@ -850,6 +861,15 @@ int smart(const std::filesystem::path& directory,const std::vector<std::filesyst
         std::cout<<"SMART_HDR other "<<(hdr?"hdr10":"sdr")<<" render="<<other.width<<'x'<<other.height<<" extent="<<r.extent.width<<'x'<<r.extent.height<<" passed="<<passed<<std::endl;
         ok=ok&&passed;
     }
+    // Lanczos-2, as a Switch 2 enlarges 720p games; exactly 2x stays with the bilinear inverse.
+    for(const Other other:{Other{1280,720,{1280,720}},Other{1600,900,{1600,900}},Other{1920,1080,{1920,1080}}})for(const bool hdr:{true,false}){
+        const auto frame=enlarged(other.width,other.height,hdr,true);if(!frame)return 2;
+        const auto r=process({frame.get()},hdr,limit);
+        const bool passed=r.ok&&r.extent==other.expected&&r.scaler==(other.height==1080?SmartSrScaler::Bilinear:SmartSrScaler::Lanczos2);
+        std::cout<<"SMART_HDR sharp "<<(hdr?"hdr10":"sdr")<<" render="<<other.width<<'x'<<other.height<<" extent="<<r.extent.width<<'x'<<r.extent.height
+                 <<" scaler="<<unsigned(r.scaler)<<" knee="<<r.verdict.knee<<" notch="<<r.verdict.notch<<" srMs="<<r.srMs<<" passed="<<passed<<std::endl;
+        ok=ok&&passed;
+    }
     // Dynamic resolution: a new height for every probe, none of them twice in a row.
     for(const bool hdr:{true,false}){
         std::vector<Frame> frames;std::vector<const AVFrame*> turns;
@@ -859,7 +879,7 @@ int smart(const std::filesystem::path& directory,const std::vector<std::filesyst
         }
         const auto r=process(turns,hdr,limit);const bool passed=r.ok&&r.extent.height>=1008&&r.extent.height<=1260&&r.scaler==SmartSrScaler::Bilinear;
         std::cout<<"SMART_HDR moving "<<(hdr?"hdr10":"sdr")<<" render=900-1200 extent="<<r.extent.width<<'x'<<r.extent.height
-                 <<" steadyMs="<<r.steadyMs<<" changes="<<r.changes<<" changeMs="<<r.changeMs<<" passed="<<passed<<std::endl;
+                 <<" scaler="<<unsigned(r.scaler)<<" lastProbe="<<unsigned(r.verdict.scaler)<<" steadyMs="<<r.steadyMs<<" changes="<<r.changes<<" changeMs="<<r.changeMs<<" passed="<<passed<<std::endl;
         ok=ok&&passed;
     }
     // The limit: 1700 lines stay as they are below it, and changing it acts in the running graph.

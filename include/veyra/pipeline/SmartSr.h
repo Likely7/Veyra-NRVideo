@@ -44,7 +44,15 @@ inline Extent smartSrRenderExtent(Extent source,uint32_t height){
 //              0.33 ten-bit codes on both axes, so the fit is at the rounding noise.
 //              Bilinear finds no height there (knee x2.5). Whether the console or the
 //              capture card scales is not known.
-enum class SmartSrScaler : uint32_t { Bilinear = 0, Aligned2x = 1 };
+//   Lanczos2:  pixel-centre Lanczos-2, any ratio. A Switch game's 720p title screen on
+//              Switch 2 (HDR10, 2026-12-20): weights estimated from the capture 0.784,
+//              0.340, -0.090, -0.029 at 1/3, 2/3, 4/3, 5/3 render samples, Lanczos-2
+//              0.790, 0.342, -0.086, -0.032. Its halos beside every edge left the bilinear
+//              fit of 720 at knee x2.9, notch x1.3.
+enum class SmartSrScaler : uint32_t { Bilinear = 0, Aligned2x = 1, Lanczos2 = 2 };
+inline const char* smartSrScalerLabel(SmartSrScaler scaler){
+    return scaler==SmartSrScaler::Aligned2x?" aligned 2x":scaler==SmartSrScaler::Lanczos2?" sharp":"";
+}
 inline constexpr std::array<double,4> kSmartSrAlignedEven{0.7856,0.1121,-0.0126,0.0077};  // 0, 1, 2, 3 render samples away
 inline constexpr std::array<double,4> kSmartSrAlignedOdd{0.5362,-0.0599,0.0214,0.0023};   // 0.5, 1.5, 2.5, 3.5
 // Weight of render sample i in source sample j of the aligned scaler.
@@ -53,6 +61,21 @@ inline double smartSrAlignedWeight(uint32_t j,int i){
     if(!(j&1)){const int d=std::abs(i-k);return d<4?kSmartSrAlignedEven[size_t(d)]:0.0;}
     const int d=i<=k?k-i:i-k-1;
     return d<4?kSmartSrAlignedOdd[size_t(d)]:0.0;
+}
+
+// The four render samples from `first` on (and weights) source sample j reads in the
+// Lanczos-2 upscale; the weights sum to one, samples past the edges repeat the edge.
+inline void smartSrLanczos(uint32_t j,uint32_t high,uint32_t low,int& first,std::array<double,4>& w){
+    constexpr double pi=3.14159265358979323846;
+    const double x=(j+0.5)*double(low)/double(high)-0.5,f=std::floor(x);
+    double sum=0.0;
+    for(int k=0;k<4;++k){
+        const double d=(x-f+1.0-k)*pi;
+        w[size_t(k)]=std::abs(d)<1e-6?1.0:std::abs(d)<2*pi?2.0*std::sin(d)*std::sin(d/2)/(d*d):0.0;
+        sum+=w[size_t(k)];
+    }
+    for(double& v:w)v/=sum;
+    first=int(f)-1;
 }
 
 // ---- reduction back to the render extent ----------------------------------
@@ -78,23 +101,18 @@ inline void smartSrBilinear(uint32_t j,uint32_t high,uint32_t low,int& i0,double
     w1=x-f;w0=1.0-w1;
     i0=std::clamp(int(f),0,int(low)-1);i1=std::clamp(int(f)+1,0,int(low)-1);
 }
-// Inverse of the aligned 2x scaler: the 28 taps that give render sample i back from its
-// own source samples whatever the neighbours are (minimum norm, with a ridge far below
-// the source's own rounding noise).
-inline SmartSrAxis smartSrAlignedInverseAxis(uint32_t high){
-    SmartSrAxis axis;
-    if(high<2*kSmartSrTaps||(high&1))return axis;
-    axis.highLength=high;axis.lowLength=high/2;axis.p=2;axis.q=1;axis.scaler=SmartSrScaler::Aligned2x;
-    constexpr size_t n=kSmartSrTaps,reach=kSmartSrTaps;  // render samples i-reach .. i+reach
-    // Around render sample `reach` (source sample 2*reach): rows of the upscale under the taps.
-    std::array<std::array<double,2*reach+1>,n> up{};
-    const uint32_t base=uint32_t(2*reach+1)-uint32_t(kSmartSrTapOrigin);
-    for(size_t t=0;t<n;++t)for(size_t i=0;i<up[t].size();++i)up[t][i]=smartSrAlignedWeight(base+uint32_t(t),int(i));
+// The 28 taps that give one render sample back from its own source samples whatever the
+// neighbours are (minimum norm, with a ridge far below the source's own rounding noise).
+// up: rows of the upscale under the taps, over the render samples around it; at: its column.
+inline constexpr size_t kSmartSrReach=kSmartSrTaps;  // render samples either side
+using SmartSrRows=std::array<std::array<double,2*kSmartSrReach+1>,kSmartSrTaps>;
+inline std::array<float,kSmartSrTaps> smartSrLeastNormTaps(const SmartSrRows& up,size_t at){
+    constexpr size_t n=kSmartSrTaps;
     // (U U^T + ridge) taps = U e: symmetric positive definite.
     std::array<std::array<double,n+1>,n> m{};
     for(size_t a=0;a<n;++a){
         for(size_t b=0;b<n;++b)for(size_t i=0;i<up[a].size();++i)m[a][b]+=up[a][i]*up[b][i];
-        m[a][a]+=1e-5;m[a][n]=up[a][reach];
+        m[a][a]+=1e-5;m[a][n]=up[a][at];
     }
     for(size_t c=0;c<n;++c)for(size_t r=c+1;r<n;++r){
         const double f=m[r][c]/m[c][c];
@@ -108,13 +126,42 @@ inline SmartSrAxis smartSrAlignedInverseAxis(uint32_t high){
     }
     std::array<float,kSmartSrTaps> taps{};
     for(size_t t=0;t<n;++t)taps[t]=float(x[t]+(1.0-sum)/double(n));  // sums to exactly one, as below
-    axis.taps.push_back(taps);
+    return taps;
+}
+inline SmartSrAxis smartSrAlignedInverseAxis(uint32_t high){
+    SmartSrAxis axis;
+    if(high<2*kSmartSrTaps||(high&1))return axis;
+    axis.highLength=high;axis.lowLength=high/2;axis.p=2;axis.q=1;axis.scaler=SmartSrScaler::Aligned2x;
+    // Around render sample kSmartSrReach (source sample 2*kSmartSrReach).
+    SmartSrRows up{};
+    const uint32_t base=uint32_t(2*kSmartSrReach+1)-uint32_t(kSmartSrTapOrigin);
+    for(size_t t=0;t<up.size();++t)for(size_t i=0;i<up[t].size();++i)up[t][i]=smartSrAlignedWeight(base+uint32_t(t),int(i));
+    axis.taps.push_back(smartSrLeastNormTaps(up,kSmartSrReach));
+    return axis;
+}
+inline SmartSrAxis smartSrLanczosInverseAxis(uint32_t high,uint32_t low){
+    SmartSrAxis axis;
+    if(low<4*kSmartSrReach)return axis;
+    const uint32_t g=std::gcd(high,low);
+    axis.highLength=high;axis.lowLength=low;axis.p=high/g;axis.q=low/g;axis.scaler=SmartSrScaler::Lanczos2;
+    for(uint32_t phase=0;phase<axis.q;++phase){
+        // An interior render sample of this phase, away from edge effects.
+        const uint32_t row=(low/2/axis.q)*axis.q+phase;
+        const int base=int(smartSrCentre(row,axis.p,axis.q))-kSmartSrTapOrigin,left=int(row)-int(kSmartSrReach);
+        SmartSrRows up{};
+        for(size_t t=0;t<up.size();++t){
+            int first;std::array<double,4> w;smartSrLanczos(uint32_t(base+int(t)),high,low,first,w);
+            for(int k=0;k<4;++k)up[t][size_t(first+k-left)]=w[size_t(k)];
+        }
+        axis.taps.push_back(smartSrLeastNormTaps(up,kSmartSrReach));
+    }
     return axis;
 }
 inline SmartSrAxis smartSrInverseAxis(uint32_t high,uint32_t low,SmartSrScaler scaler=SmartSrScaler::Bilinear){
     SmartSrAxis axis;
     if(!low||low>=high)return axis;
     if(scaler==SmartSrScaler::Aligned2x)return high==2*low?smartSrAlignedInverseAxis(high):axis;
+    if(scaler==SmartSrScaler::Lanczos2)return smartSrLanczosInverseAxis(high,low);
     const uint32_t g=std::gcd(high,low);
     axis.highLength=high;axis.lowLength=low;axis.p=high/g;axis.q=low/g;
     // U^T U of the bilinear upscale is tridiagonal: diag[i], off[i] couples i and i+1.
@@ -170,7 +217,18 @@ inline constexpr std::array<uint32_t,22> kSmartSrCandidates{540,576,648,720,810,
     1296,1350,1440,1512,1584,1620,1728,1800,1872,1944,2016};
 // One more probe behind the candidates: half the source height through the aligned scaler.
 inline constexpr size_t kSmartSrAlignedProbe=kSmartSrCandidates.size();
-inline constexpr size_t kSmartSrProbes=kSmartSrAlignedProbe+1;
+// Behind it the lowest candidates again, through the Lanczos-2 scaler. Up to half of a 4K
+// source; the last one only tells whether the next height up fits worse.
+inline constexpr size_t kSmartSrSharpProbe=kSmartSrAlignedProbe+1;
+inline constexpr size_t kSmartSrSharpHeights=10;  // 540 .. 1152
+inline constexpr size_t kSmartSrProbes=kSmartSrSharpProbe+kSmartSrSharpHeights;
+// The probe that measures this height with this scaler; kSmartSrProbes when none does.
+inline size_t smartSrProbeOf(uint32_t height,SmartSrScaler scaler){
+    if(scaler==SmartSrScaler::Aligned2x)return kSmartSrAlignedProbe;
+    const size_t at=size_t(std::find(kSmartSrCandidates.begin(),kSmartSrCandidates.end(),height)-kSmartSrCandidates.begin());
+    if(scaler==SmartSrScaler::Lanczos2)return at<kSmartSrSharpHeights?kSmartSrSharpProbe+at:kSmartSrProbes;
+    return at<kSmartSrCandidates.size()?at:kSmartSrProbes;
+}
 inline constexpr uint32_t kSmartSrProbeRows=96;
 inline constexpr uint32_t kSmartSrProbeInterval=30;  // frames between probes
 inline constexpr uint32_t kSmartSrProbeStreak=3;     // equal verdicts before the render extent changes
@@ -223,10 +281,12 @@ inline constexpr double kSmartSrMinDeviation=0.008;
 // height: the same once the rise is a knee.
 struct SmartSrVerdict { uint32_t height=0; double knee=1.0,notch=1.0; bool spatial=false; uint32_t fit=0;
                         SmartSrScaler scaler=SmartSrScaler::Bilinear; };
-inline SmartSrVerdict smartSrDecideBilinear(const std::array<double,kSmartSrCandidates.size()>& errors){
-    SmartSrVerdict v;constexpr size_t n=kSmartSrCandidates.size();
+// One scaler's error curve over the first n candidates. cut: there are more candidates above
+// the last one, so it cannot be chosen, only tell whether it fits worse than the one below.
+template<size_t n> inline SmartSrVerdict smartSrDecideCurve(const std::array<double,n>& errors,bool cut=false){
+    SmartSrVerdict v;
     double best=-1e30;size_t at=n;
-    for(size_t i=0;i+1<n;++i){
+    for(size_t i=0;i+1+size_t(cut)<n;++i){
         if(!(errors[i+1]<=0.02)||!std::isfinite(errors[i]))continue;  // the fit at the render height stays under 2%
         const double rise=std::log10(std::max(errors[i],1e-7))-std::log10(std::max(errors[i+1],1e-7));
         if(rise>best){best=rise;at=i;}
@@ -250,13 +310,39 @@ inline SmartSrVerdict smartSrDecideBilinear(const std::array<double,kSmartSrCand
 // Measured: x61 and more on that picture, at most x2.3 on every other one (native,
 // bilinear from all candidates, HDR10 and SDR captures, almost flat pictures).
 inline constexpr double kSmartSrAlignedKnee=3.0,kSmartSrAlignedWeakKnee=2.5;
+using SmartSrSharpErrors=std::array<double,kSmartSrSharpHeights>;
+inline SmartSrSharpErrors smartSrNoSharpErrors(){SmartSrSharpErrors e;e.fill(std::numeric_limits<double>::quiet_NaN());return e;}
+// The bilinear curve against the Lanczos-2 one: the same rules for both, and where both tell
+// something the one that fits better. Exactly 2x stays bilinear: there its inverse explains a
+// Lanczos-2 picture too (knee x5 and more on every test picture).
+inline SmartSrVerdict smartSrDecideSharp(const std::array<double,kSmartSrCandidates.size()>& errors,const SmartSrSharpErrors& sharp,uint32_t halfHeight){
+    const auto v=smartSrDecideCurve(errors);
+    auto s=smartSrDecideCurve(sharp,true);s.scaler=SmartSrScaler::Lanczos2;
+    if(!s.fit||s.fit==halfHeight)return v;
+    const auto errorAt=[](const auto& curve,uint32_t height){
+        return curve[size_t(std::find(kSmartSrCandidates.begin(),kSmartSrCandidates.end(),height)-kSmartSrCandidates.begin())];
+    };
+    const double fit=errorAt(sharp,s.fit);
+    if(!(fit<errorAt(errors,s.fit)))return v;             // no better than bilinear at its own height
+    // Where both curves show the same height either one settles it, and the better fit the scaler.
+    if(v.spatial&&s.fit==v.height){s.height=v.height;s.spatial=true;return s;}
+    if(v.spatial&&(!s.spatial||!(fit<errorAt(errors,v.height))))return v;
+    return s.spatial||s.knee>v.knee?s:v;
+}
 inline SmartSrVerdict smartSrDecide(const std::array<double,kSmartSrCandidates.size()>& errors,
-                                    double aligned=std::numeric_limits<double>::quiet_NaN(),uint32_t alignedHeight=0){
-    const auto v=smartSrDecideBilinear(errors);
+                                    double aligned=std::numeric_limits<double>::quiet_NaN(),uint32_t alignedHeight=0,
+                                    const SmartSrSharpErrors& sharp=smartSrNoSharpErrors()){
+    const auto v=smartSrDecideSharp(errors,sharp,alignedHeight);
     const auto same=std::find(kSmartSrCandidates.begin(),kSmartSrCandidates.end(),alignedHeight);
     if(same==kSmartSrCandidates.end()||!(aligned<=0.02))return v;
     const size_t at=size_t(same-kSmartSrCandidates.begin());
     if(!std::isfinite(errors[at]))return v;
+    // A lower render height that fits better is the render; detail at 720 lines also gains
+    // from the aligned filter at 1080.
+    if(v.spatial&&v.height<alignedHeight){
+        const size_t own=size_t(std::find(kSmartSrCandidates.begin(),kSmartSrCandidates.end(),v.height)-kSmartSrCandidates.begin());
+        if((v.scaler==SmartSrScaler::Lanczos2?sharp[own]:errors[own])<aligned)return v;
+    }
     const double fit=std::max(aligned,1e-7);
     SmartSrVerdict a;a.scaler=SmartSrScaler::Aligned2x;a.fit=alignedHeight;
     a.knee=errors[at]/fit;
@@ -395,7 +481,7 @@ struct SmartSrMovingVotes {
     SmartSrTarget height() const{
         size_t changes=0,aligned=0;
         for(size_t i=0;i<count;++i){
-            aligned+=last[i].scaler!=SmartSrScaler::Bilinear;
+            aligned+=last[i].scaler==SmartSrScaler::Aligned2x;
             changes+=i&&last[i].height!=last[i-1].height;
         }
         // A frame of soft detail may pass for an aligned 2x one and counts as its height. Mostly
@@ -421,6 +507,11 @@ inline double smartSrSelfCheck(const SmartSrAxis& axis){
         if(axis.scaler==SmartSrScaler::Aligned2x){
             for(int i=int(j/2)-3;i<=int(j/2)+4;++i)
                 y[j]+=smartSrAlignedWeight(j,i)*a[size_t(std::clamp(i,0,int(axis.lowLength)-1))];
+            continue;
+        }
+        if(axis.scaler==SmartSrScaler::Lanczos2){
+            int first;std::array<double,4> w;smartSrLanczos(j,axis.highLength,axis.lowLength,first,w);
+            for(int k=0;k<4;++k)y[j]+=w[size_t(k)]*a[size_t(std::clamp(first+k,0,int(axis.lowLength)-1))];
             continue;
         }
         int i0,i1;double w0,w1;smartSrBilinear(j,axis.highLength,axis.lowLength,i0,w0,i1,w1);

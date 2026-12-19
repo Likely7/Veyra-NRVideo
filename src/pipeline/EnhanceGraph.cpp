@@ -1031,8 +1031,12 @@ bool EnhanceGraph::initialize(const EnhanceGraphDesc& desc, const std::atomic<bo
         }
         const auto half=smartSrRenderExtent({srcW_,srcH_},srcH_/2);
         smartSrProbeAxes_.push_back(half.valid()&&half.height*2==srcH_?smartSrInverseAxis(srcW_,half.width,SmartSrScaler::Aligned2x):SmartSrAxis{});
-        veyra::log::info("smart-sr",std::format("auto: {} candidate heights{}, {} rows every {} frames, source={}x{} work={}x{} coding={}; {} until {} equal verdicts",
-            candidates,smartSrProbeAxes_.back().taps.empty()?"":" and aligned 2x",kSmartSrProbeRows,kSmartSrProbeInterval,srcW_,srcH_,workW_,workH_,desc.hdrInput?"PQ (HDR10)":"sRGB",
+        for(size_t i=0;i<kSmartSrSharpHeights;++i){
+            const auto e=smartSrRenderExtent({srcW_,srcH_},kSmartSrCandidates[i]);
+            smartSrProbeAxes_.push_back(e.valid()?smartSrInverseAxis(srcW_,e.width,SmartSrScaler::Lanczos2):SmartSrAxis{});
+        }
+        veyra::log::info("smart-sr",std::format("auto: {} candidate heights{}, sharp up to {}, {} rows every {} frames, source={}x{} work={}x{} coding={}; {} until {} equal verdicts",
+            candidates,smartSrProbeAxes_[kSmartSrAlignedProbe].taps.empty()?"":" and aligned 2x",kSmartSrCandidates[kSmartSrSharpHeights-2],kSmartSrProbeRows,kSmartSrProbeInterval,srcW_,srcH_,workW_,workH_,desc.hdrInput?"PQ (HDR10)":"sRGB",
             desc.smartSrNativeCopy?"pass-through":"whole-source SR",kSmartSrProbeStreak));
         SmartSrTarget recalled;
         {
@@ -1045,7 +1049,7 @@ bool EnhanceGraph::initialize(const EnhanceGraphDesc& desc, const std::atomic<bo
         if(recalled.height&&applySmartSrTarget(recalled)){
             smartSrSettled_=true;
             veyra::log::info("smart-sr",std::format("auto: render {}x{}{} from the previous graph of this capture",
-                smartSrW_,smartSrH_,smartSrScaler_==SmartSrScaler::Aligned2x?" aligned 2x":""));
+                smartSrW_,smartSrH_,smartSrScalerLabel(smartSrScaler_)));
         }
     }
     lmxxfNr_ = context_.adapter().vendorId == 0x1002 || desc.nrRuntime == engine::NrRuntime::LmxxfAmd;
@@ -5067,7 +5071,7 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
             const bool startNew=smartSrProbeCursor_==0&&(smartSrProbeFrames_++%kSmartSrProbeInterval==0);
             if(startNew||smartSrProbeCursor_>0){
                 // Time-sliced render detection on the linear source: run 3 candidates per
-                // frame to eliminate periodic 23-candidate GPU spikes. Each candidate records
+                // frame to eliminate periodic 33-candidate GPU spikes. Each candidate records
                 // its own luma energy so collectSmartSrProbe normalises per-candidate.
                 constexpr size_t kSmartSrProbeBatch=3;
                 tracker_.transition(list,srStageInput(),D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
@@ -5128,7 +5132,7 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
                 static const uint32_t legacySmartSrReduce = GetEnvironmentVariableW(L"VEYRA_TEST_SMART_SR_LEGACY", nullptr, 0) > 0 ? 1u : 0u;
                 for(uint32_t phase=0;phase<axis.q;++phase){
                     std::array<uint32_t,kSmartSrConstants> c{};
-                    c[0]=axis.highLength;c[1]=across;c[2]=axis.lowLength;c[3]=vertical;c[4]=phase;c[5]=axis.q;c[6]=axis.p;c[7]=(vertical?2u:1u)|(smartDomain?4u:0u)|(smartSrLimited_?8u:0u);c[8]=legacySmartSrReduce;
+                    c[0]=axis.highLength;c[1]=across;c[2]=axis.lowLength;c[3]=vertical;c[4]=phase;c[5]=axis.q;c[6]=axis.p;c[7]=(vertical?2u:1u)|(smartDomain?4u:0u)|(smartSrLimited_||smartSrScaler_==SmartSrScaler::Lanczos2?8u:0u);c[8]=legacySmartSrReduce;
                     std::memcpy(&c[12],axis.taps[phase].data(),sizeof(float)*kSmartSrTaps);
                     smartSrPass_.bind(list,reinterpret_cast<const float*>(c.data()),gpuHandleOf(smartSrPass_,srv).ptr,gpuHandleOf(smartSrPass_,uav).ptr);
                     const uint32_t count=(axis.lowLength-phase+axis.q-1)/axis.q;
@@ -7295,7 +7299,7 @@ void EnhanceGraph::collectSmartSrProbe(){
         if(++smartSrProbeCount_%kSmartSrReportProbes)return;
         veyra::log::info("smart-sr",std::format("probes {}: in use={} kept={} none={} other={} flat={}; last fit={}{} knee x{:.1f} notch x{:.1f}, knots {:.0f} at {:.2f}{}",
             smartSrProbeCount_,smartSrH_,smartSrKeptVotes_,smartSrNoneVotes_,smartSrOtherVotes_,smartSrFlatProbes_,
-            smartSrVerdict_.fit,smartSrVerdict_.scaler==SmartSrScaler::Aligned2x?" aligned 2x":"",smartSrVerdict_.knee,smartSrVerdict_.notch,smartSrKnots_.height,smartSrKnots_.strength,
+            smartSrVerdict_.fit,smartSrScalerLabel(smartSrVerdict_.scaler),smartSrVerdict_.knee,smartSrVerdict_.notch,smartSrKnots_.height,smartSrKnots_.strength,
             smartSrMoves_?std::format(", moved {} times",smartSrMoves_):std::string{}));
         smartSrMoves_=0;
         smartSrKeptVotes_=smartSrNoneVotes_=smartSrOtherVotes_=smartSrFlatProbes_=0;
@@ -7317,7 +7321,9 @@ void EnhanceGraph::collectSmartSrProbe(){
     };
     std::array<double,n> errors{};
     for(size_t c=0;c<n;++c)errors[c]=errorOf(c);
-    smartSrVerdict_=smartSrDecide(errors,errorOf(kSmartSrAlignedProbe),srcH_/2);
+    SmartSrSharpErrors sharp{};
+    for(size_t i=0;i<kSmartSrSharpHeights;++i)sharp[i]=errorOf(kSmartSrSharpProbe+i);
+    smartSrVerdict_=smartSrDecide(errors,errorOf(kSmartSrAlignedProbe),srcH_/2,sharp);
     // Only a spatial upscale is re-rendered; native and reconstructed frames keep the ordinary
     // SR. A weak fit at the height in use (a dark picture) counts for it.
     // The height this capture last settled on also counts (SmartSrMemory).
@@ -7333,9 +7339,8 @@ void EnhanceGraph::collectSmartSrProbe(){
     }
     bool quiet=false;
     if(current.height){
-        const size_t c=current.scaler==SmartSrScaler::Aligned2x?kSmartSrAlignedProbe:
-            size_t(std::find(kSmartSrCandidates.begin(),kSmartSrCandidates.end(),current.height)-kSmartSrCandidates.begin());
-        quiet=(c<n||current.scaler==SmartSrScaler::Aligned2x)&&smartSrQuiet(stats.data()+c*kSmartSrProbeRows*4,srcW_);
+        const size_t c=smartSrProbeOf(current.height,current.scaler);
+        quiet=c<kSmartSrProbes&&smartSrQuiet(stats.data()+c*kSmartSrProbeRows*4,srcW_);
     }
     const SmartSrTarget nearest=smartSrNearest(smartSrKnots_,errors,(workH_+3)/4,current);
     // found: the render height; target: what smart SR does with it, nothing above the limit.
@@ -7371,7 +7376,7 @@ void EnhanceGraph::collectSmartSrProbe(){
     use(found);smartSrMovingLogged_=false;
     if(!found.height)smartSrMoving_={};
     veyra::log::info("smart-sr",std::format("auto: {}{} ({}knee x{:.1f} notch x{:.1f}, {} equal probes)",
-        smartSrW_?std::format("render {}x{}{}",smartSrW_,smartSrH_,smartSrScaler_==SmartSrScaler::Aligned2x?" aligned 2x":""):std::string(desc_.smartSrNativeCopy?"pass-through":"whole-source SR"),
+        smartSrW_?std::format("render {}x{}{}",smartSrW_,smartSrH_,smartSrScalerLabel(smartSrScaler_)):std::string(desc_.smartSrNativeCopy?"pass-through":"whole-source SR"),
         smartSrAbove_?std::format(", render {} lines above the limit of {}",smartSrAbove_,desc_.smartSrLimit):std::string{},
         smartSrW_&&target==nearest?std::format("nearest to {:.0f} lines, knots {:.2f}, ",smartSrKnots_.height,smartSrKnots_.strength):std::string{},
         smartSrVerdict_.knee,smartSrVerdict_.notch,smartSrProbeStreak_));

@@ -22,8 +22,9 @@ cbuffer SmartSrConstants : register(b0)
     uint period;        // ... per p source samples
     uint coding;        // bit 0: input is linear, code each tap; bit 1: decode the output to linear;
                         // bit 2: PQ (HDR10) instead of sRGB codes; bit 3: the source was not enlarged
-                        // from exactly this length (smartSrNearest), where the inverse rings: keep the
-                        // result within the source samples up to one render sample away
+                        // from exactly this length (smartSrNearest) or its halos were cut off at black
+                        // (Lanczos-2), where the inverse rings: keep the result within the source
+                        // samples up to one render sample away
     uint legacyDirect;  // 1 forces legacy direct-load path (A/B benchmark switch)
     float4 taps[7];     // 28 taps over source samples centre-14 .. centre+13
 };

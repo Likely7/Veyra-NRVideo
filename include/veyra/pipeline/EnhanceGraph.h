@@ -874,6 +874,7 @@ public:
     bool smartSrSettled() const { return smartSrSettled_; }
     bool smartSrBlocked() const { return desc_.smartSrBlocked; }
     Extent smartSrExtent() const { return {smartSrW_,smartSrH_}; }
+    SmartSrScaler smartSrScaler() const { return smartSrScaler_; }  // of that extent
     // The render height found above the limit, passed through (0: none).
     uint32_t smartSrAboveLimit() const { return smartSrAbove_; }
     const SmartSrVerdict& smartSrVerdict() const { return smartSrVerdict_; }
@@ -1155,7 +1156,7 @@ private:
     ComPtr<ID3D12Resource> smartSrMid_;
     uint32_t smartSrW_ = 0, smartSrH_ = 0;
     SmartSrScaler smartSrScaler_ = SmartSrScaler::Bilinear;
-    std::vector<SmartSrAxis> smartSrProbeAxes_;  // inverse taps per candidate width, then the aligned 2x probe
+    std::vector<SmartSrAxis> smartSrProbeAxes_;  // inverse taps per probe (SmartSr.h smartSrProbeOf)
     ComPtr<ID3D12Resource> smartSrProbeReduced_, smartSrProbeStats_;
     ComPtr<ID3D12Resource> smartSrProbeReadback_; // one probe at a time
     bool smartSrProbePending_ = false;            // recorded, not collected yet
