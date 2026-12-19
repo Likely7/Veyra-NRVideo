@@ -28,6 +28,11 @@ VPage {
     // Main.qml keeps the home logo / wordmark hidden while the startup intro flies a
     // copy of it in, and aims that copy at these items.
     property bool introHold: false
+    // True while a dialog is open over the home page. Qt Quick keeps delivering a
+    // press to pointer handlers in items below after an item above accepts it, so
+    // the dialog's MouseArea cannot stop these TapHandlers: a click in the PC
+    // dialog's app list used to open the PS5 dialog from the card underneath.
+    property bool dialogOpen: false
     readonly property Item wordmarkItem: wordmark
     readonly property Item classicLogoItem: logoImg
     readonly property Item classicTitleItem: classicTitle
@@ -198,6 +203,7 @@ VPage {
                 }
                 HoverHandler { id: sponsorHover; cursorShape: Qt.PointingHandCursor }
                 TapHandler {
+                    enabled: !root.dialogOpen
                     onTapped: {
                         veyra.logUi("ui-sponsor", "home link")
                         root.requestSponsor()
@@ -367,6 +373,7 @@ VPage {
                     ToolTip.text: sourceTitle.text + " · " + sourceSubtitle.text
                     TapHandler {
                         id: cardTap
+                        enabled: !root.dialogOpen
                         onTapped: srcCard.activate()
                     }
                   }
@@ -513,7 +520,7 @@ VPage {
                     ToolTip.visible: chipHover.hovered && (!modelData.exists || chipText.truncated)
                     ToolTip.text: modelData.exists ? modelData.label : qsTr("文件已不存在")
                     HoverHandler { id: chipHover; cursorShape: modelData.exists ? Qt.PointingHandCursor : Qt.ArrowCursor }
-                    TapHandler { onTapped: if (modelData.exists) veyra.openPath(modelData.path) }
+                    TapHandler { enabled: !root.dialogOpen; onTapped: if (modelData.exists) veyra.openPath(modelData.path) }
                 }
             }
             }
