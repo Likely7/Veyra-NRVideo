@@ -504,6 +504,71 @@ Replayed through the engine (`smart-hdr "a.f32|b.f32"`, one graph per picture):
 | 720p picture, native 4K text | pass-through |
 | menu alone | pass-through: nothing in it tells the height |
 
+## Low render heights that are not candidates (2026-12-20)
+
+Dynamic resolution renders at any height. A picture enlarged from 600 or 684 lines has no
+height at which the residual drops, so its error curve is as smooth as a native one and it
+was passed through. Three lower heights were worse off: 360, 504 and 540 lines fit three
+times their own height exactly (1080, 1512, 1620), so smart SR "found" that and had almost
+nothing left to enlarge. 540 is the first candidate, and the knee is measured against the
+candidate below, which it does not have.
+
+Candidates for every height are not practical: a 1067-wide render has 1067 tap phases.
+
+**Finding the height** (`SmartSrKnots.hlsl`, `smartSrFindKnots`). Between two render samples
+a bilinear enlargement is straight, so the second differences along a row sit where the
+render samples lie. They are squared and summed per column over the 96 probed rows, and the
+cosine sum at every width up to half the source tells how well a render of that width
+explains them (1: all of them). It runs once per probe round, after the last candidate.
+
+| Picture (simulated in 10 bits) | strength |
+| --- | --- |
+| HOME, settings, text, blurred text from 17 heights, 360-1200 (not 1080) | 0.49-1.00 (0.59 and more below 1080), always the right height |
+| the blurred menu from the same heights | 0.28-0.70, always the right height |
+| the same pictures as they are | 0.01-0.07 |
+| bicubic / Lanczos-2 / Lanczos-3 | up to 0.52 / 0.50 / 0.29 |
+| nearest neighbour | never at its own height (the phase is opposite) |
+| 600 lines with native text on 5 % / 10 % of the rows | 0.17-0.46 / 0.08-0.24 |
+
+The engine gives the same: HOME from 360, 504, 600, 684, 768 and 960 lines 0.83, 0.89, 0.84,
+0.82, 0.79 and 0.67, taking 540, 540, 576, 720, 810 and 1008.
+
+1080 to 2160 is an exact 2x, where both samples between two knots carry the same weight and
+the sum is zero; the residuals find that one.
+
+**Using it** (`smartSrNearest`): the candidate nearest to that height, from a strength of
+0.55, or 0.3 for the candidate in use. The rules around it:
+
+- Only render heights up to half the source height.
+- The residuals keep every candidate except the first. The knots overrule them only at 1.5
+  times the height or more, which is the multiple.
+- The candidate has to fit within 2 %, as for any other height, so stripes in a native
+  picture are no enlargement.
+- A render height moving around the middle of two candidates stays with the one in use
+  (within 8 %).
+- Nothing below a quarter of the output: RTX Video SR enlarges up to 4x. At 4K that is 540.
+
+**Descaling to a height that is not the render's.** The least-squares inverse rings there:
+600 lines to 576 overshot by 35 of 1023 codes (99.9th percentile), visible as white dashes
+on the rim of the HOME icons. Ordinary reductions do not ring but blur. `SmartSrReduce` now
+keeps such a result within the source samples up to one render sample away
+(`SmartSrTarget::limited`). Error against the same picture rendered at the candidate height,
+and overshoot, in codes:
+
+| HOME | inverse | inverse, limited | Lanczos-3 | Lanczos-2 |
+| --- | --- | --- | --- | --- |
+| 600 to 576 | 5.35 / 35 | 5.33 / 0 | 8.23 / 7 | 9.25 / 3 |
+| 684 to 720 | 6.37 / 21 | 6.68 / 0 | 9.03 / 5 | 9.95 / 2 |
+| 960 to 1008 | 2.63 / 18 | 3.27 / 0 | 5.30 / 4 | 6.12 / 1 |
+
+An exact height does not use the limit: the output for 540 and 720 lines is bit-identical
+with and without this change to the shader.
+
+Limits: small dense characters from 600 lines get clear edges, but their inside can fill in.
+Bicubic and Lanczos enlargements stay passed through. Tested with pictures enlarged on
+purpose (`smart-hdr`, HDR10 and SDR, 1067x600 and 960x540), not with a game that renders at
+such a height.
+
 The sections below record the work on the 2.1.1 base (feature/smart-sr), where
 `VEYRA_TEST_SMART_SR_HEIGHT` was the test switch.
 

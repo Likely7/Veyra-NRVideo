@@ -1163,6 +1163,9 @@ private:
     uint32_t smartSrProbeStreak_ = 0;
     uint32_t smartSrKeptVotes_ = 0, smartSrNoneVotes_ = 0, smartSrOtherVotes_ = 0, smartSrFlatProbes_ = 0; // since the last report
     SmartSrVerdict smartSrVerdict_{};
+    SmartSrKnots smartSrKnots_{};                 // of the last probe
+    bool smartSrLimited_ = false;                 // SmartSrTarget::limited of the extent in use
+    bool smartSrKnotsReady_ = false;              // SmartSrKnots.dxil is there
     void collectSmartSrProbe();
     bool applySmartSrTarget(SmartSrTarget target);
     ComPtr<ID3D12Resource> firstSrInput_,firstSrOutput_,firstSrLinear_;
@@ -1250,6 +1253,7 @@ private:
     bool srResolveSrgb_ = false; // Sampling the SDR SR result decodes sRGB before filtering.
     ComputePass smartSrPass_;                   // SmartSrReduce: descale rows / columns
     ComputePass smartSrProbeReducePass_, smartSrProbeResidualPass_;
+    ComputePass smartSrKnotsPass_;              // SmartSrKnots: render heights that are no candidate
     ComputePass smartSrWhitePass_;              // SmartSrWhite: brightness bins behind the probe statistics
     ComputePass firstSrRestorePass_;
     ComputePass downsamplePass_,downsampleEncodePass_,downsampleEncode2xPass_,downsampleEncode3To2Pass_,residualPass_,stackProtectionPass_,flowAdaptPass_;

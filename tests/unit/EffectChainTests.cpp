@@ -1952,6 +1952,34 @@ static void testSmartSr(){
         }
         for(size_t j=0;j<row.size();++j)row[j]=float(0.5+0.2*std::sin(double(j)*2.3)+0.2*std::sin(double(j)*0.41)*std::cos(double(j)*1.1));
         check(!pipeline::smartSrDecide(probe(row),probeAligned(row),1080).spatial,"smart SR: native detail is no aligned upscale");
+        // SmartSrKnots of the same row, and render heights that are no candidate.
+        const auto knotsOf=[](const std::vector<float>& r){
+            const size_t w=r.size();std::vector<double> s(w,0.0);std::vector<float> bins(w/2+1);
+            for(size_t j=1;j+1<w;++j){const double d=double(r[j-1])-2.0*r[j]+r[j+1];s[j]=d*d;}
+            for(size_t b=0;b<bins.size();++b){
+                double sum=0.0;for(size_t j=0;j<w;++j)sum+=s[j]*std::cos(double(((2*j+1)*b)%(2*w))*3.14159265358979/double(w));
+                bins[b]=float(sum);
+            }
+            return pipeline::smartSrFindKnots(bins.data(),{3840,2160});
+        };
+        const auto nativeKnots=knotsOf(row);
+        check(nativeKnots.strength<0.3&&!pipeline::smartSrNearest(nativeKnots,probe(row)).height,"smart SR: native detail has no knots");
+        struct Low{uint32_t width,height,expected;};
+        for(const Low low:{Low{640,360,540},Low{896,504,540},Low{960,540,540},Low{1067,600,576},Low{1216,684,720},Low{1280,720,0},Low{1664,936,900}}){
+            const auto sample=[&](int i){const double x=double(std::clamp(i,0,int(low.width)-1));return 0.5+0.2*std::sin(x*1.7)+0.2*std::sin(x*0.37)*std::cos(x*2.9);};
+            for(uint32_t j=0;j<row.size();++j){
+                const double x=(j+0.5)*low.width/3840.0-0.5,f=std::floor(x);
+                row[j]=float(std::round(((1.0-(x-f))*sample(int(f))+(x-f)*sample(int(f)+1))*1023.0)/1023.0);
+            }
+            const auto errors=probe(row);const auto knots=knotsOf(row);const auto verdict=pipeline::smartSrDecide(errors,probeAligned(row),1080);
+            auto loose=errors;for(double& e:loose)e=std::min(e,0.01);  // this row is all fine detail; pictures stay under 2 %
+            const auto nearest=pipeline::smartSrNearest(knots,loose);
+            const uint32_t vote=pipeline::smartSrVote(verdict,{},{},false,nearest).height;
+            check(std::abs(knots.height-low.height)<1.0&&knots.strength>pipeline::kSmartSrKnotsStart&&nearest.height==low.expected&&
+                  vote==(low.expected?low.expected:low.height),
+                  ("smart SR: a render of "+std::to_string(low.height)+" lines takes the nearest candidate (found "+std::to_string(knots.height)+" at "+
+                   std::to_string(knots.strength)+", votes "+std::to_string(vote)+")").c_str());
+        }
     }
     {
         constexpr size_t n=pipeline::kSmartSrCandidates.size();
@@ -2024,6 +2052,22 @@ static void testSmartSr(){
         const bool menu=pipeline::smartSrQuiet(rows.data(),3840);
         rows[50*4]=energy(4.9);
         check(menu&&!pipeline::smartSrQuiet(rows.data(),3840),"smart SR: one row of native detail is enough to count against the height in use");
+        {
+            using pipeline::smartSrNearest;
+            const auto off=[](uint32_t h){return SmartSrTarget{h,SmartSrScaler::Bilinear,true};};
+            std::array<double,pipeline::kSmartSrCandidates.size()> fits{};fits.fill(0.005);
+            auto unfit=fits;unfit.fill(0.05);
+            check(smartSrNearest({612.0,0.8},fits)==off(648)&&smartSrNearest({612.0,0.8},fits,0,{576})==off(576)&&
+                  smartSrNearest({640.0,0.8},fits,0,{576})==off(648),"smart SR: between two candidates the one in use stays, otherwise the higher one");
+            check(!smartSrNearest({600.0,0.4},fits).height&&smartSrNearest({600.0,0.4},fits,0,{576})==off(576)&&
+                  !smartSrNearest({600.0,0.2},fits,0,{576}).height&&!smartSrNearest({600.0,0.4},fits,0,{720}).height,"smart SR: weak knots only keep the height in use");
+            check(!smartSrNearest({600.0,0.8},unfit).height&&!smartSrNearest({810.0,0.8},fits).height&&smartSrNearest({540.0,0.8},fits)==SmartSrTarget{540}&&
+                  smartSrNearest({600.0,0.8},fits,1080)==off(1080),"smart SR: the nearest candidate has to fit, and RTX Video SR has to reach the output");
+            const SmartSrVerdict triple{1620,48.0,25.0,true,1620};
+            check(pipeline::smartSrVote(triple,{},{},false,{540})==SmartSrTarget{540}&&pipeline::smartSrVote(triple,{},{}).height==1620&&
+                  pipeline::smartSrVote(spatial1080,{},{},false,{900})==SmartSrTarget{1080}&&pipeline::smartSrVote(native,{},{},false,{576})==SmartSrTarget{576},
+                  "smart SR: the knots settle a render height against its own multiple only");
+        }
         check(smartSrVote(reconstructed1080,1440)==0&&smartSrVote(spatial1080,1440)==1080,
               "smart SR: a fit at another height counts against the height in use");
         check(smartSrVotesNeeded(1080,0)==pipeline::kSmartSrProbeStreak&&smartSrVotesNeeded(1080,1440)==pipeline::kSmartSrProbeStreak&&

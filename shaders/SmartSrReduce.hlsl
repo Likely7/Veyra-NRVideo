@@ -21,7 +21,9 @@ cbuffer SmartSrConstants : register(b0)
     uint phaseCount;    // q render samples ...
     uint period;        // ... per p source samples
     uint coding;        // bit 0: input is linear, code each tap; bit 1: decode the output to linear;
-                        // bit 2: PQ (HDR10) instead of sRGB codes
+                        // bit 2: PQ (HDR10) instead of sRGB codes; bit 3: the source was not enlarged
+                        // from exactly this length (smartSrNearest), where the inverse rings: keep the
+                        // result within the source samples up to one render sample away
     uint legacyDirect;  // 1 forces legacy direct-load path (A/B benchmark switch)
     float4 taps[7];     // 28 taps over source samples centre-14 .. centre+13
 };
@@ -82,6 +84,17 @@ void main(uint3 id : SV_DispatchThreadID, uint3 gid : SV_GroupID, uint3 gtid : S
             const uint u = baseU + t;
             sum += w * float4(tileR[lineIdx][u], tileG[lineIdx][u], tileB[lineIdx][u], tileA[lineIdx][u]);
         }
+        if ((coding & 8u) != 0) {
+            const uint reach = period / phaseCount;
+            float4 low = 1e9, high = -1e9;
+            for (uint n = 14u - reach; n <= 14u + reach; ++n) {
+                const uint u = baseU + n;
+                const float4 value = float4(tileR[lineIdx][u], tileG[lineIdx][u], tileB[lineIdx][u], tileA[lineIdx][u]);
+                low = min(low, value);
+                high = max(high, value);
+            }
+            sum = clamp(sum, low, high);
+        }
         if ((coding & 2u) != 0) {
             sum = float4(SmartSrDecode(sum.rgb, domain), saturate(sum.a));
         }
@@ -106,6 +119,20 @@ void main(uint3 id : SV_DispatchThreadID, uint3 gid : SV_GroupID, uint3 gtid : S
             value.rgb = SmartSrEncode(value.rgb, domain);
         }
         sum += taps[t >> 2][t & 3] * value;
+    }
+    if ((coding & 8u) != 0) {
+        const int reach = int(period / phaseCount);
+        float4 low = 1e9, high = -1e9;
+        for (int n = -reach; n <= reach; ++n) {
+            const int s = clamp(centre + n, 0, last);
+            float4 value = vertical != 0 ? inputTex[uint2(k, s)] : inputTex[uint2(s, k)];
+            if ((coding & 1u) != 0) {
+                value.rgb = SmartSrEncode(value.rgb, domain);
+            }
+            low = min(low, value);
+            high = max(high, value);
+        }
+        sum = clamp(sum, low, high);
     }
     if ((coding & 2u) != 0) {
         sum = float4(SmartSrDecode(sum.rgb, domain), saturate(sum.a));

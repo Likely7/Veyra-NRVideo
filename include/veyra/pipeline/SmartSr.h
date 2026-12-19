@@ -287,9 +287,15 @@ inline constexpr uint32_t kSmartSrHandOverSeconds=30;
 struct SmartSrTarget {
     uint32_t height=0;
     SmartSrScaler scaler=SmartSrScaler::Bilinear;
+    bool limited=false;  // the render has another height (smartSrNearest): SmartSrReduce must not ring
     bool operator==(const SmartSrTarget&) const=default;
 };
-inline SmartSrTarget smartSrVote(const SmartSrVerdict& v,SmartSrTarget current,SmartSrTarget known={},bool quiet=false){
+// nearest: the candidate for a low render height that is not on the list (smartSrNearest).
+// It also stands against a spatial verdict at a multiple of that height: three times 360,
+// 504 or 540 lines fit 1080, 1512 and 1620 exactly as well, where SR has nothing to do.
+inline SmartSrTarget smartSrVote(const SmartSrVerdict& v,SmartSrTarget current,SmartSrTarget known={},bool quiet=false,
+                                 SmartSrTarget nearest={}){
+    if(nearest.height&&(!v.spatial||v.height*2>=nearest.height*3))return nearest;
     for(const SmartSrTarget held:{current,known})
         if(held.height&&v.fit==held.height&&v.scaler==held.scaler&&v.knee>=kSmartSrKeepKnee)return held;
     if(v.spatial)return {v.height,v.scaler};
@@ -305,6 +311,53 @@ inline bool smartSrQuiet(const float* stats,uint32_t sourceWidth){
     const double limit=kSmartSrQuietResidual*kSmartSrQuietResidual*sourceWidth;
     for(uint32_t r=0;r<kSmartSrProbeRows;++r)if(!(stats[r*4]<=limit))return false;
     return true;
+}
+// ---- low render heights that are not candidates ----------------------------
+// Dynamic resolution renders at any height (600, 684, ...). The residuals see such a picture
+// as a smooth curve, like a native one, and a candidate per height would need a tap row per
+// render sample. The knots of the enlargement tell it apart (SmartSrKnots.hlsl): bins[w] is
+// the cosine sum at render width w, bins[0] the total. Simulated on five pictures at 17
+// heights in 10 bits, the right height came out every time.
+struct SmartSrKnots { double height=0.0,strength=0.0; };
+// Widths from an eighth to half of the source: above half the source height the candidates
+// are close together and SR has little to add.
+inline SmartSrKnots smartSrFindKnots(const float* bins,Extent source){
+    SmartSrKnots k;
+    if(!source.valid()||!(bins[0]>0.0f))return k;
+    for(uint32_t w=std::max(1u,source.width/8);w<=source.width/2;++w){
+        const double strength=-double(bins[w])/double(bins[0]);
+        if(strength>k.strength)k={double(w)*source.height/source.width,strength};
+    }
+    return k;
+}
+// Strength needed to start: sharp bilinear pictures at least 0.59 (10 bits), bicubic and
+// Lanczos at most 0.52, native ones 0.07, 600 lines with native text on 5 % of the rows
+// 0.17-0.46. Blurred and dark pictures are weaker, so less keeps the height in use.
+inline constexpr double kSmartSrKnotsStart=0.55,kSmartSrKnotsKeep=0.3;
+// The candidate nearest to the height the knots show, none when they do not show one.
+// errors: as for smartSrDecide. leastHeight: RTX Video SR enlarges up to 4x.
+inline SmartSrTarget smartSrNearest(const SmartSrKnots& knots,const std::array<double,kSmartSrCandidates.size()>& errors,
+                                    uint32_t leastHeight=0,SmartSrTarget current={}){
+    constexpr size_t n=kSmartSrCandidates.size();
+    if(!(knots.strength>=kSmartSrKnotsKeep))return {};
+    const auto distance=[&](size_t i){return std::abs(double(kSmartSrCandidates[i])-knots.height);};
+    size_t first=n,at=n,held=n;
+    for(size_t i=0;i<n;++i){
+        if(!std::isfinite(errors[i])||kSmartSrCandidates[i]<leastHeight)continue;
+        if(first==n)first=i;
+        if(at==n||distance(i)<=distance(at))at=i;
+        if(current.scaler==SmartSrScaler::Bilinear&&kSmartSrCandidates[i]==current.height)held=i;
+    }
+    if(at==n)return {};
+    // A candidate's own height is the residuals' to find. The lowest one is not: no
+    // candidate below it gives it a knee.
+    if(at!=first&&distance(at)<1.0)return {};
+    // Between two candidates (5.9 % off at most) the one in use stays, so a render height
+    // that moves around the middle does not switch back and forth.
+    if(held!=n&&distance(held)<=0.08*knots.height)at=held;
+    if(at!=held&&knots.strength<kSmartSrKnotsStart)return {};
+    if(!(errors[at]<=0.02))return {};  // as a fit: a pattern of the picture itself is no enlargement
+    return {kSmartSrCandidates[at],SmartSrScaler::Bilinear,distance(at)>=1.0};
 }
 // Equal votes needed to act: dropping the height in use for none takes longer
 // than finding one, so a few unclear frames do not switch it off.
