@@ -460,6 +460,7 @@ Window {
         HomePage {
             id: homePage
             pageId: "home"
+            dialogOpen: dialogs.dialog !== ""
             home: pages
             onRequestPage: p => root.goPage(p)
             onRequestSponsor: root.showSponsor()
