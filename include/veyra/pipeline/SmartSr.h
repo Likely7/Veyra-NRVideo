@@ -312,34 +312,43 @@ inline bool smartSrQuiet(const float* stats,uint32_t sourceWidth){
     for(uint32_t r=0;r<kSmartSrProbeRows;++r)if(!(stats[r*4]<=limit))return false;
     return true;
 }
-// ---- low render heights that are not candidates ----------------------------
+// ---- render heights that are not candidates --------------------------------
 // Dynamic resolution renders at any height (600, 684, ...). The residuals see such a picture
 // as a smooth curve, like a native one, and a candidate per height would need a tap row per
 // render sample. The knots of the enlargement tell it apart (SmartSrKnots.hlsl): bins[w] is
 // the cosine sum at render width w, bins[0] the total. Simulated on five pictures at 17
 // heights in 10 bits, the right height came out every time.
-struct SmartSrKnots { double height=0.0,strength=0.0; };
-// Widths from an eighth to half of the source: above half the source height the candidates
-// are close together and SR has little to add.
+struct SmartSrKnots { double height=0.0,strength=0.0,ratio=0.0; };  // ratio: of the source height
+// Widths from an eighth of the source to 25/27 of it (2000 of 2160 lines). The sum at
+// width - w is the one at w with the opposite sign, so the widths up to half hold them all.
+// Closer to the source the HOME pictures show a weak pattern of their own (0.15 at 2060).
 inline SmartSrKnots smartSrFindKnots(const float* bins,Extent source){
     SmartSrKnots k;
     if(!source.valid()||!(bins[0]>0.0f))return k;
-    for(uint32_t w=std::max(1u,source.width/8);w<=source.width/2;++w){
+    const auto take=[&](uint32_t width,double strength){
+        if(strength>k.strength)k={double(width)*source.height/source.width,strength,double(width)/source.width};
+    };
+    for(uint32_t w=1;w<=source.width/2;++w){
         const double strength=-double(bins[w])/double(bins[0]);
-        if(strength>k.strength)k={double(w)*source.height/source.width,strength};
+        if(w>=source.width/8)take(w,strength);
+        if(uint64_t(source.width-w)*27<=uint64_t(source.width)*25)take(source.width-w,-strength);
     }
     return k;
 }
-// Strength needed to start: sharp bilinear pictures at least 0.59 (10 bits), bicubic and
-// Lanczos at most 0.52, native ones 0.07, 600 lines with native text on 5 % of the rows
-// 0.17-0.46. Blurred and dark pictures are weaker, so less keeps the height in use.
-inline constexpr double kSmartSrKnotsStart=0.55,kSmartSrKnotsKeep=0.3;
+// Strength needed to start. Up to half the source height sharp bilinear pictures have at
+// least 0.59 (10 bits), bicubic and Lanczos at most 0.52, 600 lines with native text on 5 %
+// of the rows 0.17-0.46. Above it the knots are closer than two source samples and the
+// pattern fades: at least 0.46 at 1130 lines, 0.32 at 1480, 0.26 at 1700. Native pictures
+// and screenshots have at most 0.09.
+inline double smartSrKnotsStart(double ratio){return ratio<=0.5?0.55:std::max(0.2,0.45-1.1*(ratio-0.5));}
+// Blurred and dark pictures are weaker, so less keeps the height in use.
+inline double smartSrKnotsKeep(double ratio){return std::max(0.12,0.55*smartSrKnotsStart(ratio));}
 // The candidate nearest to the height the knots show, none when they do not show one.
 // errors: as for smartSrDecide. leastHeight: RTX Video SR enlarges up to 4x.
 inline SmartSrTarget smartSrNearest(const SmartSrKnots& knots,const std::array<double,kSmartSrCandidates.size()>& errors,
                                     uint32_t leastHeight=0,SmartSrTarget current={}){
     constexpr size_t n=kSmartSrCandidates.size();
-    if(!(knots.strength>=kSmartSrKnotsKeep))return {};
+    if(!(knots.strength>=smartSrKnotsKeep(knots.ratio)))return {};
     const auto distance=[&](size_t i){return std::abs(double(kSmartSrCandidates[i])-knots.height);};
     size_t first=n,at=n,held=n;
     for(size_t i=0;i<n;++i){
@@ -355,7 +364,7 @@ inline SmartSrTarget smartSrNearest(const SmartSrKnots& knots,const std::array<d
     // Between two candidates (5.9 % off at most) the one in use stays, so a render height
     // that moves around the middle does not switch back and forth.
     if(held!=n&&distance(held)<=0.08*knots.height)at=held;
-    if(at!=held&&knots.strength<kSmartSrKnotsStart)return {};
+    if(at!=held&&knots.strength<smartSrKnotsStart(knots.ratio))return {};
     if(!(errors[at]<=0.02))return {};  // as a fit: a pattern of the picture itself is no enlargement
     return {kSmartSrCandidates[at],SmartSrScaler::Bilinear,distance(at)>=1.0};
 }
@@ -364,6 +373,35 @@ inline SmartSrTarget smartSrNearest(const SmartSrKnots& knots,const std::array<d
 inline uint32_t smartSrVotesNeeded(SmartSrTarget vote,SmartSrTarget current){
     return !vote.height&&current.height?kSmartSrOffStreak:kSmartSrProbeStreak;
 }
+// Dynamic resolution may never give three equal votes. The last votes for a height tell:
+// with three changes among eight the render height keeps moving, and the highest of the last
+// three is used. Too high a height only leaves SR less to do, too low a one drops detail, so
+// it goes up with the next probe and down after three. One wrong vote makes two changes, a
+// new scene one; both keep the rule of equal votes.
+struct SmartSrMovingVotes {
+    static constexpr size_t kVotes=8,kChanges=3,kHighest=3;
+    std::array<SmartSrTarget,kVotes> last{};  // newest first
+    size_t count=0;
+    void add(SmartSrTarget vote,SmartSrTarget current){
+        if(!vote.height){if(!current.height)count=0;return;}  // to start, the votes have to follow each other
+        std::copy_backward(last.begin(),last.end()-1,last.end());
+        last[0]=vote;count=std::min(count+1,kVotes);
+    }
+    // The height to use while it moves; none while it does not.
+    SmartSrTarget height() const{
+        size_t changes=0,aligned=0;
+        for(size_t i=0;i<count;++i){
+            aligned+=last[i].scaler!=SmartSrScaler::Bilinear;
+            changes+=i&&last[i].height!=last[i-1].height;
+        }
+        // A frame of soft detail may pass for an aligned 2x one and counts as its height. Mostly
+        // aligned ones are an output of 1080 lines, which does not move.
+        if(changes<kChanges||aligned*2>=count)return {};
+        uint32_t highest=0;
+        for(size_t i=0;i<kHighest;++i)highest=std::max(highest,last[i].height);
+        return {highest,SmartSrScaler::Bilinear,true};  // most frames have another height
+    }
+};
 // Source row probed for row r (both probe shaders use the same formula).
 inline uint32_t smartSrProbeRow(uint32_t r,uint32_t height){
     return height/10+uint32_t(uint64_t(r)*(height*8/10)/kSmartSrProbeRows);

@@ -694,7 +694,7 @@ int supersample(const std::filesystem::path& directory){
 // found, and strokes keep their width through descale, RTX Video SR and the HDR restore.
 // With raw RGBA32F scRGB 3840x2160 files it runs those pictures and stores the last result;
 // each gets its own graph, as after a settings change, so later ones start from what smart
-// SR found before.
+// SR found before. Pictures joined by '>' take turns in one graph, as dynamic resolution does.
 double pqOf(double nits){const double y=std::pow(std::clamp(nits/10000.0,0.0,1.0),2610.0/16384.0);
     return std::pow((3424.0/4096.0+2413.0/128.0*y)/(1+2392.0/128.0*y),2523.0/32.0);}
 // PQ codes (BT.2020 R'G'B', three per pixel) as P010.
@@ -720,38 +720,52 @@ int smart(const std::filesystem::path& directory,const std::vector<std::filesyst
     if(!ctx.initialize({},status)||!ring.initialize(ctx.device(),ctx.directQueue(),ctx.fence(),ctx.fenceEvent(),4,status))return 2;
     using pipeline::SmartSrScaler;
     constexpr unsigned W=3840,H=2160,w=1920,h=1080;
-    struct Result{bool ok=false;pipeline::Extent extent{};SmartSrScaler scaler{};pipeline::SmartSrVerdict verdict{};sink::RgbaImage image;double srMs=-1;};
-    const auto process=[&](const AVFrame* frame,bool hdr=true){
+    struct Result{bool ok=false;pipeline::Extent extent{};SmartSrScaler scaler{};pipeline::SmartSrVerdict verdict{};sink::RgbaImage image;double srMs=-1,steadyMs=0,changeMs=0;unsigned changes=0;};
+    const auto process=[&](const std::vector<const AVFrame*>& frames,bool hdr=true){
         Result r;auto settings=vsr(quality,pipeline::SrTarget::Uhd4K);settings.smartSr=true;
         engine::StageRequest request;request.width=W;request.height=H;request.sr=true;request.uncompressedSource=true;
         pipeline::EnhanceGraphDesc desc;engine::describeStages(request,settings,desc);
         desc.hdrInput=desc.hdrOutput=hdr;desc.outputDitherStep=0;desc.runtimeAbsPath=runtime::localRuntimeDirectory().wstring();
         pipeline::EnhanceGraph graph(ctx,ring);
         if(!graph.initialize(desc)||!graph.createViews()){graph.shutdown();return r;}
-        graph.recordGpuTimings();std::vector<double> ms;pipeline::EnhanceGraph::FrameOutputs out;bool ok=true;
+        graph.recordGpuTimings();std::vector<double> ms,whole;bool changed=false;pipeline::EnhanceGraph::FrameOutputs out;bool ok=true;
         // Several pictures: long enough to drop a height (kSmartSrOffStreak probes).
-        for(unsigned i=0;i<(raws.size()>1?300u:150u)&&ok;++i){
-            out={};ok=graph.process(frame,i*16.666667,i==0,out,i+1)&&ring.waitIdle();
+        // A probe every kSmartSrProbeInterval frames; each picture stays for one.
+        for(unsigned i=0;i<(frames.size()>1?600u:raws.size()>1?300u:150u)&&ok;++i){
+            out={};const auto before=graph.smartSrExtent();const auto start=std::chrono::steady_clock::now();
+            ok=graph.process(frames[i/pipeline::kSmartSrProbeInterval%frames.size()],i*16.666667,i==0,out,i+1)&&ring.waitIdle();
+            // The whole frame, waited for: a change of the render height must not stall it.
+            const double took=std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-start).count();
+            const bool change=!(graph.smartSrExtent()==before);
+            if(i>120){if(change||changed){r.changeMs=std::max(r.changeMs,took);r.changes+=change;}else whole.push_back(took);}
+            changed=change;
             for(const auto& t:graph.takeGpuTimings()){const auto& v=t.gpu[size_t(diagnostics::GpuStage::Sr)];if(v.milliseconds&&t.identity.sourceFrameId>120)ms.push_back(*v.milliseconds);}
         }
         if(ok&&hdr){auto* tex=graph.videoFrameResource(out.videoSlot);
             ok=tex&&tex->GetDesc().Format==DXGI_FORMAT_R16G16B16A16_FLOAT&&read(ctx,ring,tex,D3D12_RESOURCE_STATE_COMMON,8,r.image);}
         r.extent=graph.smartSrExtent();r.verdict=graph.smartSrVerdict();r.scaler=r.verdict.scaler;r.ok=ok;
         if(!ms.empty()){std::sort(ms.begin(),ms.end());r.srMs=ms[ms.size()/2];}
+        if(!whole.empty()){std::sort(whole.begin(),whole.end());r.steadyMs=whole[whole.size()/2];}
         out={};ring.drainQueue();graph.shutdown();return r;
     };
     bool rawOk=true;
     for(const auto& raw:raws){
-        std::ifstream in(raw,std::ios::binary);std::vector<float> px(size_t(W)*H*4);
-        if(!in.read(reinterpret_cast<char*>(px.data()),std::streamsize(px.size()*sizeof(float))))return 2;
-        std::vector<double> code(size_t(W)*H*3);
-        constexpr double m[9]={.627404,.329283,.043313,.069097,.919540,.011362,.016391,.088013,.895595};
-        for(size_t i=0;i<size_t(W)*H;++i)for(unsigned c=0;c<3;++c)
-            code[i*3+c]=pqOf(80.0*std::max(0.0,m[c*3]*px[i*4]+m[c*3+1]*px[i*4+1]+m[c*3+2]*px[i*4+2]));
-        const auto frame=pqFrame(code,W,H);if(!frame)return 2;
-        const auto r=process(frame.get());
+        std::vector<Frame> frames;std::vector<const AVFrame*> turns;
+        std::wstringstream joined(raw.wstring());
+        for(std::wstring one;std::getline(joined,one,L'>');){
+            std::ifstream in(std::filesystem::path(one),std::ios::binary);std::vector<float> px(size_t(W)*H*4);
+            if(!in.read(reinterpret_cast<char*>(px.data()),std::streamsize(px.size()*sizeof(float))))return 2;
+            std::vector<double> code(size_t(W)*H*3);
+            constexpr double m[9]={.627404,.329283,.043313,.069097,.919540,.011362,.016391,.088013,.895595};
+            for(size_t i=0;i<size_t(W)*H;++i)for(unsigned c=0;c<3;++c)
+                code[i*3+c]=pqOf(80.0*std::max(0.0,m[c*3]*px[i*4]+m[c*3+1]*px[i*4+1]+m[c*3+2]*px[i*4+2]));
+            frames.push_back(pqFrame(code,W,H));if(!frames.back())return 2;
+            turns.push_back(frames.back().get());
+        }
+        const auto r=process(turns);
         std::cout<<"SMART_HDR raw extent="<<r.extent.width<<'x'<<r.extent.height<<" aligned="<<(r.scaler==SmartSrScaler::Aligned2x)<<" srMs="<<r.srMs<<" ok="<<r.ok
-                 <<" fit="<<r.verdict.fit<<" knee="<<r.verdict.knee<<" notch="<<r.verdict.notch<<std::endl;
+                 <<" fit="<<r.verdict.fit<<" knee="<<r.verdict.knee<<" notch="<<r.verdict.notch
+                 <<" steadyMs="<<r.steadyMs<<" changes="<<r.changes<<" changeMs="<<r.changeMs<<std::endl;
         if(r.ok){std::ofstream o(directory/L"smart-output.f16",std::ios::binary);o.write(reinterpret_cast<const char*>(r.image.pixels.data()),std::streamsize(r.image.pixels.size()));}
         rawOk=rawOk&&r.ok;
     }
@@ -788,7 +802,7 @@ int smart(const std::filesystem::path& directory,const std::vector<std::filesyst
             for(unsigned c=0;c<3;++c)code[(size_t(y)*W+x)*3+c]=std::clamp(v,0.0,1.0);
         }
         const auto frame=pqFrame(code,W,H);if(!frame)return 2;
-        const auto r=process(frame.get());
+        const auto r=process({frame.get()});
         const bool found=r.ok&&r.extent==pipeline::Extent{w,h}&&r.scaler==scaler&&r.image.width==W&&r.image.height==H;
         // Stroke area: samples past half way (in PQ codes) from the background to the stroke,
         // against the strokes of the render itself (four output samples per render sample).
@@ -806,28 +820,41 @@ int smart(const std::filesystem::path& directory,const std::vector<std::filesyst
                  <<" darkStrokes="<<dark<<" brightStrokes="<<bright<<" srMs="<<r.srMs<<" passed="<<passed<<std::endl;
         ok=ok&&passed;
     }
-    // Low render heights: 600 lines are no candidate and take 576, 540 lines are the lowest one.
-    struct Low{unsigned width,height;pipeline::Extent expected;};
-    for(const Low low:{Low{1067,600,{1024,576}},Low{960,540,{960,540}}})for(const bool hdr:{true,false}){
-        const auto lowRender=pattern(low.width,low.height);std::vector<double> rows(size_t(W)*low.height),code(size_t(W)*H*3);
-        // Enlarged in the codes the console sends: PQ for HDR10, sRGB for SDR.
-        const auto value=[&](unsigned x,unsigned y){const auto v=lowRender.pixels[(size_t(y)*low.width+x)*4+1];return hdr?pqOf(decode(v)*200):v/255.0;};
-        for(unsigned y=0;y<low.height;++y)for(unsigned x=0;x<W;++x){
-            int i0,i1;double w0,w1;pipeline::smartSrBilinear(x,W,low.width,i0,w0,i1,w1);
+    // Other render heights, enlarged in the codes the console sends: PQ for HDR10, sRGB for SDR.
+    const auto enlarged=[&](unsigned width,unsigned height,bool hdr){
+        const auto render_=pattern(width,height);std::vector<double> rows(size_t(W)*height),code(size_t(W)*H*3);
+        const auto value=[&](unsigned x,unsigned y){const auto v=render_.pixels[(size_t(y)*width+x)*4+1];return hdr?pqOf(decode(v)*200):v/255.0;};
+        for(unsigned y=0;y<height;++y)for(unsigned x=0;x<W;++x){
+            int i0,i1;double w0,w1;pipeline::smartSrBilinear(x,W,width,i0,w0,i1,w1);
             rows[size_t(y)*W+x]=w0*value(unsigned(i0),y)+w1*value(unsigned(i1),y);
         }
         for(unsigned y=0;y<H;++y){
-            int i0,i1;double w0,w1;pipeline::smartSrBilinear(y,H,low.height,i0,w0,i1,w1);
+            int i0,i1;double w0,w1;pipeline::smartSrBilinear(y,H,height,i0,w0,i1,w1);
             for(unsigned x=0;x<W;++x)for(unsigned c=0;c<3;++c)code[(size_t(y)*W+x)*3+c]=w0*rows[size_t(i0)*W+x]+w1*rows[size_t(i1)*W+x];
         }
-        sink::RgbaImage grey;
-        if(!hdr){
-            grey.width=W;grey.height=H;grey.pixels.assign(size_t(W)*H*4,255);
-            for(size_t i=0;i<size_t(W)*H;++i)for(unsigned c=0;c<3;++c)grey.pixels[i*4+c]=uint8_t(std::lround(std::clamp(code[i*3+c],0.0,1.0)*255));
+        if(hdr)return pqFrame(code,W,H);
+        sink::RgbaImage grey;grey.width=W;grey.height=H;grey.pixels.assign(size_t(W)*H*4,255);
+        for(size_t i=0;i<size_t(W)*H;++i)for(unsigned c=0;c<3;++c)grey.pixels[i*4+c]=uint8_t(std::lround(std::clamp(code[i*3+c],0.0,1.0)*255));
+        return sdrFrame(grey);
+    };
+    // 600, 1200 and 1700 lines are no candidates and take the nearest; 540 is the lowest one.
+    struct Other{unsigned width,height;pipeline::Extent expected;};
+    for(const Other other:{Other{1067,600,{1024,576}},Other{960,540,{960,540}},Other{2133,1200,{2048,1152}},Other{3022,1700,{3072,1728}}})for(const bool hdr:{true,false}){
+        const auto frame=enlarged(other.width,other.height,hdr);if(!frame)return 2;
+        const auto r=process({frame.get()},hdr);const bool passed=r.ok&&r.extent==other.expected&&r.scaler==SmartSrScaler::Bilinear;
+        std::cout<<"SMART_HDR other "<<(hdr?"hdr10":"sdr")<<" render="<<other.width<<'x'<<other.height<<" extent="<<r.extent.width<<'x'<<r.extent.height<<" passed="<<passed<<std::endl;
+        ok=ok&&passed;
+    }
+    // Dynamic resolution: a new height for every probe, none of them twice in a row.
+    for(const bool hdr:{true,false}){
+        std::vector<Frame> frames;std::vector<const AVFrame*> turns;
+        for(const auto& [width,height]:{std::pair{1600u,900u},std::pair{1920u,1080u},std::pair{1707u,960u},std::pair{2133u,1200u},std::pair{1813u,1020u}}){
+            frames.push_back(enlarged(width,height,hdr));if(!frames.back())return 2;
+            turns.push_back(frames.back().get());
         }
-        const auto frame=hdr?pqFrame(code,W,H):sdrFrame(grey);if(!frame)return 2;
-        const auto r=process(frame.get(),hdr);const bool passed=r.ok&&r.extent==low.expected&&r.scaler==SmartSrScaler::Bilinear;
-        std::cout<<"SMART_HDR low "<<(hdr?"hdr10":"sdr")<<" render="<<low.width<<'x'<<low.height<<" extent="<<r.extent.width<<'x'<<r.extent.height<<" passed="<<passed<<std::endl;
+        const auto r=process(turns,hdr);const bool passed=r.ok&&r.extent.height>=1008&&r.extent.height<=1260&&r.scaler==SmartSrScaler::Bilinear;
+        std::cout<<"SMART_HDR moving "<<(hdr?"hdr10":"sdr")<<" render=900-1200 extent="<<r.extent.width<<'x'<<r.extent.height
+                 <<" steadyMs="<<r.steadyMs<<" changes="<<r.changes<<" changeMs="<<r.changeMs<<" passed="<<passed<<std::endl;
         ok=ok&&passed;
     }
     ring.shutdown();ctx.shutdown();std::cout<<"SMART_HDR_RESULT passed="<<ok<<std::endl;return ok?0:1;

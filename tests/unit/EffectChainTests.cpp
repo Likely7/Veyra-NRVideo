@@ -1965,7 +1965,8 @@ static void testSmartSr(){
         const auto nativeKnots=knotsOf(row);
         check(nativeKnots.strength<0.3&&!pipeline::smartSrNearest(nativeKnots,probe(row)).height,"smart SR: native detail has no knots");
         struct Low{uint32_t width,height,expected;};
-        for(const Low low:{Low{640,360,540},Low{896,504,540},Low{960,540,540},Low{1067,600,576},Low{1216,684,720},Low{1280,720,0},Low{1664,936,900}}){
+        for(const Low low:{Low{640,360,540},Low{896,504,540},Low{960,540,540},Low{1067,600,576},Low{1216,684,720},Low{1280,720,0},Low{1664,936,900},
+                           Low{2133,1200,1152},Low{2631,1480,1512},Low{3022,1700,1728}}){
             const auto sample=[&](int i){const double x=double(std::clamp(i,0,int(low.width)-1));return 0.5+0.2*std::sin(x*1.7)+0.2*std::sin(x*0.37)*std::cos(x*2.9);};
             for(uint32_t j=0;j<row.size();++j){
                 const double x=(j+0.5)*low.width/3840.0-0.5,f=std::floor(x);
@@ -1975,7 +1976,7 @@ static void testSmartSr(){
             auto loose=errors;for(double& e:loose)e=std::min(e,0.01);  // this row is all fine detail; pictures stay under 2 %
             const auto nearest=pipeline::smartSrNearest(knots,loose);
             const uint32_t vote=pipeline::smartSrVote(verdict,{},{},false,nearest).height;
-            check(std::abs(knots.height-low.height)<1.0&&knots.strength>pipeline::kSmartSrKnotsStart&&nearest.height==low.expected&&
+            check(std::abs(knots.height-low.height)<1.0&&knots.strength>pipeline::smartSrKnotsStart(knots.ratio)&&nearest.height==low.expected&&
                   vote==(low.expected?low.expected:low.height),
                   ("smart SR: a render of "+std::to_string(low.height)+" lines takes the nearest candidate (found "+std::to_string(knots.height)+" at "+
                    std::to_string(knots.strength)+", votes "+std::to_string(vote)+")").c_str());
@@ -2063,6 +2064,27 @@ static void testSmartSr(){
                   !smartSrNearest({600.0,0.2},fits,0,{576}).height&&!smartSrNearest({600.0,0.4},fits,0,{720}).height,"smart SR: weak knots only keep the height in use");
             check(!smartSrNearest({600.0,0.8},unfit).height&&!smartSrNearest({810.0,0.8},fits).height&&smartSrNearest({540.0,0.8},fits)==SmartSrTarget{540}&&
                   smartSrNearest({600.0,0.8},fits,1080)==off(1080),"smart SR: the nearest candidate has to fit, and RTX Video SR has to reach the output");
+            check(!smartSrNearest({1700.0,0.15,0.787},fits).height&&smartSrNearest({1700.0,0.3,0.787},fits)==off(1728)&&
+                  !smartSrNearest({600.0,0.3,0.278},fits).height,"smart SR: the knots of a higher render are weaker, native pictures stay below them");
+            {
+                // Dynamic resolution. Each probe adds a vote; none is native or unclear.
+                const auto play=[](std::initializer_list<uint32_t> heights,uint32_t inUse){
+                    pipeline::SmartSrMovingVotes votes;
+                    for(const uint32_t h:heights)votes.add({h},{inUse});
+                    return votes.height().height;
+                };
+                check(!play({720,720,720,720},720)&&!play({720,720,720,1080,1080},720)&&!play({720,720,1080,720,720,720},720),
+                      "smart SR: a new scene or one wrong vote is no moving render height");
+                check(play({900,1008,1152,1080},0)==1152&&play({1152,900,1008,900,900},1152)==1008&&play({900,900,1008,1008,1152,1152,1260},900)==1260,
+                      "smart SR: a moving render height takes the highest of the last three votes");
+                pipeline::SmartSrMovingVotes mixed,console;
+                for(const uint32_t h:{900u,1080u,1008u,1080u,1152u})mixed.add({h,h==1080?pipeline::SmartSrScaler::Aligned2x:pipeline::SmartSrScaler::Bilinear},{});
+                for(const uint32_t h:{1080u,720u,1080u,1008u,1080u})console.add({h,h==1080?pipeline::SmartSrScaler::Aligned2x:pipeline::SmartSrScaler::Bilinear},{});
+                check(mixed.height().height==1152&&mixed.height().scaler==pipeline::SmartSrScaler::Bilinear&&!console.height().height,
+                      "smart SR: an aligned vote counts as its height, mostly aligned ones do not move");
+                check(!play({900,0,1008,0,1152,0,1080},0)&&play({900,1008,0,1152,1080},900)==1152,
+                      "smart SR: scattered votes start nothing, unclear frames do not end a moving one");
+            }
             const SmartSrVerdict triple{1620,48.0,25.0,true,1620};
             check(pipeline::smartSrVote(triple,{},{},false,{540})==SmartSrTarget{540}&&pipeline::smartSrVote(triple,{},{}).height==1620&&
                   pipeline::smartSrVote(spatial1080,{},{},false,{900})==SmartSrTarget{1080}&&pipeline::smartSrVote(native,{},{},false,{576})==SmartSrTarget{576},

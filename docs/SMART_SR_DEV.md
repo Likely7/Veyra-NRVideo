@@ -504,7 +504,7 @@ Replayed through the engine (`smart-hdr "a.f32|b.f32"`, one graph per picture):
 | 720p picture, native 4K text | pass-through |
 | menu alone | pass-through: nothing in it tells the height |
 
-## Low render heights that are not candidates (2026-12-20)
+## Render heights that are not candidates (2026-12-20)
 
 Dynamic resolution renders at any height. A picture enlarged from 600 or 684 lines has no
 height at which the residual drops, so its error curve is as smooth as a native one and it
@@ -519,7 +519,9 @@ Candidates for every height are not practical: a 1067-wide render has 1067 tap p
 a bilinear enlargement is straight, so the second differences along a row sit where the
 render samples lie. They are squared and summed per column over the 96 probed rows, and the
 cosine sum at every width up to half the source tells how well a render of that width
-explains them (1: all of them). It runs once per probe round, after the last candidate.
+explains them (1: all of them). The sum at source width - w is the one at w with the
+opposite sign, so a render above half the source shows up as a negative sum at the mirrored
+width. It runs once per probe round, after the last candidate.
 
 | Picture (simulated in 10 bits) | strength |
 | --- | --- |
@@ -536,10 +538,26 @@ The engine gives the same: HOME from 360, 504, 600, 684, 768 and 960 lines 0.83,
 1080 to 2160 is an exact 2x, where both samples between two knots carry the same weight and
 the sum is zero; the residuals find that one.
 
-**Using it** (`smartSrNearest`): the candidate nearest to that height, from a strength of
-0.55, or 0.3 for the candidate in use. The rules around it:
+Above half the source the knots are closer than two source samples and the pattern fades
+(same pictures, without the blurred menu; the height found is always right):
 
-- Only render heights up to half the source height.
+| Render height | bilinear | bicubic, Lanczos-2 |
+| --- | --- | --- |
+| 1130 | 0.46-0.55 | - |
+| 1200 | 0.49-0.51 | 0.25-0.35 |
+| 1320 | 0.39-0.45 | 0.15-0.33 |
+| 1480 | 0.32-0.42 | 0.14-0.33 |
+| 1700 | 0.26-0.41 | 0.15-0.33 |
+| 1836 | 0.19-0.39 | 0.12-0.32 |
+
+Native pictures and seven F7 screenshots have at most 0.09 below 2000 lines. Above that the
+HOME pictures show a weak pattern of their own (0.15 at 2060), so the search ends at 2000.
+
+**Using it** (`smartSrNearest`): the candidate nearest to that height. It starts from a
+strength of 0.55 up to half the source height, and from 0.45 falling to 0.2 above it
+(`smartSrKnotsStart`); a bit more than half of that keeps the candidate in use. The rules
+around it:
+
 - The residuals keep every candidate except the first. The knots overrule them only at 1.5
   times the height or more, which is the multiple.
 - The candidate has to fit within 2 %, as for any other height, so stripes in a native
@@ -564,10 +582,63 @@ and overshoot, in codes:
 An exact height does not use the limit: the output for 540 and 720 lines is bit-identical
 with and without this change to the shader.
 
-Limits: small dense characters from 600 lines get clear edges, but their inside can fill in.
-Bicubic and Lanczos enlargements stay passed through. Tested with pictures enlarged on
-purpose (`smart-hdr`, HDR10 and SDR, 1067x600 and 960x540), not with a game that renders at
-such a height.
+Above half the source, a native 4K picture reduced to the render height, enlarged to 4K and
+run through smart SR (HDR10, quality 4), against that native picture. Edge slope is the mean
+step across its edges, 100 % = native:
+
+| Render | taken | edge slope off / on | rms error off / on, codes |
+| --- | --- | --- | --- |
+| 1200 | 1152 | 41 / 47 % | 39.6 / 38.3 |
+| 1320 | 1296 | 45 / 52 % | 36.8 / 34.9 |
+| 1480 | 1512 | 50 / 59 % | 33.4 / 30.8 |
+| 1700 | 1728 | 57 / 64 % | 29.4 / 26.9 |
+| 1836 | 1872 | 60 / 67 % | 27.2 / 26.3 |
+
+The settings page is sharper as well (1200: 75 to 85 %, 1480: 81 to 84 %), with a larger
+error (6.5 to 9.3 and 5.0 to 6.8) because VSR draws its strokes darker and wider.
+
+Limits: small dense characters get clear edges, but their inside can fill in (600 lines, and
+the closest horizontal strokes at 1200). Up to half the source bicubic and Lanczos
+enlargements stay passed through; above it sharp ones can pass for bilinear. Tested with
+pictures enlarged on purpose, not with a game that renders at such a height.
+
+## Dynamic resolution (2026-12-20)
+
+Starting, or changing the height, takes three equal votes. A game whose render height keeps
+moving may never give them, so it stayed passed through, or on a height it had left.
+
+`SmartSrMovingVotes` keeps the last eight votes for a height. With three changes among them
+the height is moving, and smart SR uses the highest of the last three votes instead of
+waiting for equal ones:
+
+- Highest, because too high a height only leaves SR less to do, while too low a one drops
+  detail. It goes up with the next probe and down after three.
+- One wrong vote makes two changes and a new scene one. Both keep the rule of equal votes.
+- Before smart SR runs the votes have to follow each other: a probe without a height starts
+  the count again. Afterwards such probes are skipped, and six of them still end it.
+- A frame of soft detail can pass for an aligned 2x one. It counts as its height; when half
+  of the votes or more are aligned the output has 1080 lines and does not move.
+- A moving height is always descaled with the limit above, since most frames have another one.
+
+There is a probe every 30 frames, so the frames in between use the last height. The log has
+one line when it starts ("the render height keeps changing"); the probe summary counts the
+changes ("moved N times").
+
+Cost on an RTX 5070 Ti, 4K HDR10, median of 150 frames, each between two 1080p controls that
+gave the same time (5.0-5.3 ms, 6.9-7.3 ms). "Frame" is the whole graph, waited for; 60 fps
+allows 16.7 ms. These heights were passed through before and cost nothing:
+
+| Render | taken | quality 4: SR / frame | quality 19: SR / frame |
+| --- | --- | --- | --- |
+| 1080 | 1080 | 5.1 / 7.5 ms | 7.3 / 9.4 ms |
+| 1200 | 1152 | 7.4 / 11.3 ms | 9.4 / 11.7 ms |
+| 1320 | 1296 | 7.7 / 10.2 ms | 10.5 / 12.7 ms |
+| 1480 | 1512 | 10.7 / 13.2 ms | 15.0 / 17.4 ms |
+| 1700 | 1728 | 11.9 / 14.4 ms | 17.3 / 19.7 ms |
+| 1836 | 1872 | 16.4 / 19.2 ms | 22.3 / 24.7 ms |
+
+A change of the height costs up to 5-6 ms once (900 / 1020 / 1200 lines in turn: 9.3 to
+14.4 ms at quality 4, 12.1 to 17.7 ms at 19).
 
 The sections below record the work on the 2.1.1 base (feature/smart-sr), where
 `VEYRA_TEST_SMART_SR_HEIGHT` was the test switch.

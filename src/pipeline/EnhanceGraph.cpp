@@ -1001,7 +1001,7 @@ bool EnhanceGraph::initialize(const EnhanceGraphDesc& desc, const std::atomic<bo
     // no longer what the source's scaler enlarged.
     smartSrAuto_=smartSrSettled_=false;smartSrX_={};smartSrY_={};smartSrW_=smartSrH_=0;smartSrProbeAxes_.clear();smartSrHdrWhite_=smartSrHdrWhiteLogged_=0;smartSrHdrWhiteAuto_=false;
     smartSrScaler_=SmartSrScaler::Bilinear;smartSrLimited_=false;
-    smartSrProbeFrames_=smartSrProbeCount_=0;smartSrProbeTarget_={};smartSrProbeStreak_=0;smartSrVerdict_={};smartSrKnots_={};smartSrProbeCursor_=0;
+    smartSrProbeFrames_=smartSrProbeCount_=0;smartSrProbeTarget_={};smartSrProbeStreak_=0;smartSrMoving_={};smartSrMovingLogged_=false;smartSrMoves_=0;smartSrVerdict_={};smartSrKnots_={};smartSrProbeCursor_=0;
     smartSrKeptVotes_=smartSrNoneVotes_=smartSrOtherVotes_=smartSrFlatProbes_=0;
     if(desc.smartSrBlocked)veyra::log::info("smart-sr","not running: a stage ahead of SR changes the picture (NR, denoise, anti-aliasing or beauty)");
     if(desc.smartSr&&!smartFamily&&engine::vfxVideoSr(smartQuality))
@@ -7286,9 +7286,11 @@ void EnhanceGraph::collectSmartSrProbe(){
     // Field evidence: one line per kSmartSrReportProbes probes, whatever they found.
     const auto report=[&]{
         if(++smartSrProbeCount_%kSmartSrReportProbes)return;
-        veyra::log::info("smart-sr",std::format("probes {}: in use={} kept={} none={} other={} flat={}; last fit={}{} knee x{:.1f} notch x{:.1f}, knots {:.0f} at {:.2f}",
+        veyra::log::info("smart-sr",std::format("probes {}: in use={} kept={} none={} other={} flat={}; last fit={}{} knee x{:.1f} notch x{:.1f}, knots {:.0f} at {:.2f}{}",
             smartSrProbeCount_,smartSrH_,smartSrKeptVotes_,smartSrNoneVotes_,smartSrOtherVotes_,smartSrFlatProbes_,
-            smartSrVerdict_.fit,smartSrVerdict_.scaler==SmartSrScaler::Aligned2x?" aligned 2x":"",smartSrVerdict_.knee,smartSrVerdict_.notch,smartSrKnots_.height,smartSrKnots_.strength));
+            smartSrVerdict_.fit,smartSrVerdict_.scaler==SmartSrScaler::Aligned2x?" aligned 2x":"",smartSrVerdict_.knee,smartSrVerdict_.notch,smartSrKnots_.height,smartSrKnots_.strength,
+            smartSrMoves_?std::format(", moved {} times",smartSrMoves_):std::string{}));
+        smartSrMoves_=0;
         smartSrKeptVotes_=smartSrNoneVotes_=smartSrOtherVotes_=smartSrFlatProbes_=0;
     };
     // An almost flat frame (black, a fade, a loading screen) is no evidence either way:
@@ -7335,15 +7337,28 @@ void EnhanceGraph::collectSmartSrProbe(){
     report();
     smartSrProbeStreak_=target==smartSrProbeTarget_?smartSrProbeStreak_+1:1;
     smartSrProbeTarget_=target;
-    if(smartSrProbeStreak_!=smartSrVotesNeeded(target,current))return;  // act, and log, once per settled verdict
-    smartSrSettled_=true;
-    if(target!=current)applySmartSrTarget(target);  // where it cannot, the whole source
-    {
+    const auto use=[&](SmartSrTarget next){
+        smartSrSettled_=true;
+        if(next!=current)applySmartSrTarget(next);  // where it cannot, the whole source
         std::lock_guard lock(smartSrMemoryMutex);
         auto& m=smartSrMemory;
-        m.inUse=smartSrW_?target:SmartSrTarget{};m.inUseAt=now;
+        m.inUse=smartSrW_?next:SmartSrTarget{};m.inUseAt=now;
         if(m.inUse.height){m.known=m.inUse;m.knownAt=now;}
+    };
+    // Dynamic resolution: follow it instead of waiting for equal votes (SmartSrMovingVotes).
+    smartSrMoving_.add(target,current);
+    if(const SmartSrTarget moving=target.height?smartSrMoving_.height():SmartSrTarget{};moving.height){
+        if(moving==current)return;
+        use(moving);++smartSrMoves_;
+        // One line when it starts; the probe summary counts the rest.
+        if(!smartSrMovingLogged_)veyra::log::info("smart-sr",std::format("auto: render {}x{}, the render height keeps changing (now {:.0f} lines, knots {:.2f}) and is followed",
+            smartSrW_,smartSrH_,smartSrKnots_.height,smartSrKnots_.strength));
+        smartSrMovingLogged_=true;
+        return;
     }
+    if(smartSrProbeStreak_!=smartSrVotesNeeded(target,current))return;  // act, and log, once per settled verdict
+    use(target);smartSrMovingLogged_=false;
+    if(!target.height)smartSrMoving_={};
     veyra::log::info("smart-sr",std::format("auto: {} ({}knee x{:.1f} notch x{:.1f}, {} equal probes)",
         smartSrW_?std::format("render {}x{}{}",smartSrW_,smartSrH_,smartSrScaler_==SmartSrScaler::Aligned2x?" aligned 2x":""):std::string(desc_.smartSrNativeCopy?"pass-through":"whole-source SR"),
         smartSrW_&&target==nearest?std::format("nearest to {:.0f} lines, knots {:.2f}, ",smartSrKnots_.height,smartSrKnots_.strength):std::string{},

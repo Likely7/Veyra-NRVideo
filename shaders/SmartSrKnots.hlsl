@@ -4,6 +4,7 @@
 // along a row sit where the render samples lie, at (i + 0.5) * sourceWidth / width - 0.5.
 // Stage 0: squared second differences of the coded luma per column, over the probed rows.
 // Stage 1: their cosine sum at every width up to half the source; element 0 is the total.
+// The sum at source width - w is the one at w with the opposite sign, so these cover all.
 // A bilinear enlargement from that width comes out close to minus the total.
 #include "SmartSrCoding.hlsli"
 

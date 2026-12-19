@@ -1161,6 +1161,9 @@ private:
     uint64_t smartSrProbeFrames_ = 0, smartSrProbeCount_ = 0;
     SmartSrTarget smartSrProbeTarget_{};
     uint32_t smartSrProbeStreak_ = 0;
+    SmartSrMovingVotes smartSrMoving_{};         // dynamic resolution
+    bool smartSrMovingLogged_ = false;
+    uint32_t smartSrMoves_ = 0;                  // extent changes it made since the last report
     uint32_t smartSrKeptVotes_ = 0, smartSrNoneVotes_ = 0, smartSrOtherVotes_ = 0, smartSrFlatProbes_ = 0; // since the last report
     SmartSrVerdict smartSrVerdict_{};
     SmartSrKnots smartSrKnots_{};                 // of the last probe
