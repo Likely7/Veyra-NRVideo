@@ -310,6 +310,158 @@ strokes), VSR's own output with the same bound (53-83 %), the proxy as PQ codes
 mixes (61-86 %). The synthetic `smart-hdr` results are unchanged (q4 1.00/0.955,
 q19 0.95/0.95, q23 bright 0.914-0.918 still under 0.92).
 
+### A white that follows the picture (2026-12-19)
+
+With the white fixed at 280, a console set to a brighter paper white (HDR players
+with 1000-2000 nit screens often raise it) leaves everything above about 300 nits
+with the console's own enlargement. Simulated by HOME at 2x and 3x its light
+(`res-probe/home/scale.py` + `refit.py`, paper about 420 and 630 nits): dark text
+there still gets SR on its dark side (weight 95-108 %, gradient x1.04-1.24), but
+detail inside the bright areas (every pixel of a 5x5 neighbourhood above 300 nits,
+`bright-detail.py`) stays at x1.00. Simply raising the white to match the paper
+(560 / 840) gives that detail x1.13-1.20, but dark text on the page drops to
+85-104 % and its rims grow by up to 28 %; on the settings page (paper 320, white
+356-427) grey text falls to 61 %.
+
+Now:
+
+- `SmartSrWhite.hlsl` bins a 64x36 grid of the SR stage input by the PQ code of its
+  brightest channel when a probe completes; the bins sit behind the probe
+  statistics and come back with them. The white is that 98th percentile over 0.9,
+  between 280 and 1000 nits, stepped half way per probe (about every half second)
+  and held within 5 % (`smartSrHdrWhiteTarget` / `smartSrHdrWhiteStep` in
+  `SmartSr.h`). HOME (98th percentile 247-254 nits) stays at 280.
+  `VEYRA_TEST_SMART_SR_HDR_WHITE` still fixes it.
+- That build also kept the base on the bright side of high-contrast edges (render
+  pixels around differing by 1.3:1 to 2.5:1, pixel in the upper 0.1-0.4 of that range
+  in light), to hold grey text's weight in light. The next play test dropped it, see
+  below.
+
+Measured through the harness with the white following the picture (it settled at
+280 on both HOME shots and moved to about 360-380, 490-540 and 820 on the settings
+page, HOME x2 and x3 within the 150 frames; quality 4; weight / gradient):
+
+| | dark text, white 280 and no protection | dark text, with the protection | detail inside bright areas |
+|---|---|---|---|
+| HOME, both shots | 86-102 % / x1.09-1.21 | 95-109 % / x1.04-1.19 | - |
+| settings page | 74-95 % / x1.13-1.27 | 90-98 % / x1.13-1.28 | - |
+| HOME x2 | 95-108 % / x1.08-1.24 | 97-107 % / x1.10-1.26 | x1.00 -> x1.13 |
+| HOME x3 | 96-103 % / x1.04-1.22 | 95-101 % / x1.10-1.27 | x1.00 -> x1.16 |
+
+High bitrate 19: HOME 95-103 % at x1.12-1.25, settings 87-98 % (was 67-92 %);
+streaming 23: HOME 94-99 % at x1.06-1.16, settings 87-96 % (was 83-95 %). On HOME
+dark text gets a little less gradient than before (x1.04-1.19 against x1.09-1.21)
+for weight at the console's. Rims beside dark text stay at the console's level
+(within -9 to +4 %); flat pages 0-0.05 nit sd. Light text on dark (the pill) is
+109-112 % (was 118 %). Synthetic `smart-hdr`: q4 1.00/0.955, q19 0.95/0.96, and q23
+now passes (dark 1.01, bright 0.957, was 0.914-0.918); `supersample` passes. Tried: protection
+from 1.5:1 to 3:1 over 0.35-0.65 of the range (settings grey text 79 %), 1.5:1 to
+3:1 over 0.2-0.5 (85 %), 2:1 to 4:1 over 0.5-0.8 (66 %).
+
+### Play test: no SR to see (2026-12-19)
+
+Report from the play test of the build above (HOME paper about 317 nits, white settled
+at 341-361): with smart SR on, the HOME clock looks like the 1080p picture enlarged, the
+same as off. The F7 shots of that moment (JPEG XR, decoded to `res-probe/home/pt2-off.f32`
+and `pt2-on.f32`) measure 97-100 % weight and x1.04-1.17 gradient against off.
+
+Cause: the protection. Across a clock stroke the console's 4K has 436, 135, 13 nits from
+page to ink; SR's change gives 425, 309, 2, the protection kept the base's 170 in the
+middle pixel, so every edge stayed as wide as the console's. The white had moved the page
+into the linear range, so the knee no longer held SR back; the protection did instead.
+
+Two play-test builds, the same exe with another `HdrVideoSrRestore.dxil`, run on the
+off shot (white 412) and the settings page (white 391), console = 100 (weight / width /
+gradient in PQ codes):
+
+| | HOME dark text | settings grey note | settings labels | thin grey rule (console 168 nits) |
+|---|---|---|---|---|
+| with the protection | 98-107 % / 98-105 % / x1.06-1.17 | 90 % / 95 % / x1.23 | 90-98 % / 98-104 % / x1.13-1.28 | 129-133 nits |
+| A: no protection, bound to the four render pixels | 87-103 % / 104-107 % / x1.11-1.18 | 61 % / 100 % / x1.32 | 76-88 % / 104-115 % / x1.19-1.30 | 129 nits |
+| B: RTX Video SR's output itself, back to light below the knee | 82-100 % / 102-106 % / x1.36-1.43 | 52 % / 98 % / x1.7 | 70-85 % / 102-111 % / x1.3-1.5 | 105 / 125 nits alternating |
+
+A and B look alike on black text and the clock. B turns grey strokes into near-black
+lines (darkest 1 % of the grey note 11 nits, console 60, A 48) and thin rules into a
+dotted line, and leaves 0.27 nit sd of grain on flat pages (A 0.05); A keeps their
+grey. The light riders logo on dark is 128 % with A (106 % with the protection, B
+135 %). The user picked A: `SmartRestore` adds SR's change on both sides of every edge,
+within the darkest and the brightest of the four render pixels, and the knee gate is
+the only gate. Grey text is lighter in light than the console's (61 %) at the same
+width; the next section takes that back.
+
+Synthetic `smart-hdr` with A: q4 1.00 / 0.955, q19 0.95 / 0.95, q23 dark 1.02 and
+bright 0.914-0.918, under 0.92 again as before the protection (light strokes on black
+in streaming mode); `veyra_effect_chain_tests` passes.
+
+A with the white following the picture (no test switch; it settled at 280 on the two
+11-26 HOME shots, 341 on the HOME shot of this play test, 357 on the settings page,
+486 and 816 on HOME x2 and x3), console = 100, dark text unless named:
+
+| | quality 4 | high bitrate 19 | streaming 23 |
+|---|---|---|---|
+| HOME 11-26 (paper 211) | 86-102 % / 104-110 % / x1.09-1.21 | - | - |
+| HOME 12-19 (paper 317) | 87-103 % / 104-107 % / x1.10-1.17 | 87-103 % / 104-107 % / x1.21-1.30 | 83-101 % / 97-109 % / x1.08-1.13 |
+| settings grey note | 61 % / 99 % / x1.31 | 59 % / 94 % / x1.38 | 59 % / 100 % / x1.28 |
+| settings labels | 77-89 % / 103-114 % / x1.17-1.30 | 79-89 % / 100-111 % / x1.24-1.34 | 79-90 % / 90-116 % / x1.14-1.25 |
+| HOME x2 / x3 | 86-104 % / 103-112 % / x1.17-1.30 | - | - |
+
+Light text on dark: 107-108 % on the 11-26 shots, the pill 118 %, the riders logo
+126-137 %. Rims beside dark text are 0.68-1.36 of the console's on HOME and the settings
+page (the most, +13 nits on the blue title's 36); on HOME x2 and x3 the button labels' rims are 18-21 % above the console's (406
+against 335 nits, 609 against 516). Detail inside bright areas (5x5 neighbourhood
+above 300 nits): x1.13 on HOME x2, x1.17 on x3. Flat pages 0.02-0.05 nit sd.
+`supersample` passes.
+
+Gradient in PQ codes over-counts black: 3 nits to 0 nits is a large step in PQ and
+nothing on a 317-nit page. Judge such variants on crops (`res-probe/home/crop.py`,
+`ab-sheet.py`) and stroke profiles. Also tried: the bound over a 4x4 neighbourhood
+(about as A: x1.10-1.25 against x1.08-1.21 in gradient relative to the page), half or
+70 % of the protection (grey note 83 / 92 %, clock as with it), floors reaching below
+the darkest render pixel (only lowers 2-4 nit ink to 0), and no bound (on the grey
+note the output goes below the console's local darkest 3.6x as much as with A).
+
+### Keeping the area's light (2026-12-19)
+
+Asked about A's light grey text, ChatGPT (the user's "6.3atstra") suggested keeping
+each stroke's total contrast in light while SR decides the shape, checking which
+enlargement the residual should be taken against, and not locking each 2x2 block to
+its render pixel (a low-passed difference against the base as a cheap check instead).
+Measured on the same shots (white following the picture; console = 100):
+
+- The bilinear reference in linear light instead of sRGB codes: grey note 61 -> 73 %,
+  labels 80 -> 87 %, but the synthetic streaming 23 bright strokes fall to 0.82
+  (A 0.914). Dropped.
+- A's change against the PQ base, averaged over 5x5 output pixels, taken back off
+  (times the knee gate, then the same bound): what is now in the repo. SR sharpens in
+  sRGB codes, which keeps an edge's mean in codes and raises it in light; this puts
+  the light the area had back, mostly into the edge pixels (stroke cores stay as dark
+  as with A: darkest 1 % of the grey note 47 nits, A 48, console 60). 7x7 did not do
+  better (grey note 84 %), and both together reach 92 % but fail streaming 23.
+
+| | quality 4 | high bitrate 19 | streaming 23 |
+|---|---|---|---|
+| HOME 11-26 (paper 211) | 95-106 % / 106-111 % / x1.06-1.20 | - | - |
+| HOME 12-19 (paper 317) | 97-106 % / 106-110 % / x1.09-1.17 | 96-105 % / 107-109 % / x1.16-1.23 | 97-106 % / 102-108 % / x1.05-1.16 |
+| settings grey note | 87 % / 103 % / x1.27 | 85 % / 99 % / x1.33 | 90 % / 105 % / x1.24 |
+| settings labels | 92-96 % / 105-119 % / x1.18-1.27 | 92-96 % / 103-116 % / x1.22-1.30 | 92-97 % / 97-121 % / x1.12-1.26 |
+| HOME x2 / x3 | 95-108 % / 105-115 % / x1.16-1.36 | - | - |
+
+Light text on dark comes closer too (pill 108-111 %, riders logo 108-111 %, RDR title
+102-104 %). Rims beside dark text drop to or below the console's (HOME clock 108
+against 140 nits, A 127; HOME x2 button labels 352 against 335, A 406); flat pages
+0-0.04 nit sd. The cost: detail inside bright areas of HOME x2 / x3 gets x1.04 / x1.12
+(A x1.13 / x1.17), and fine texture in game art is a little softer than A, still
+sharper than off. Synthetic `smart-hdr`: q4 1.04 / 0.95, q19 0.96 / 0.95, q23 1.03 /
+0.93, all passing. A 16x16 group computes the change over its tile and a 2-pixel apron
+once in groupshared memory (the same result as recomputing each neighbour: 0 nit
+difference); SR stage 4.85 ms against 4.40 ms with A (RTX 5070 Ti, 1080p -> 4K,
+quality 4).
+
+Play test (2026-12-19, play-test builds A and C side by side, C being this): the user
+found C good on HOME and the settings page, and SR clearly visible in The Witcher 3
+(render found at 1920x1080 aligned 2x; the white followed the scenes between 290 and
+941 nits).
+
 The sections below record the work on the 2.1.1 base (feature/smart-sr), where
 `VEYRA_TEST_SMART_SR_HEIGHT` was the test switch.
 

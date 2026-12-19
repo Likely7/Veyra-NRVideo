@@ -175,12 +175,46 @@ inline constexpr uint32_t kSmartSrProbeRows=96;
 inline constexpr uint32_t kSmartSrProbeInterval=30;  // frames between probes
 inline constexpr uint32_t kSmartSrProbeStreak=3;     // equal verdicts before the render extent changes
 inline constexpr uint32_t kSmartSrOffStreak=6;       // verdicts without one before a render extent is dropped
-// HDR10 smart SR feeds RTX Video SR an sRGB proxy that is linear up to 0.9 of this many
-// nits (SmartSrProxy in HdrColor.hlsli): the Switch 2 HOME page (213 nits) and icon bar
-// (231) stay linear. With 400 or 600 the rim beside dark strokes on that page grew from
-// 45-89 to 55-120 nits above it, and 600 left grain on the flat page.
-// VEYRA_TEST_SMART_SR_HDR_WHITE overrides it (100-2000).
+// HDR10 smart SR feeds RTX Video SR an sRGB proxy that is linear up to 0.9 of its white
+// (SmartSrProxy in HdrColor.hlsli); above that the console's own enlargement stays. The
+// white follows the picture: the 98th percentile of its brightest channel over 0.9, so
+// most of the picture is linear and only sparse highlights are left out, between
+// kSmartSrHdrWhite (the Switch 2 HOME page, 213 nits, and icon bar, 231, stay linear)
+// and kSmartSrHdrWhiteMax. A console set to a brighter paper white otherwise left
+// everything above 300 nits without SR (HOME at 2x and 3x its light: detail there x1.00).
+// VEYRA_TEST_SMART_SR_HDR_WHITE fixes it instead (100-2000).
 inline constexpr float kSmartSrHdrWhite=280.0f;
+inline constexpr float kSmartSrHdrWhiteMax=1000.0f;
+inline constexpr double kSmartSrHdrWhitePercentile=0.98;
+// SmartSrWhite.hlsl: a 64x36 grid of the source, binned by the PQ code of its brightest
+// channel; the bins sit behind the probe statistics and come back with them.
+inline constexpr uint32_t kSmartSrWhiteBins=256;
+inline constexpr uint32_t kSmartSrWhiteColumns=64,kSmartSrWhiteRows=36;
+inline double smartSrPqToNits(double code){
+    constexpr double m1=2610.0/16384,m2=2523.0/32,c1=3424.0/4096,c2=2413.0/128,c3=2392.0/128;
+    const double p=std::pow(std::clamp(code,0.0,1.0),1.0/m2);
+    return 10000.0*std::pow(std::max(p-c1,0.0)/(c2-c3*p),1.0/m1);
+}
+// The white a histogram of SmartSrWhite asks for; kSmartSrHdrWhite without samples.
+inline float smartSrHdrWhiteTarget(const uint32_t* bins,size_t count){
+    const double total=std::accumulate(bins,bins+count,0.0);
+    if(total<=0.0)return kSmartSrHdrWhite;
+    const double wanted=total*kSmartSrHdrWhitePercentile;
+    double below=0.0,code=1.0;
+    for(size_t i=0;i<count;++i){
+        if(below+bins[i]>=wanted){code=(double(i)+(wanted-below)/std::max(double(bins[i]),1.0))/double(count);break;}
+        below+=bins[i];
+    }
+    return float(std::clamp(smartSrPqToNits(code)/0.9,double(kSmartSrHdrWhite),double(kSmartSrHdrWhiteMax)));
+}
+// One probe's step towards the target: half way in ratio, none within 5 %, so the white
+// settles in a few probes and does not move with every frame's highlights.
+inline float smartSrHdrWhiteStep(float current,float target){
+    if(!(current>0.0f))return target;
+    const float ratio=target/current;
+    if(ratio<1.05f&&ratio>1.0f/1.05f)return current;
+    return std::clamp(current*std::sqrt(ratio),kSmartSrHdrWhite,kSmartSrHdrWhiteMax);
+}
 inline constexpr uint32_t kSmartSrReportProbes=40;   // one summary line per this many probes
 // Probed rows that vary less than this (standard deviation of the coded luma: two
 // 8-bit steps) hold only quantisation and rounding noise: no evidence either way.

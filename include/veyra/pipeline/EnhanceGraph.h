@@ -1249,6 +1249,7 @@ private:
     bool srResolveSrgb_ = false; // Sampling the SDR SR result decodes sRGB before filtering.
     ComputePass smartSrPass_;                   // SmartSrReduce: descale rows / columns
     ComputePass smartSrProbeReducePass_, smartSrProbeResidualPass_;
+    ComputePass smartSrWhitePass_;              // SmartSrWhite: brightness bins behind the probe statistics
     ComputePass firstSrRestorePass_;
     ComputePass downsamplePass_,downsampleEncodePass_,downsampleEncode2xPass_,downsampleEncode3To2Pass_,residualPass_,stackProtectionPass_,flowAdaptPass_;
     ComputePass flowRefinePass_,flowFillPass_,fgFlowAdaptPass_,flowClaimPass_;
@@ -1490,8 +1491,10 @@ private:
     std::wstring vsr183Directory_;
     bool vsr183Native_ = false;
     bool hdrVideoSrPq10_ = false;
-    // Smart SR on HDR10: the white of its proxy (nits), 0 otherwise.
-    float smartSrHdrWhite_ = 0;
+    // Smart SR on HDR10: the white of its proxy (nits), 0 otherwise. It follows the picture
+    // (smartSrHdrWhiteAuto_) unless VEYRA_TEST_SMART_SR_HDR_WHITE fixes it.
+    float smartSrHdrWhite_ = 0, smartSrHdrWhiteLogged_ = 0;
+    bool smartSrHdrWhiteAuto_ = false;
     // RTX Video SR in/out as R10G10B10A2: PQ10, or the smart SR proxy on native 1.8.3.0.
     bool videoSr10Bit_ = false;
     uint32_t nrSeh_ = 0;
