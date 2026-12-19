@@ -10921,6 +10921,20 @@
    "tr": "Yeniden yansıtma ve optik akış yok, bu yüzden hareketli alanlar bulaşmaz. Son NR katmanından sonra, süper çözünürlük ve kare üretiminden önce çalışır."
   },
   {
+   "zh": "不限制",
+   "src": "qml/SrStageEditor.qml",
+   "zh-TW": "不限制",
+   "en": "No limit",
+   "ja": "制限なし",
+   "ko": "제한 없음",
+   "es": "Sin límite",
+   "fr": "Sans limite",
+   "de": "Keine Grenze",
+   "pt-BR": "Sem limite",
+   "ru": "Без ограничения",
+   "tr": "Sınırsız"
+  },
+  {
    "zh": "与 %1 的配对",
    "src": "qml/Ps5SourceDialog.qml",
    "zh-TW": "與 %1 的配對",
@@ -39665,6 +39679,20 @@
    "tr": "Akıllı SR"
   },
   {
+   "zh": "智能超分上限",
+   "src": "qml/SrStageEditor.qml",
+   "zh-TW": "智慧超解析上限",
+   "en": "Smart SR limit",
+   "ja": "スマート超解像の上限",
+   "ko": "스마트 초해상도 상한",
+   "es": "Límite de SR inteligente",
+   "fr": "Limite de la SR intelligente",
+   "de": "Grenze für intelligente SR",
+   "pt-BR": "Limite da SR inteligente",
+   "ru": "Предел умного SR",
+   "tr": "Akıllı SR sınırı"
+  },
+  {
    "zh": "智能超分仅支持 RTX 视频超分（标准、高码率、强锐化）",
    "src": "qml/SrStageEditor.qml",
    "zh-TW": "智慧超解析僅支援 RTX 影片超解析（標準、高位元率、強銳化）",
@@ -46483,6 +46511,20 @@
    "tr": "Düşük Kilit Kaydını Temizle"
   },
   {
+   "zh": "渲染分辨率 %1p 超过上限，按原画面处理",
+   "src": "src/ui/bridge/Status.cpp",
+   "zh-TW": "渲染解析度 %1p 超過上限，依原畫面處理",
+   "en": "Render resolution %1p is above the limit; the picture stays as it is",
+   "ja": "描画解像度 %1p は上限を超えているため、元の映像のまま処理します",
+   "ko": "렌더링 해상도 %1p가 상한을 넘어 원본 화면 그대로 처리합니다",
+   "es": "La resolución de render %1p supera el límite; la imagen se deja como está",
+   "fr": "La résolution de rendu %1p dépasse la limite ; l'image reste telle quelle",
+   "de": "Renderauflösung %1p liegt über der Grenze; das Bild bleibt unverändert",
+   "pt-BR": "A resolução de renderização %1p está acima do limite; a imagem fica como está",
+   "ru": "Разрешение рендера %1p выше предела; изображение не меняется",
+   "tr": "Render çözünürlüğü %1p sınırın üzerinde; görüntü olduğu gibi bırakılır"
+  },
+  {
    "zh": "游戏与程序 · ",
    "src": "qml/PcSourceDialog.qml",
    "zh-TW": "遊戲與程式 · ",
@@ -46705,6 +46747,20 @@
    "pt-BR": "Compensação de zona morta",
    "ru": "Компенсация мёртвой зоны",
    "tr": "Oyun içi ölü bölge telafisi"
+  },
+  {
+   "zh": "游戏渲染分辨率超过上限时不超分。上限越高越吃显卡，掉帧就调低。",
+   "src": "qml/SrStageEditor.qml",
+   "zh-TW": "遊戲渲染解析度超過上限時不做超解析。上限越高越吃顯示卡，掉幀就調低。",
+   "en": "Games rendering above the limit are not upscaled. A higher limit needs a faster GPU; lower it if frames drop.",
+   "ja": "ゲームの描画解像度が上限を超えると超解像しません。上限が高いほど GPU 負荷が増えます。コマ落ちする場合は下げてください。",
+   "ko": "게임 렌더링 해상도가 상한을 넘으면 초해상도를 쓰지 않습니다. 상한이 높을수록 GPU 부하가 커지니 프레임이 떨어지면 낮추세요.",
+   "es": "Los juegos que renderizan por encima del límite no se escalan. Un límite mayor exige más GPU; bájalo si se pierden fotogramas.",
+   "fr": "Les jeux rendus au-dessus de la limite ne sont pas agrandis. Une limite plus haute sollicite plus le GPU ; baissez-la en cas de pertes d'images.",
+   "de": "Spiele, die über der Grenze rendern, werden nicht hochskaliert. Eine höhere Grenze belastet die GPU stärker; bei Bildausfällen senken.",
+   "pt-BR": "Jogos que renderizam acima do limite não são ampliados. Um limite maior exige mais da GPU; reduza se houver perda de quadros.",
+   "ru": "Игры с рендером выше предела не масштабируются. Чем выше предел, тем больше нагрузка на GPU; при пропуске кадров уменьшите его.",
+   "tr": "Sınırın üzerinde render edilen oyunlar büyütülmez. Yüksek sınır GPU'yu daha çok yorar; kare kaybı olursa düşürün."
   },
   {
    "zh": "游戏纵向死区",

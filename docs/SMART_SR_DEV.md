@@ -626,19 +626,42 @@ changes ("moved N times").
 
 Cost on an RTX 5070 Ti, 4K HDR10, median of 150 frames, each between two 1080p controls that
 gave the same time (5.0-5.3 ms, 6.9-7.3 ms). "Frame" is the whole graph, waited for; 60 fps
-allows 16.7 ms. These heights were passed through before and cost nothing:
+allows 16.7 ms:
 
 | Render | taken | quality 4: SR / frame | quality 19: SR / frame |
 | --- | --- | --- | --- |
 | 1080 | 1080 | 5.1 / 7.5 ms | 7.3 / 9.4 ms |
 | 1200 | 1152 | 7.4 / 11.3 ms | 9.4 / 11.7 ms |
 | 1320 | 1296 | 7.7 / 10.2 ms | 10.5 / 12.7 ms |
+| 1440 | 1440 | 10.7 / 13.1 ms | 15.3 / 18.6 ms |
 | 1480 | 1512 | 10.7 / 13.2 ms | 15.0 / 17.4 ms |
 | 1700 | 1728 | 11.9 / 14.4 ms | 17.3 / 19.7 ms |
+| 1800 | 1800 | 16.4 / 19.7 ms | 24.1 / 26.9 ms |
 | 1836 | 1872 | 16.4 / 19.2 ms | 22.3 / 24.7 ms |
 
 A change of the height costs up to 5-6 ms once (900 / 1020 / 1200 lines in turn: 9.3 to
 14.4 ms at quality 4, 12.1 to 17.7 ms at 19).
+
+## The limit (2026-12-20)
+
+Above about 1760 lines SR has the least to add (1836 lines: edge slope 60 to 67 %) and does
+not fit 60 fps on that card any more. `EnhancementSettings::smartSrLimit` is the highest
+render height smart SR takes: 1080, 1440, 1760 (default) or 0 for any. The UI has it under
+the smart SR switch ("智能超分上限").
+
+- It compares the candidate, so 1760 takes renders up to about 1764 lines (as 1728).
+- Above it the source is passed through, and the status line names the height found.
+- It also applies to exact candidates. 1800, 1872, 1944 and 2016 lines were enlarged before
+  and now need "不限制".
+- With dynamic resolution the highest of the last three votes counts here too, so a picture
+  that goes above the limit is passed through meanwhile instead of losing detail.
+- It changes in the running graph: a height above the new limit stops at once, one it now
+  allows is taken after three more votes.
+- What a card keeps up with is no part of a look: it is saved in the shell preferences, and
+  presets leave it alone.
+
+High bitrate costs more: on the same card quality 19 goes over 16.7 ms from 1440 lines on,
+so 1080 is the limit to pick there.
 
 The sections below record the work on the 2.1.1 base (feature/smart-sr), where
 `VEYRA_TEST_SMART_SR_HEIGHT` was the test switch.

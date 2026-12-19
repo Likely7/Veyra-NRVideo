@@ -136,6 +136,19 @@ ColumnLayout {
         opacity: enabled ? 1 : 0.4
         VSwitch { objectName: editor.namePrefix+"-smart-sr-toggle"; checked: veyra.smartSr; onToggled: checked => veyra.smartSr=checked }
     }
+    VRow {
+        visible: !editor.deblur && veyra.smartSr
+        label: qsTr("智能超分上限")
+        hint: qsTr("游戏渲染分辨率超过上限时不超分。上限越高越吃显卡，掉帧就调低。")
+        enabled: editor.smartSrSupported && !veyra.dualSrEnabled && veyra.srOutput === 0
+        opacity: enabled ? 1 : 0.4
+        VSelect {
+            objectName: editor.namePrefix+"-smart-sr-limit"
+            options: [{id:"1080",label:"1080p"},{id:"1440",label:"1440p"},{id:"1760",label:"1760p"},{id:"0",label:qsTr("不限制")}]
+            value: options.find(o=>o.id===String(veyra.smartSrLimit))?.label||"1760p"
+            onPicked: id => veyra.smartSrLimit=Number(id)
+        }
+    }
     Text { text: veyra.smartSrStatus; visible: text.length>0 && !editor.deblur && veyra.smartSr; color: Theme.t2; font.pixelSize: 11; wrapMode: Text.WordWrap; Layout.fillWidth: true }
     VRow {
         visible: !editor.deblur

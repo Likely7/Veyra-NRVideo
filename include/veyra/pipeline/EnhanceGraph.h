@@ -105,6 +105,7 @@ struct EnhanceGraphDesc {
     engine::FsrSrVersion fsrSrVersion=engine::FsrSrVersion::Auto; // FSR SR provider generation
     float fsrSrSharpness=0.0f;   // The optional SDK RCAS pass on the final FSR SR stage.
     float vsrStrength=1.0f;      // [0..1] VSR.ModelStrength for nvngx_vsr 1.8.3.0.
+    uint32_t smartSrLimit=kDefaultSmartSrLimit; // Highest render height smart SR takes, 0: any.
     float nisSharpness=0.25f;    // [0..1] NVIDIA NIS sharpness.
     bool enableSr = false;       // upscale source -> work extent (1:1 bypass otherwise)
     bool enableNr = true;
@@ -873,6 +874,8 @@ public:
     bool smartSrSettled() const { return smartSrSettled_; }
     bool smartSrBlocked() const { return desc_.smartSrBlocked; }
     Extent smartSrExtent() const { return {smartSrW_,smartSrH_}; }
+    // The render height found above the limit, passed through (0: none).
+    uint32_t smartSrAboveLimit() const { return smartSrAbove_; }
     const SmartSrVerdict& smartSrVerdict() const { return smartSrVerdict_; }
     bool nrEnabled() const { return nrEnabled_ && !nrPreparing_; }
     bool nrPreparing() const { return nrPreparing_; }
@@ -1163,6 +1166,7 @@ private:
     uint32_t smartSrProbeStreak_ = 0;
     SmartSrMovingVotes smartSrMoving_{};         // dynamic resolution
     bool smartSrMovingLogged_ = false;
+    uint32_t smartSrAbove_ = 0;                  // render height found above desc_.smartSrLimit
     uint32_t smartSrMoves_ = 0;                  // extent changes it made since the last report
     uint32_t smartSrKeptVotes_ = 0, smartSrNoneVotes_ = 0, smartSrOtherVotes_ = 0, smartSrFlatProbes_ = 0; // since the last report
     SmartSrVerdict smartSrVerdict_{};

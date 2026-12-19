@@ -373,6 +373,10 @@ inline SmartSrTarget smartSrNearest(const SmartSrKnots& knots,const std::array<d
 inline uint32_t smartSrVotesNeeded(SmartSrTarget vote,SmartSrTarget current){
     return !vote.height&&current.height?kSmartSrOffStreak:kSmartSrProbeStreak;
 }
+// Nothing above the limit (EnhancementSettings::smartSrLimit, 0: any).
+inline SmartSrTarget smartSrWithin(SmartSrTarget target,uint32_t limit){
+    return limit&&target.height>limit?SmartSrTarget{}:target;
+}
 // Dynamic resolution may never give three equal votes. The last votes for a height tell:
 // with three changes among eight the render height keeps moving, and the highest of the last
 // three is used. Too high a height only leaves SR less to do, too low a one drops detail, so

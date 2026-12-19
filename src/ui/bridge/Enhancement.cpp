@@ -181,6 +181,17 @@ void QmlPlayerBridge::setSmartSr(bool enabled) {
     s.smartSr = enabled;
     if (impl_->commit(s)) emit settingsChanged();
 }
+int QmlPlayerBridge::smartSrLimit() const { return int(settings().smartSrLimit); }
+void QmlPlayerBridge::setSmartSrLimit(int height) {
+    if (height < 0 || !pipeline::validSmartSrLimit(uint32_t(height))) return;
+    auto s = settings();
+    if (s.smartSrLimit == uint32_t(height)) return;
+    s.smartSrLimit = uint32_t(height);
+    if (!impl_->commit(s)) return;
+    impl_->prefs[QStringLiteral("smartSrLimit")] = height;
+    if (impl_->prefsSaveTimer) impl_->prefsSaveTimer->start(); else (void)impl_->savePrefs();
+    emit settingsChanged();
+}
 void QmlPlayerBridge::enableSmartSrOneClick() {
     auto s = settings();
     // Keeps a family smart SR runs with (standard; high bitrate and streaming on native

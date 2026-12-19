@@ -270,6 +270,7 @@ inline pipeline::ResolutionPlan describeStages(const StageRequest& request,const
     desc.fsrSrVersion=settings.fsrSrVersion;
     desc.fsrSrSharpness=float(settings.fsrSrSharpness)*0.01f;
     desc.vsrStrength=float(settings.vsrStrength)*0.01f;
+    desc.smartSrLimit=settings.smartSrLimit;
     desc.nisSharpness=float(settings.nisSharpness)*0.01f;
     desc.frameGenerationBackend=settings.frameGenerationBackend;
     const bool amdOnlyAdapter = request.amdAdapter && !request.nvidiaAdapter;

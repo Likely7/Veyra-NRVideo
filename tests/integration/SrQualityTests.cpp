@@ -714,15 +714,16 @@ Frame pqFrame(const std::vector<double>& code,unsigned w,unsigned h){
     return f;
 }
 // quality: the RTX Video SR value smart SR runs with (standard ultra unless given).
-int smart(const std::filesystem::path& directory,const std::vector<std::filesystem::path>& raws,unsigned quality=4){
+int smart(const std::filesystem::path& directory,const std::vector<std::filesystem::path>& raws,unsigned quality=4,uint32_t limit=pipeline::kDefaultSmartSrLimit){
     std::filesystem::create_directories(directory);Logger::instance().openFile((directory/L"engine.log").wstring());
     gfx::D3D12DeviceContext ctx;gfx::CommandSlotRing ring;Status status;
     if(!ctx.initialize({},status)||!ring.initialize(ctx.device(),ctx.directQueue(),ctx.fence(),ctx.fenceEvent(),4,status))return 2;
     using pipeline::SmartSrScaler;
     constexpr unsigned W=3840,H=2160,w=1920,h=1080;
-    struct Result{bool ok=false;pipeline::Extent extent{};SmartSrScaler scaler{};pipeline::SmartSrVerdict verdict{};sink::RgbaImage image;double srMs=-1,steadyMs=0,changeMs=0;unsigned changes=0;};
-    const auto process=[&](const std::vector<const AVFrame*>& frames,bool hdr=true){
-        Result r;auto settings=vsr(quality,pipeline::SrTarget::Uhd4K);settings.smartSr=true;
+    struct Result{bool ok=false;pipeline::Extent extent{};SmartSrScaler scaler{};pipeline::SmartSrVerdict verdict{};sink::RgbaImage image;double srMs=-1,steadyMs=0,changeMs=0;unsigned changes=0;uint32_t above=0;pipeline::Extent atSwitch{};};
+    // limit, then laterLimit from frame 300 on, changed in the running graph.
+    const auto process=[&](const std::vector<const AVFrame*>& frames,bool hdr,uint32_t limit,std::optional<uint32_t> laterLimit={}){
+        Result r;auto settings=vsr(quality,pipeline::SrTarget::Uhd4K);settings.smartSr=true;settings.smartSrLimit=limit;
         engine::StageRequest request;request.width=W;request.height=H;request.sr=true;request.uncompressedSource=true;
         pipeline::EnhanceGraphDesc desc;engine::describeStages(request,settings,desc);
         desc.hdrInput=desc.hdrOutput=hdr;desc.outputDitherStep=0;desc.runtimeAbsPath=runtime::localRuntimeDirectory().wstring();
@@ -731,7 +732,11 @@ int smart(const std::filesystem::path& directory,const std::vector<std::filesyst
         graph.recordGpuTimings();std::vector<double> ms,whole;bool changed=false;pipeline::EnhanceGraph::FrameOutputs out;bool ok=true;
         // Several pictures: long enough to drop a height (kSmartSrOffStreak probes).
         // A probe every kSmartSrProbeInterval frames; each picture stays for one.
-        for(unsigned i=0;i<(frames.size()>1?600u:raws.size()>1?300u:150u)&&ok;++i){
+        for(unsigned i=0;i<(frames.size()>1||laterLimit?600u:raws.size()>1?300u:150u)&&ok;++i){
+            if(i==300&&laterLimit){
+                r.above=graph.smartSrAboveLimit();settings.smartSrLimit=*laterLimit;
+                ok=ring.drainQueue()&&graph.applySettings(settings);r.atSwitch=graph.smartSrExtent();if(!ok)break;
+            }
             out={};const auto before=graph.smartSrExtent();const auto start=std::chrono::steady_clock::now();
             ok=graph.process(frames[i/pipeline::kSmartSrProbeInterval%frames.size()],i*16.666667,i==0,out,i+1)&&ring.waitIdle();
             // The whole frame, waited for: a change of the render height must not stall it.
@@ -743,7 +748,7 @@ int smart(const std::filesystem::path& directory,const std::vector<std::filesyst
         }
         if(ok&&hdr){auto* tex=graph.videoFrameResource(out.videoSlot);
             ok=tex&&tex->GetDesc().Format==DXGI_FORMAT_R16G16B16A16_FLOAT&&read(ctx,ring,tex,D3D12_RESOURCE_STATE_COMMON,8,r.image);}
-        r.extent=graph.smartSrExtent();r.verdict=graph.smartSrVerdict();r.scaler=r.verdict.scaler;r.ok=ok;
+        r.extent=graph.smartSrExtent();r.verdict=graph.smartSrVerdict();r.scaler=r.verdict.scaler;r.ok=ok;if(!laterLimit)r.above=graph.smartSrAboveLimit();
         if(!ms.empty()){std::sort(ms.begin(),ms.end());r.srMs=ms[ms.size()/2];}
         if(!whole.empty()){std::sort(whole.begin(),whole.end());r.steadyMs=whole[whole.size()/2];}
         out={};ring.drainQueue();graph.shutdown();return r;
@@ -762,10 +767,10 @@ int smart(const std::filesystem::path& directory,const std::vector<std::filesyst
             frames.push_back(pqFrame(code,W,H));if(!frames.back())return 2;
             turns.push_back(frames.back().get());
         }
-        const auto r=process(turns);
+        const auto r=process(turns,true,limit);
         std::cout<<"SMART_HDR raw extent="<<r.extent.width<<'x'<<r.extent.height<<" aligned="<<(r.scaler==SmartSrScaler::Aligned2x)<<" srMs="<<r.srMs<<" ok="<<r.ok
                  <<" fit="<<r.verdict.fit<<" knee="<<r.verdict.knee<<" notch="<<r.verdict.notch
-                 <<" steadyMs="<<r.steadyMs<<" changes="<<r.changes<<" changeMs="<<r.changeMs<<std::endl;
+                 <<" steadyMs="<<r.steadyMs<<" changes="<<r.changes<<" changeMs="<<r.changeMs<<" above="<<r.above<<std::endl;
         if(r.ok){std::ofstream o(directory/L"smart-output.f16",std::ios::binary);o.write(reinterpret_cast<const char*>(r.image.pixels.data()),std::streamsize(r.image.pixels.size()));}
         rawOk=rawOk&&r.ok;
     }
@@ -802,7 +807,7 @@ int smart(const std::filesystem::path& directory,const std::vector<std::filesyst
             for(unsigned c=0;c<3;++c)code[(size_t(y)*W+x)*3+c]=std::clamp(v,0.0,1.0);
         }
         const auto frame=pqFrame(code,W,H);if(!frame)return 2;
-        const auto r=process({frame.get()});
+        const auto r=process({frame.get()},true,limit);
         const bool found=r.ok&&r.extent==pipeline::Extent{w,h}&&r.scaler==scaler&&r.image.width==W&&r.image.height==H;
         // Stroke area: samples past half way (in PQ codes) from the background to the stroke,
         // against the strokes of the render itself (four output samples per render sample).
@@ -841,7 +846,7 @@ int smart(const std::filesystem::path& directory,const std::vector<std::filesyst
     struct Other{unsigned width,height;pipeline::Extent expected;};
     for(const Other other:{Other{1067,600,{1024,576}},Other{960,540,{960,540}},Other{2133,1200,{2048,1152}},Other{3022,1700,{3072,1728}}})for(const bool hdr:{true,false}){
         const auto frame=enlarged(other.width,other.height,hdr);if(!frame)return 2;
-        const auto r=process({frame.get()},hdr);const bool passed=r.ok&&r.extent==other.expected&&r.scaler==SmartSrScaler::Bilinear;
+        const auto r=process({frame.get()},hdr,limit);const bool passed=r.ok&&r.extent==other.expected&&r.scaler==SmartSrScaler::Bilinear;
         std::cout<<"SMART_HDR other "<<(hdr?"hdr10":"sdr")<<" render="<<other.width<<'x'<<other.height<<" extent="<<r.extent.width<<'x'<<r.extent.height<<" passed="<<passed<<std::endl;
         ok=ok&&passed;
     }
@@ -852,11 +857,20 @@ int smart(const std::filesystem::path& directory,const std::vector<std::filesyst
             frames.push_back(enlarged(width,height,hdr));if(!frames.back())return 2;
             turns.push_back(frames.back().get());
         }
-        const auto r=process(turns,hdr);const bool passed=r.ok&&r.extent.height>=1008&&r.extent.height<=1260&&r.scaler==SmartSrScaler::Bilinear;
+        const auto r=process(turns,hdr,limit);const bool passed=r.ok&&r.extent.height>=1008&&r.extent.height<=1260&&r.scaler==SmartSrScaler::Bilinear;
         std::cout<<"SMART_HDR moving "<<(hdr?"hdr10":"sdr")<<" render=900-1200 extent="<<r.extent.width<<'x'<<r.extent.height
                  <<" steadyMs="<<r.steadyMs<<" changes="<<r.changes<<" changeMs="<<r.changeMs<<" passed="<<passed<<std::endl;
         ok=ok&&passed;
     }
+    // The limit: 1700 lines stay as they are below it, and changing it acts in the running graph.
+    if(const auto frame=enlarged(3022,1700,true)){
+        const auto raised=process({frame.get()},true,1440,1760),lowered=process({frame.get()},true,0,1440);
+        const bool passed=raised.ok&&lowered.ok&&raised.above==1728&&!raised.atSwitch.height&&raised.extent==pipeline::Extent{3072,1728}&&
+            !lowered.above&&!lowered.atSwitch.height&&!lowered.extent.height;
+        std::cout<<"SMART_HDR limit 1440 above="<<raised.above<<" then 1760 extent="<<raised.extent.width<<'x'<<raised.extent.height
+                 <<" | none then 1440 extent="<<lowered.extent.width<<'x'<<lowered.extent.height<<" passed="<<passed<<std::endl;
+        ok=ok&&passed;
+    }else return 2;
     ring.shutdown();ctx.shutdown();std::cout<<"SMART_HDR_RESULT passed="<<ok<<std::endl;return ok?0:1;
 }
 pipeline::SrPrescale reduceArg(std::wstring_view v){
@@ -987,14 +1001,16 @@ int wmain(int argc,wchar_t** argv){
         const int result=stage::any(argv[1],hdr,!hdr,argc==5?std::stoi(argv[3]):-1,argc==5?std::stoi(argv[4]):-1);
         CoUninitialize();return result;
     }
-    // smart-hdr [raw|-] [quality]: "-" keeps the synthetic strokes; "a|b" runs a, then b.
-    if(argc>=3&&argc<=5&&std::wstring_view(argv[2])==L"smart-hdr"){
+    // smart-hdr [raw|-] [quality] [limit]: "-" keeps the synthetic strokes; "a|b" runs a, then b;
+    // limit: EnhancementSettings::smartSrLimit.
+    if(argc>=3&&argc<=6&&std::wstring_view(argv[2])==L"smart-hdr"){
         std::vector<std::filesystem::path> raws;
         if(argc>=4&&std::wstring_view(argv[3])!=L"-"){
             std::wstringstream list(argv[3]);
             for(std::wstring raw;std::getline(list,raw,L'|');)raws.emplace_back(raw);
         }
-        const int result=stage::smart(argv[1],raws,argc==5?unsigned(std::stoul(argv[4])):4u);CoUninitialize();return result;
+        const int result=stage::smart(argv[1],raws,argc>=5?unsigned(std::stoul(argv[4])):4u,
+            argc==6?uint32_t(std::stoul(argv[5])):pipeline::kDefaultSmartSrLimit);CoUninitialize();return result;
     }
     if(argc==3&&std::wstring_view(argv[2])==L"supersample"){const int result=stage::supersample(argv[1]);CoUninitialize();return result;}
     if(argc>=11&&std::wstring_view(argv[2])==L"sr-image"){

@@ -1001,7 +1001,7 @@ bool EnhanceGraph::initialize(const EnhanceGraphDesc& desc, const std::atomic<bo
     // no longer what the source's scaler enlarged.
     smartSrAuto_=smartSrSettled_=false;smartSrX_={};smartSrY_={};smartSrW_=smartSrH_=0;smartSrProbeAxes_.clear();smartSrHdrWhite_=smartSrHdrWhiteLogged_=0;smartSrHdrWhiteAuto_=false;
     smartSrScaler_=SmartSrScaler::Bilinear;smartSrLimited_=false;
-    smartSrProbeFrames_=smartSrProbeCount_=0;smartSrProbeTarget_={};smartSrProbeStreak_=0;smartSrMoving_={};smartSrMovingLogged_=false;smartSrMoves_=0;smartSrVerdict_={};smartSrKnots_={};smartSrProbeCursor_=0;
+    smartSrProbeFrames_=smartSrProbeCount_=0;smartSrProbeTarget_={};smartSrProbeStreak_=0;smartSrMoving_={};smartSrMovingLogged_=false;smartSrMoves_=smartSrAbove_=0;smartSrVerdict_={};smartSrKnots_={};smartSrProbeCursor_=0;
     smartSrKeptVotes_=smartSrNoneVotes_=smartSrOtherVotes_=smartSrFlatProbes_=0;
     if(desc.smartSrBlocked)veyra::log::info("smart-sr","not running: a stage ahead of SR changes the picture (NR, denoise, anti-aliasing or beauty)");
     if(desc.smartSr&&!smartFamily&&engine::vfxVideoSr(smartQuality))
@@ -1041,6 +1041,7 @@ bool EnhanceGraph::initialize(const EnhanceGraphDesc& desc, const std::atomic<bo
             if(m.srcW==srcW_&&m.srcH==srcH_&&m.hdr==desc.hdrInput&&
                std::chrono::steady_clock::now()-m.inUseAt<=std::chrono::seconds(kSmartSrHandOverSeconds))recalled=m.inUse;
         }
+        recalled=smartSrWithin(recalled,desc_.smartSrLimit);
         if(recalled.height&&applySmartSrTarget(recalled)){
             smartSrSettled_=true;
             veyra::log::info("smart-sr",std::format("auto: render {}x{}{} from the previous graph of this capture",
@@ -7094,6 +7095,12 @@ bool EnhanceGraph::applySettings(const engine::EnhancementSettings& s,const Enha
     desc_.videoDenoise=s.videoDenoise;
     desc_.fsrSrSharpness=float(s.fsrSrSharpness)*0.01f;
     desc_.vsrStrength=float(s.vsrStrength)*0.01f;
+    if(desc_.smartSrLimit!=s.smartSrLimit){
+        // Applies at once: a height above the new limit stops here, one it now allows is
+        // taken after three more votes.
+        desc_.smartSrLimit=s.smartSrLimit;smartSrProbeStreak_=0;smartSrMoving_={};
+        if(smartSrAuto_&&!smartSrWithin({smartSrH_},desc_.smartSrLimit).height){smartSrAbove_=smartSrH_;applySmartSrTarget({});}
+    }
     desc_.nisSharpness=float(s.nisSharpness)*0.01f;
     for(auto& nis:nisSr_)if(nis)nis->setSharpness(desc_.nisSharpness);
     desc_.beauty=nextNr.beauty;desc_.beautyDetection=nextNr.beautyDetection;
@@ -7331,14 +7338,17 @@ void EnhanceGraph::collectSmartSrProbe(){
         quiet=(c<n||current.scaler==SmartSrScaler::Aligned2x)&&smartSrQuiet(stats.data()+c*kSmartSrProbeRows*4,srcW_);
     }
     const SmartSrTarget nearest=smartSrNearest(smartSrKnots_,errors,(workH_+3)/4,current);
-    const SmartSrTarget target=smartSrVote(smartSrVerdict_,current,known,quiet,nearest);
+    // found: the render height; target: what smart SR does with it, nothing above the limit.
+    const SmartSrTarget found=smartSrVote(smartSrVerdict_,current,known,quiet,nearest);
+    const SmartSrTarget target=smartSrWithin(found,desc_.smartSrLimit);
     if(current.height&&target==current){std::lock_guard lock(smartSrMemoryMutex);smartSrMemory.inUseAt=now;}
     ++(!target.height?smartSrNoneVotes_:target==current?smartSrKeptVotes_:smartSrOtherVotes_);
     report();
-    smartSrProbeStreak_=target==smartSrProbeTarget_?smartSrProbeStreak_+1:1;
-    smartSrProbeTarget_=target;
-    const auto use=[&](SmartSrTarget next){
-        smartSrSettled_=true;
+    smartSrProbeStreak_=found==smartSrProbeTarget_?smartSrProbeStreak_+1:1;
+    smartSrProbeTarget_=found;
+    const auto use=[&](SmartSrTarget render){
+        const SmartSrTarget next=smartSrWithin(render,desc_.smartSrLimit);
+        smartSrSettled_=true;smartSrAbove_=next.height?0:render.height;
         if(next!=current)applySmartSrTarget(next);  // where it cannot, the whole source
         std::lock_guard lock(smartSrMemoryMutex);
         auto& m=smartSrMemory;
@@ -7346,9 +7356,10 @@ void EnhanceGraph::collectSmartSrProbe(){
         if(m.inUse.height){m.known=m.inUse;m.knownAt=now;}
     };
     // Dynamic resolution: follow it instead of waiting for equal votes (SmartSrMovingVotes).
-    smartSrMoving_.add(target,current);
-    if(const SmartSrTarget moving=target.height?smartSrMoving_.height():SmartSrTarget{};moving.height){
-        if(moving==current)return;
+    // A picture that goes above the limit now and then is passed through meanwhile.
+    smartSrMoving_.add(found,current);
+    if(const SmartSrTarget moving=found.height?smartSrMoving_.height():SmartSrTarget{};moving.height){
+        if(smartSrWithin(moving,desc_.smartSrLimit)==current&&(current.height||smartSrAbove_))return;
         use(moving);++smartSrMoves_;
         // One line when it starts; the probe summary counts the rest.
         if(!smartSrMovingLogged_)veyra::log::info("smart-sr",std::format("auto: render {}x{}, the render height keeps changing (now {:.0f} lines, knots {:.2f}) and is followed",
@@ -7356,11 +7367,12 @@ void EnhanceGraph::collectSmartSrProbe(){
         smartSrMovingLogged_=true;
         return;
     }
-    if(smartSrProbeStreak_!=smartSrVotesNeeded(target,current))return;  // act, and log, once per settled verdict
-    use(target);smartSrMovingLogged_=false;
-    if(!target.height)smartSrMoving_={};
-    veyra::log::info("smart-sr",std::format("auto: {} ({}knee x{:.1f} notch x{:.1f}, {} equal probes)",
+    if(smartSrProbeStreak_!=smartSrVotesNeeded(found,current))return;  // act, and log, once per settled verdict
+    use(found);smartSrMovingLogged_=false;
+    if(!found.height)smartSrMoving_={};
+    veyra::log::info("smart-sr",std::format("auto: {}{} ({}knee x{:.1f} notch x{:.1f}, {} equal probes)",
         smartSrW_?std::format("render {}x{}{}",smartSrW_,smartSrH_,smartSrScaler_==SmartSrScaler::Aligned2x?" aligned 2x":""):std::string(desc_.smartSrNativeCopy?"pass-through":"whole-source SR"),
+        smartSrAbove_?std::format(", render {} lines above the limit of {}",smartSrAbove_,desc_.smartSrLimit):std::string{},
         smartSrW_&&target==nearest?std::format("nearest to {:.0f} lines, knots {:.2f}, ",smartSrKnots_.height,smartSrKnots_.strength):std::string{},
         smartSrVerdict_.knee,smartSrVerdict_.notch,smartSrProbeStreak_));
 }

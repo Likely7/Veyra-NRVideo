@@ -2114,6 +2114,16 @@ static void testSmartSr(){
     }
     EnhancementSettings s;s.nr=false;s.sr=true;s.multiplier=1;s.videoSrQuality=4;s.srTarget=SrTarget::Uhd4K;
     check(!s.smartSr&&s.validate().empty(),"smart SR: off by default");
+    {
+        using pipeline::SmartSrTarget;using pipeline::smartSrWithin;
+        auto limited=s;limited.smartSr=true;limited.smartSrLimit=1440;auto wrong=limited;wrong.smartSrLimit=1500;
+        auto standard=limited;standard.smartSrLimit=pipeline::kDefaultSmartSrLimit;
+        check(s.smartSrLimit==1760&&limited.validate().empty()&&!wrong.validate().empty()&&limited.activeVideoSettings().smartSrLimit==1440&&
+              !requiresGraphRebuild(standard,limited)&&standard.sameVideoConfiguration(limited)&&!(standard==limited),"smart SR limit: 1760 by default, changes in the running graph");
+        check(smartSrWithin({1728,pipeline::SmartSrScaler::Bilinear,true},1760)==SmartSrTarget{1728,pipeline::SmartSrScaler::Bilinear,true}&&
+              !smartSrWithin({1800},1760).height&&smartSrWithin({1440},1440)==SmartSrTarget{1440}&&smartSrWithin({2016},0)==SmartSrTarget{2016},
+              "smart SR limit: nothing above it, any height without one");
+    }
     auto on=s;on.smartSr=true;
     {
         check(on.validate().empty()&&on.activeVideoSettings().smartSr,"smart SR: standard RTX Video SR keeps the switch");
