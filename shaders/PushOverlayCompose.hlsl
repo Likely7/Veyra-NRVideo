@@ -17,10 +17,12 @@ Texture2D<float4> maskB : register(t6);      // 4-level mask (1.0/0.75 core, 0.5
 RWTexture2D<float4> outTex : register(u0);   // the generated frame
 cbuffer Constants : register(b0) {
     uint zoneX, zoneY, zoneSize, zoneHeight;
-    float t, pad1, pad2, pad3;
+    float t;
+    uint outputMode, pad2, pad3;
 };
 static const float kWeightFloor = 1e-4;
 bool inZone(int2 p) { return p.x >= 0 && p.y >= 0 && p.x < int(zoneSize) && p.y < int(zoneHeight); }
+float3 perceptualRgb(float3 v) { return outputMode == 1u ? sqrt(max(v, 0.0) / 2.5) : v; }
 
 [numthreads(8, 8, 1)]
 void main(uint3 id : SV_DispatchThreadID) {
@@ -41,7 +43,7 @@ void main(uint3 id : SV_DispatchThreadID) {
     float m = 0.0;
     if (steady) {
         // Fast opaque-steady path: unchanged stroke in both masks.
-        if (mA > 0.65 && mB > 0.65 && all(abs(a - b) <= 0.015)) {
+        if (mA > 0.65 && mB > 0.65 && all(abs(perceptualRgb(a) - perceptualRgb(b)) <= 0.015)) {
             outTex[p + zone] = float4(lerp(a, b, t), g.a);
             return;
         }
@@ -67,8 +69,8 @@ void main(uint3 id : SV_DispatchThreadID) {
                 const bool qa = maskA[q].x > 0.25, qb = maskB[q].x > 0.25;
                 if (qa != qb) { maxFitErr = 1.0; continue; }
                 if (!qa) continue;
-                const float3 dq = realA[q + zone].rgb - realB[q + zone].rgb;
-                const float3 eq = fillA[q + zone].rgb - fillB[q + zone].rgb;
+                const float3 dq = perceptualRgb(realA[q + zone].rgb) - perceptualRgb(realB[q + zone].rgb);
+                const float3 eq = perceptualRgb(fillA[q + zone].rgb) - perceptualRgb(fillB[q + zone].rgb);
                 const float3 err = abs(dq - m * eq);
                 maxFitErr = max(maxFitErr, max(err.r, max(err.g, err.b)));
             }
@@ -79,7 +81,8 @@ void main(uint3 id : SV_DispatchThreadID) {
         const float3 steadyCol = a + (b - a) * t + m * (g.rgb - (fa + (fb - fa) * t));
         if (mA <= 0.65 && mB <= 0.65) {
             // Outer dilation skirt around steady glyphs: preserve clean G on pure background pixels.
-            const float3 ra = abs(a - fa), rb = abs(b - fb);
+            const float3 ra = abs(perceptualRgb(a) - perceptualRgb(fa));
+            const float3 rb = abs(perceptualRgb(b) - perceptualRgb(fb));
             const float res = max(max(ra.r, max(ra.g, ra.b)), max(rb.r, max(rb.g, rb.b)));
             const float blend = saturate((res - 0.015) / 0.06);
             outTex[p + zone] = float4(lerp(g.rgb, steadyCol, blend), g.a);
@@ -102,7 +105,7 @@ void main(uint3 id : SV_DispatchThreadID) {
         outTex[p + zone] = float4(activeReal, g.a);
         return;
     }
-    const float3 r = abs(activeReal - activeFill);
+    const float3 r = abs(perceptualRgb(activeReal) - perceptualRgb(activeFill));
     const float res = max(r.r, max(r.g, r.b));
     const float alpha = saturate((res - 0.015) / 0.06);
     outTex[p + zone] = float4(lerp(g.rgb, activeReal, alpha), g.a);

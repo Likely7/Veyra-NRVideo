@@ -1,6 +1,4 @@
-// The 日落 (dusk) palette's startup intro, 2026-11-15. 3.26 s, cut to the opening of the
-// startup music (StartupMusic.h: media/startup-music.mp3, measured onsets 0.16, 0.64, 0.79,
-// 0.88, 1.12 s - the strongest - and 3.26 s):
+// The dusk palette intro runs for 3.26 seconds.
 //   0.16-1.12 s the user's wordmark comes out of the dark as three paper layers at different
 //               depths - N behind, R, then the word "Veyra" in front. Each drifts in from
 //               close to the camera, then rushes in, accelerating, and stops dead on its beat
@@ -19,10 +17,7 @@
 // the window.
 //
 // One clock (`ms`) drives every frame: each property below is a function of it, so a probe
-// can stop the clock and sample any moment. With the music playing the clock is the music's
-// position (followMusic), so the beats stay on the sound; the first frame is held until the
-// music starts (0.7 s at most). Without music, a stalled frame slows the clock instead of
-// jumping it. Nothing keeps running afterwards: Main.qml unloads the item on `finished`.
+// can stop the clock and sample any moment. The item unloads on completion.
 //
 // The software scene graph (the default interface renderer) has no shader effects, so this
 // is only Image, Rectangle, clip, opacity and transforms. The layers, glows and soft edges
@@ -38,10 +33,6 @@ Item {
     property bool running: false
     property real speed: 1
     property bool dismissing: false
-    // The music's position in ms, or -1 while it is not playing (Main.qml, StartupMusic).
-    property var musicClock: null
-    property bool followMusic: false
-    property real waited: 0
     // For the log line Main.qml writes when the intro ends.
     property int frames: 0
     property real worstFrameMs: 0
@@ -63,7 +54,6 @@ Item {
         if (dismissing || ms >= total) return
         if (ms < landedAt) { dismiss(); return }
         if (ms < handoffAt) ms = handoffAt
-        followMusic = false
         speed = 2.5
     }
     // Fade out wherever the intro is (a skip before the landing, or the page changed).
@@ -81,14 +71,7 @@ Item {
             ++intro.frames
             if (intro.frames > 2) intro.worstFrameMs = Math.max(intro.worstFrameMs, frameTime * 1000)
             const step = Math.min(frameTime * 1000, 34)
-            let next = intro.ms + step * intro.speed
-            if (intro.followMusic) {
-                const music = intro.musicClock ? intro.musicClock() : -1
-                if (music >= 0) next = Math.max(intro.ms, music)          // the music leads
-                else if ((intro.waited += step) < 700) next = intro.ms     // not started yet: hold
-                else intro.followMusic = false                             // no sound: run on frames
-            }
-            intro.ms = Math.min(intro.total, next)
+            intro.ms = Math.min(intro.total, intro.ms + step * intro.speed)
             if (intro.ms >= intro.total) {
                 intro.running = false
                 intro.revealHome()

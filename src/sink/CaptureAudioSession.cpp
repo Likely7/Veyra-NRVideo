@@ -532,6 +532,7 @@ bool CaptureAudioSession::push(const void* data,size_t bytes,double pts,bool dis
     const auto arrival=hostTime();
     p.state.inputIntervalMs=p.state.inputBlocks&&!discontinuity?double(arrival-p.lastArrival)/10000:0;
     p.state.inputBlockMs=1000.0*bytes/p.format.nAvgBytesPerSec;++p.state.inputBlocks;
+    p.state.inputBytes+=bytes;
     p.lastArrival=arrival;
     // A lost output endpoint does not mean the capture device stopped sending.
     // Keep its liveness visible without accumulating stale PCM for replay.

@@ -706,8 +706,34 @@ QVariantList QmlPlayerBridge::presets() const {
 
 QString QmlPlayerBridge::currentPresetName() const {
     const auto& entries = impl_->facade.presets().entries();
+    if (entries.empty()) return tr("自定义");
+    const auto current = settings();
     const auto match=[&](const engine::PresetEntry& entry){
         if(entry.kind!=impl_->chain.mode)return false;
+        const auto includes = [&](engine::PresetContent part) { return entry.contents & engine::presetContentMask(part); };
+        if (includes(engine::PresetContent::Audio) &&
+            (current.audioSync != entry.audioSync || current.audioOffsetMs != entry.audioOffsetMs)) return false;
+        if (includes(engine::PresetContent::Flow) && entry.flow &&
+            engine::PresetFlowSettings::capture(current) != *entry.flow) return false;
+        if (entry.tuning) {
+            if (includes(engine::PresetContent::Chain) && entry.globals &&
+                (current.vsrStrength != entry.globals->vsrStrength || current.nisSharpness != entry.globals->nisSharpness))
+                return false;
+            auto applied = current;
+            entry.tuning->apply(applied, entry.contents);
+            if (engine::PresetTuning::capture(current) != engine::PresetTuning::capture(applied)) return false;
+        }
+        // Two VFG presets can have identical nodes and multipliers.
+        if ((entry.contents & engine::presetContentMask(engine::PresetContent::FrameGeneration)) &&
+            entry.fg.backend == engine::FrameGenerationBackend::Vfg && entry.fg.multiplier > 1) {
+            if (current.frameGenerationBackend != entry.fg.backend || current.vfgQuality != entry.fg.vfgQuality)
+                return false;
+            if (entry.globals && !entry.inheritVfgOptions &&
+                (current.vfgFlowResolution != entry.globals->vfgFlowResolution ||
+                 current.vfgHighFlowResolution != entry.globals->vfgHighFlowResolution ||
+                 (!vfgPerfOptimizedLocked() && current.vfgPerfOptimized != entry.globals->vfgPerfOptimized)))
+                return false;
+        }
         if(entry.nodeConfiguration&&entry.nodeConfiguration->editor){
             const auto& document=*entry.nodeConfiguration->editor;
             if(document.layout!=impl_->layout)return false;
@@ -720,6 +746,8 @@ QString QmlPlayerBridge::currentPresetName() const {
     });
     if(preferred!=entries.end())return utf8Of(preferred->name);
     const auto exact=std::find_if(entries.begin(),entries.end(),[&](const auto& e){
+        // A legacy preset accepts any resolution. Prefer an explicit match.
+        if (e.inheritVfgOptions) return false;
         const auto& chain=e.nodeConfiguration&&e.nodeConfiguration->editor?e.nodeConfiguration->editor->nodes:e.chain;
         return chain==impl_->chain&&match(e);
     });
@@ -1372,6 +1400,10 @@ bool QmlPlayerBridge::applyPresetIndex(int index) {
             engine::fromChain(candidate, settings);
     }
     if (!validation.accepted) { emit notice(uiText(validation.message), true); return false; }
+    if (vfgPerfOptimizedLocked()) {
+        settings.vfgPerfOptimized = true;
+        nextGlobals.vfgPerfOptimized = true;
+    }
     if (const auto error = settings.validate(); !error.empty()) {
         veyra::log::error("qml-preset", error);
         emit notice(tr("预设参数无效，已保留原状态"), true); return false;
@@ -1411,16 +1443,7 @@ bool QmlPlayerBridge::applyPresetIndex(int index) {
     impl_->selectedNr = selectedNr;
     impl_->selectedColour = selectedColour;
     impl_->lastAppliedPresetName=entry.name;
-    bool prefsDirty = false;
-    if (entry.flow && (entry.contents & engine::presetContentMask(engine::PresetContent::Flow))) {
-        impl_->prefs[QStringLiteral("contentRate")] = int(this->settings().content);
-        prefsDirty = true;
-    }
-    if (clearSmooth) {
-        impl_->prefs[QStringLiteral("fgSmooth")] = false;
-        prefsDirty = true;
-    }
-    if (prefsDirty && !impl_->savePrefs()) veyra::log::warn("ui-prefs", "preset content cadence not saved");
+    impl_->rememberPresetPreferences(entry, this->settings(), clearSmooth);
     if (!impl_->restoringSourcePreset && impl_->prefBool("sourcePresetMemory", false)) {
         const QString kind = sourceKind();
         if (!kind.isEmpty()) {
@@ -1438,7 +1461,7 @@ bool QmlPlayerBridge::applyPresetIndex(int index) {
 QVariantList QmlPlayerBridge::scenarioPresets() const {
     return {
         QVariantMap{{"id", "pure"}, {"label", tr("纯净原画")}, {"note", tr("零处理直通，最低延迟，适合核对原画基准")}},
-        QVariantMap{{"id", "console30"}, {"label", tr("主机 30 帧 → 流畅 60 帧")}, {"note", tr("PS5 / Switch / Xbox 推荐：固定 60→30 去重 + 2X 补帧 + 准心保护")}},
+        QVariantMap{{"id", "console30"}, {"label", tr("主机 30 帧 → 流畅 60 帧")}, {"note", tr("PS5 / Switch / Xbox 推荐：固定 60→30 去重 + 2X 补帧 + GTA6 准心/HUD 保护")}},
         QVariantMap{{"id", "consoleRemaster"}, {"label", tr("主机高清重制")}, {"note", tr("画质与流畅兼顾：4K 超分 + 1 层性能 NR + 2X 补帧")}},
         QVariantMap{{"id", "cinema"}, {"label", tr("电影 / 番剧质感增强")}, {"note", tr("适合 24/30 帧影视：4K 超分 + 1 层 NR + 柔和防闪烁")}},
         QVariantMap{{"id", "esports"}, {"label", tr("低延迟竞技采集")}, {"note", tr("无补帧零拖影：轻度超分 + 低延迟队列，极致跟手")}},
@@ -1557,6 +1580,8 @@ bool QmlPlayerBridge::applyScenarioPreset(const QString& id) {
     impl_->selectedColour = -1;
     impl_->lastAppliedPresetName = wideOf(title);
     impl_->prefs[QStringLiteral("contentRate")] = int(this->settings().content);
+    impl_->prefs[QStringLiteral("nrHoldStrength")] = double(this->settings().nrHoldStrength);
+    impl_->prefs[QStringLiteral("nrReuse")] = int(this->settings().nrReuse);
     if (clearSmooth) impl_->prefs[QStringLiteral("fgSmooth")] = false;
     impl_->prefs[QStringLiteral("hudProtect")] = int(this->settings().hudProtect);
     if (wantLowQueue) setFgLowQueue(true);
@@ -1633,6 +1658,10 @@ bool QmlPlayerBridge::savePresetAs(const QString& name, int contentsMask, bool n
         entry.globals=impl_->draftGlobals;
     }
     entry.flow = engine::PresetFlowSettings::capture(settings());
+    if (entry.contents & (engine::presetContentMask(engine::PresetContent::Chain) |
+                          engine::presetContentMask(engine::PresetContent::FrameGeneration) |
+                          engine::presetContentMask(engine::PresetContent::Flow)))
+        entry.tuning = engine::PresetTuning::capture(settings());
     const bool ok = impl_->facade.savePreset(entry, false);
     if (ok) emit presetsChanged();
     else emit notice(tr("保存预设失败: %1").arg(uiText(impl_->facade.error())), true);
@@ -1680,16 +1709,24 @@ QVariantList QmlPlayerBridge::presetSaveParts() const {
     QStringList chainParts;
     for (uint32_t i = 0; i < impl_->chain.nodeCount; ++i)
         chainParts << uiText(engine::effectInfo(impl_->chain.nodes[i].type).label);
+    const bool tunedChain = s.vsrStrength != 100 || s.nisSharpness != 25 || s.nrReuse != engine::NrReuseMode::Off;
     add("chain", tr("效果链"),
-        chainParts.isEmpty() ? tr("空") : chainParts.join(QStringLiteral(" → ")),
-        impl_->chain.nodeCount > 0);
+        chainParts.isEmpty() ? (tunedChain ? tr("自定义") : tr("空")) : chainParts.join(QStringLiteral(" → ")),
+        impl_->chain.nodeCount > 0 || tunedChain);
     add("color", tr("色彩"), s.color.enabled ? tr("已启用") : tr("未启用"), s.color.enabled);
+    auto fg = engine::PresetTuning::capture(s);
+    fg.nrReuse = engine::NrReuseMode::Off;
+    fg.amdFlowObject = fg.amdFlowPyramid = false;
     add("fg", tr("补帧"),
         s.multiplier > 1 ? QStringLiteral("%1X").arg(s.multiplier) : tr("关闭", "off"),
-        s.multiplier > 1);
+        s.multiplier > 1 || s.fgStrictAdmission || fg != engine::PresetTuning{} ||
+            s.vfgFlowResolution != engine::kDefaultVfgFlowResolution ||
+            s.vfgHighFlowResolution != engine::kDefaultVfgFlowResolution || !s.vfgPerfOptimized);
     add("audio", tr("声音"),
-        s.audioOffsetMs != 0 ? tr("偏移 %1 ms").arg(s.audioOffsetMs) : tr("默认"),
-        s.audioOffsetMs != 0);
+        s.audioSync == engine::AudioSyncMode::Off ? tr("关闭", "off") :
+        s.audioSync == engine::AudioSyncMode::Manual || s.audioOffsetMs != 0 ?
+            tr("偏移 %1 ms").arg(s.audioOffsetMs) : tr("默认"),
+        s.audioOffsetMs != 0 || s.audioSync != engine::AudioSyncMode::Automatic);
     const QStringList flowNames{QStringLiteral("NVIDIA NVOF"), tr("AMD 光流"), QStringLiteral("GPU DIS")};
     const QStringList qualityNames{tr("性能"), tr("平衡"), tr("质量")};
     const auto content=engine::currentContentRate(s.content);
@@ -1701,7 +1738,7 @@ QVariantList QmlPlayerBridge::presetSaveParts() const {
     if (s.opticalFlowBackend == engine::OpticalFlowBackend::AmdFidelityFx && s.amdFlowHalfResolution)
         flowSummary += QStringLiteral(" · ") + tr("半分辨率");
     add("flow", tr("光流与去除重复帧"), flowSummary,
-        engine::PresetFlowSettings::capture(s) != engine::PresetFlowSettings{});
+        engine::PresetFlowSettings::capture(s) != engine::PresetFlowSettings{} || s.amdFlowPyramid || s.amdFlowObject);
     return out;
 }
 

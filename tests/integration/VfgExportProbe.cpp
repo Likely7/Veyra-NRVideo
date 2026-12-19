@@ -12,6 +12,7 @@ int wmain(int argc,wchar_t** argv){
     CoInitializeEx(nullptr,COINIT_MULTITHREADED);
     EnhancementSettings s;s.frameGenerationBackend=FrameGenerationBackend::Vfg;s.multiplier=m;s.vfgQuality=quality;
     bool cancelTest=false;
+    s.exportBitrateMbps=18;
     for(int i=5;i<argc;++i){const std::wstring flag=argv[i];
         if(flag==L"--anr")s.frameGenerationBackend=FrameGenerationBackend::Anr;
         else if(flag==L"--dlss")s.frameGenerationBackend=FrameGenerationBackend::Dlss;
@@ -24,11 +25,16 @@ int wmain(int argc,wchar_t** argv){
         else if(flag==L"--border-guard")s.fgBorderGuard=true;
         else if(flag==L"--native-vfg")s.vfgPerfOptimized=false;
         else if(flag==L"--vfg-high-flow"&&i+1<argc)s.vfgHighFlowResolution=std::stoul(argv[++i]);
+        else if(flag==L"--bitrate-mbps"&&i+1<argc){
+            const auto rate=std::stoul(argv[++i]);
+            if(rate<1||rate>300)return 2;
+            s.exportBitrateMbps=rate;
+        }
         else if(flag==L"--hud-protect")s.hudProtect=HudProtectMode::Center;
         else if(flag==L"--cancel")cancelTest=true;
         else return 2;
     }
-    s.nrPolicy=veyra::pipeline::NrSizePolicy::Native;s.exportBitrateMbps=18;
+    s.nrPolicy=veyra::pipeline::NrSizePolicy::Native;
     auto options=PlayerOptions::from(s);options.exportRateControl=veyra::sink::ExportRateControl::Vbr;
     std::atomic<bool> cancel{false};ExportCounts last;
     const bool ok=exportVideo(argv[1],argv[2],options,true,cancel,

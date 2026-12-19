@@ -131,6 +131,13 @@ std::optional<bool> CaptureDriverWorker::takeResult(std::chrono::milliseconds wa
     return result;
 }
 
+bool CaptureDriverWorker::waitForResult(std::chrono::milliseconds wait) const {
+    std::unique_lock lock(state_->mutex);
+    // Not woken by cancellation: a cancelled worker never produces a result,
+    // and the owner must keep its full poll interval instead of spinning.
+    return state_->wake.wait_for(lock, wait, [&] { return state_->result.has_value(); });
+}
+
 uint64_t CaptureDriverWorker::stalledMs() const {
     return state_->stalled.load();
 }

@@ -4,6 +4,7 @@
 #include "veyra/media/FFmpegDeinterlacer.h"
 #include "veyra/remoteplay/GyroToStick.h"
 #include "veyra/ui/QmlPlayerBridge.h"
+#include "veyra/ui/CaptureProbe.h"
 #include "StartupFullscreenRequest.h"
 #include "RecordingHudRenderer.h"
 #include "veyra/engine/RecordingHud.h"
@@ -39,6 +40,9 @@
 #include <QDateTime>
 #include <QDir>
 #include <QFileDialog>
+#include <QNetworkAccessManager>
+#include <QNetworkReply>
+#include <QPointer>
 #include <QFileInfo>
 #include <QDesktopServices>
 #include <QStandardPaths>
@@ -397,6 +401,10 @@ struct QmlPlayerBridge::Impl {
     PlaylistModel* playlist = nullptr;
     QString playlistPath;
     uint64_t playlistSession = 0, playlistCompletedSession = 0, networkHistorySession = 0;
+    QNetworkAccessManager* m3uNam = nullptr;
+    QPointer<QNetworkReply> m3uReply;
+    uint64_t m3uFetchGen = 0;
+    bool m3uBusy = false;
     // --- subtitles (ported from the Win32 shell, same semantics) ---
     std::unique_ptr<engine::SubtitleLoader> subLoader;
     // Embedded-subtitle scan of a file on a server (#48): reads only while playback has its own
@@ -478,12 +486,8 @@ struct QmlPlayerBridge::Impl {
     std::vector<sink::RenderEndpoint> audioEndpoints;
     // --- capture connection (P4-e) ---
     struct CaptureQueryRequest { int kind = 0; std::wstring device; bool startupFullscreen = false; };
-    struct CaptureQuery : CaptureQueryRequest {
+    struct CaptureQuery : CaptureQueryRequest, CaptureProbeResult {
         std::wstring requestedResolution;
-        std::vector<source::CaptureDevice> video, audio;
-        std::vector<source::CaptureFormat> formats;
-        source::CaptureFormatQueryInfo info;
-        bool virtualAudioInstalled = false;
     };
     std::future<CaptureQuery> captureQuery;
     std::optional<CaptureQueryRequest> captureNextQuery;
@@ -549,6 +553,14 @@ struct QmlPlayerBridge::Impl {
     double captureFps = 0;
     QString captureStatus;
     ui::CapturePreferences capturePrefs;
+    QString loadingCaptureProfile;
+    bool writeCaptureProfiles(const QVariantMap& profiles) {
+        const auto previous = prefs;
+        prefs.insert(QStringLiteral("captureProfiles"), profiles);
+        if (savePrefs()) return true;
+        prefs = previous;
+        return false;
+    }
     // --- PS5 Remote Play ---
     QVariantMap ps5Form;
     // The pairing ps5Form was loaded from. ps5Load() runs on every dialog and
@@ -724,7 +736,7 @@ struct QmlPlayerBridge::Impl {
     mutable QVariantList cachedStageTimings, cachedCpuTimings;
     mutable QVariantMap cachedNodeTimings;
     bool hasLastRecording = false;
-    bool lastRecActive = false, lastRecFailed = false, lastRecFinishing = false, lastRecAudio = false, lastRecMic = false;
+    bool lastRecActive = false, lastRecPaused = false, lastRecFailed = false, lastRecFinishing = false, lastRecAudio = false, lastRecMic = false;
     uint64_t lastRecFrames = 0, lastRecDropped = 0, lastRecSaved = 0;
     int lastRecFiles = 0, lastRecQuarterSec = -1;
     std::wstring lastRecPath, lastRecError, lastRecNote, lastRecEncoder;
@@ -910,6 +922,81 @@ struct QmlPlayerBridge::Impl {
         return file.commit();
     }
     int prefInt(const char* key, int fallback) const { return prefs.contains(key) ? prefs.value(key).toInt() : fallback; }
+    void restoreExportPreferences() {
+        const auto number = [&](const char* key, int low, int high, int fallback) {
+            const int value = QJsonValue::fromVariant(prefs.value(QLatin1String(key))).toInt(fallback);
+            return value >= low && value <= high ? value : fallback;
+        };
+        exportHevc = QJsonValue::fromVariant(prefs.value("exportHevc")).toBool(exportHevc);
+        exportBitrateMbps = uint32_t(number("exportBitrateMbps", 0, 300, int(exportBitrateMbps)));
+        exportRateControl = sink::ExportRateControl(number("exportRateControl", 0, 2, int(exportRateControl)));
+        exportResolutionIndex = number("exportSrTargetIndex", -1, 6, exportResolutionIndex);
+        exportContainer = number("exportContainer", 0, 1, exportContainer);
+        exportQueue.queue().setContainer(engine::ExportContainer(exportContainer));
+    }
+    void rememberExportPreferences() {
+        prefs["exportHevc"] = exportHevc;
+        prefs["exportBitrateMbps"] = int(exportBitrateMbps);
+        prefs["exportRateControl"] = int(exportRateControl);
+        prefs["exportSrTargetIndex"] = exportResolutionIndex;
+        prefs["exportContainer"] = exportContainer;
+        if (prefsSaveTimer) prefsSaveTimer->start();
+        else if (!savePrefs()) veyra::log::warn("ui-prefs", "export choices not saved");
+    }
+    // Restore and preset application must refer to the same preference key,
+    // including controls that were renamed after their keys shipped.
+    struct PresetFlag {
+        const char* key;
+        bool engine::EnhancementSettings::*field;
+        engine::PresetContent group;
+    };
+    static constexpr PresetFlag presetFlags[] = {
+        {"amdFlowPyramid", &engine::EnhancementSettings::amdFlowPyramid, engine::PresetContent::Flow},
+        {"amdFlowObject", &engine::EnhancementSettings::amdFlowObject, engine::PresetContent::Flow},
+        {"edgeAegis", &engine::EnhancementSettings::fgMotionRefine, engine::PresetContent::FrameGeneration},
+        {"fgBorderGuard", &engine::EnhancementSettings::fgBorderGuard, engine::PresetContent::FrameGeneration},
+        {"fgAntiFlicker", &engine::EnhancementSettings::fgAntiFlicker, engine::PresetContent::FrameGeneration},
+        {"dlssgPerformance", &engine::EnhancementSettings::dlssgLite, engine::PresetContent::FrameGeneration},
+        {"vfgAutoRegulate", &engine::EnhancementSettings::vfgAutoRegulate, engine::PresetContent::FrameGeneration},
+        {"fgSmooth", &engine::EnhancementSettings::fgSmooth, engine::PresetContent::FrameGeneration},
+        {"fgAdaptive", &engine::EnhancementSettings::fgAdaptive, engine::PresetContent::FrameGeneration},
+        {"pacingRepair", &engine::EnhancementSettings::pacingRepair, engine::PresetContent::FrameGeneration},
+        {"hudAllEffects", &engine::EnhancementSettings::hudAllEffects, engine::PresetContent::FrameGeneration},
+        {"hudLock", &engine::EnhancementSettings::hudLock, engine::PresetContent::FrameGeneration},
+        {"subtitleHold", &engine::EnhancementSettings::subtitleHold, engine::PresetContent::FrameGeneration},
+        {"dynamicHud", &engine::EnhancementSettings::dynamicHud, engine::PresetContent::FrameGeneration},
+    };
+    void rememberPresetPreferences(const engine::PresetEntry& entry, const engine::EnhancementSettings& s,
+                                   bool clearSmooth) {
+        // Mirror only accepted, checked groups into the shell. These are also
+        // the values a subsequent launch without a default preset will read.
+        const auto includes = [&](engine::PresetContent part) { return entry.contents & engine::presetContentMask(part); };
+        bool changed = false;
+        const auto set = [&](const char* key, const QVariant& value) {
+            if (prefs.value(QLatin1String(key)) == value) return;
+            prefs[QLatin1String(key)] = value;
+            changed = true;
+        };
+        if (includes(engine::PresetContent::Audio)) {
+            set("audioSync", int(s.audioSync));
+            set("audioOffsetMs", s.audioOffsetMs);
+        }
+        if (entry.flow && includes(engine::PresetContent::Flow)) set("contentRate", int(s.content));
+        if (entry.tuning && includes(engine::PresetContent::Chain)) {
+            set("vsrStrength", int(s.vsrStrength));
+            set("nisSharpness", int(s.nisSharpness));
+            set("nrReuse", int(s.nrReuse));
+            set("nrHoldStrength", double(s.nrHoldStrength));
+            set("nrHoldTolerance", double(s.nrHoldTolerance));
+        }
+        if (entry.tuning) {
+            for (const auto& flag : presetFlags)
+                if (includes(flag.group)) set(flag.key, s.*flag.field);
+            if (includes(engine::PresetContent::FrameGeneration)) set("hudProtect", int(s.hudProtect));
+        }
+        if (clearSmooth) set("fgSmooth", false);
+        if (changed && !savePrefs()) veyra::log::warn("ui-prefs", "preset preferences not saved");
+    }
     GameSubAppearance gameSubAppearance() const {
         return {std::clamp(prefInt("gameSubSize", 1), 0, 2),
                 static_cast<GameSubPosition>(std::clamp(prefInt("gameSubPosition", 0), 0, 2))};

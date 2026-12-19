@@ -52,6 +52,17 @@ Item {
             motion.targetValue = 0.75
             tryCompare(motion, "value", 0.75, 400)
         }
+        function test_return_to_last_sample_keeps_pending_tick() {
+            motion.animate = false
+            motion.targetValue = 0.7
+            motion.animate = true
+            motion.targetValue = 0.9
+            verify(motion.driver.running)
+            motion.targetValue = 0.7
+            verify(motion.driver.running)
+            tryCompare(motion.driver, "running", false, 400)
+            compare(motion.value, 0.7)
+        }
         function test_hidden_or_reduced_motion_snaps_and_stops() {
             motion.targetValue = 0.9
             wait(40)

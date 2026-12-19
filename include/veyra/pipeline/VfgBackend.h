@@ -34,6 +34,8 @@ public:
     // HistoryOnly updates B for the next pair without changing the predicate.
     // Use ComparePair or ResetPair before generating output for a pair.
     bool capture(ID3D12GraphicsCommandList*,ID3D12Resource*,unsigned parity,CaptureMode mode=CaptureMode::ComparePair);
+    // Copies an updated sub-region (e.g., SubtitleHold Stage 5 reconciled prev frame) into inputs[parity].
+    bool refreshInputRegion(ID3D12GraphicsCommandList*,ID3D12Resource*,unsigned parity,const D3D12_BOX& box);
     // Signals an OWNED producer fence and queues a GPU wait before copyOutput.
     // Preview offloads the serial CUDA wait/run/signal to a bounded worker;
     // synchronous/export callers retain the immediate SDK rejection verdict.

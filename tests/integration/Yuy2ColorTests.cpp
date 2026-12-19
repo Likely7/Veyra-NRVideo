@@ -164,12 +164,27 @@ bool v210ConversionTiming(gfx::D3D12DeviceContext& ctx, gfx::CommandSlotRing& ri
 
 bool reconstructedCaptureChroma(gfx::D3D12DeviceContext& ctx,gfx::CommandSlotRing& ring) {
     using namespace pipeline;
-    constexpr unsigned w=64,h=32;
-    struct Format { const char* name; AVPixelFormat input; SourcePixelFormat color; };
+    struct Format {
+        const char* name; AVPixelFormat input; SourcePixelFormat color;
+        ChromaLocation site=ChromaLocation::TopLeft;
+        ColorRange range=ColorRange::Limited;
+    };
     const Format formats[]={
         {"YUY2",AV_PIX_FMT_YUYV422,SourcePixelFormat::Yuy2},
         {"UYVY",AV_PIX_FMT_UYVY422,SourcePixelFormat::Uyvy},
         {"YVYU",AV_PIX_FMT_YVYU422,SourcePixelFormat::Yvyu},
+        {"YUY2",AV_PIX_FMT_YUYV422,SourcePixelFormat::Yuy2,ChromaLocation::Unknown},
+        {"UYVY",AV_PIX_FMT_UYVY422,SourcePixelFormat::Uyvy,ChromaLocation::Unknown},
+        {"YVYU",AV_PIX_FMT_YVYU422,SourcePixelFormat::Yvyu,ChromaLocation::Unknown},
+        {"YUY2",AV_PIX_FMT_YUYV422,SourcePixelFormat::Yuy2,ChromaLocation::Left},
+        {"UYVY",AV_PIX_FMT_UYVY422,SourcePixelFormat::Uyvy,ChromaLocation::Left},
+        {"YVYU",AV_PIX_FMT_YVYU422,SourcePixelFormat::Yvyu,ChromaLocation::Left},
+        {"YUY2",AV_PIX_FMT_YUYV422,SourcePixelFormat::Yuy2,ChromaLocation::Center},
+        {"UYVY",AV_PIX_FMT_UYVY422,SourcePixelFormat::Uyvy,ChromaLocation::Center},
+        {"YVYU",AV_PIX_FMT_YVYU422,SourcePixelFormat::Yvyu,ChromaLocation::Center},
+        {"YUY2",AV_PIX_FMT_YUYV422,SourcePixelFormat::Yuy2,ChromaLocation::Center,ColorRange::Full},
+        {"UYVY",AV_PIX_FMT_UYVY422,SourcePixelFormat::Uyvy,ChromaLocation::Center,ColorRange::Full},
+        {"YVYU",AV_PIX_FMT_YVYU422,SourcePixelFormat::Yvyu,ChromaLocation::Center,ColorRange::Full},
         {"v210",AV_PIX_FMT_BGRA,SourcePixelFormat::V210},
         {"NV12",AV_PIX_FMT_NV12,SourcePixelFormat::NV12},
         {"P010",AV_PIX_FMT_P010,SourcePixelFormat::P010},
@@ -184,14 +199,17 @@ bool reconstructedCaptureChroma(gfx::D3D12DeviceContext& ctx,gfx::CommandSlotRin
         const bool planar=spec.input==AV_PIX_FMT_NV12||widePlanar;
         const bool halfHeightChroma=planar&&!p210;
         const bool v210=spec.color==SourcePixelFormat::V210;
+        // A partial final tile exercises the right edge and inter-tile neighbours.
+        const bool packed8=!planar&&!y210&&!v210;
+        const unsigned w=packed8?66:64,h=packed8?34:32;
         const unsigned chromaRows=halfHeightChroma?h/2:h;
         const unsigned lumaCode=126*4+(y210||p210?3:0);
         AVFrame* frame=av_frame_alloc();
         if(!frame)return false;
         frame->format=spec.input;frame->width=w;frame->height=h;
         if(av_frame_get_buffer(frame,32)<0){av_frame_free(&frame);return false;}
-        const auto u=[](unsigned x,unsigned y){return uint8_t(((x+y)&1)?160:96);};
-        const auto v=[](unsigned x,unsigned y){return uint8_t(((x+y)&1)?112:144);};
+        const auto u=[=](unsigned x,unsigned y){return uint8_t(packed8?94+(x*29+y*17)%69:((x+y)&1)?160:96);};
+        const auto v=[=](unsigned x,unsigned y){return uint8_t(packed8?105+(x*13+y*7)%47:((x+y)&1)?112:144);};
         if(planar){
             for(unsigned y=0;y<h;++y){
                 auto* line=frame->data[0]+y*frame->linesize[0];
@@ -244,9 +262,9 @@ bool reconstructedCaptureChroma(gfx::D3D12DeviceContext& ctx,gfx::CommandSlotRin
         desc.packedInput=packedInputCode(spec.color);desc.captureBitDepth=widePlanar||v210||y210?10:8;
         desc.p210Input=p210;
         ColorDescription color;
-        color.pixelFormat=spec.color;color.range=ColorRange::Limited;color.matrix=YuvMatrix::BT709;
+        color.pixelFormat=spec.color;color.range=spec.range;color.matrix=YuvMatrix::BT709;
         color.transfer=TransferFunction::SRGB;
-        color.reconstructChroma=planar;color.chromaLocation=ChromaLocation::TopLeft;
+        color.reconstructChroma=planar;color.chromaLocation=spec.site;
         EnhanceGraph graph(ctx,ring);EnhanceGraph::FrameOutputs out;
         sink::RgbaImage pixels;
         const bool rendered=graph.initialize(desc)&&graph.createViews()&&graph.process(frame,0,true,out,1,&color)&&
@@ -254,18 +272,22 @@ bool reconstructedCaptureChroma(gfx::D3D12DeviceContext& ctx,gfx::CommandSlotRin
         int maxError=0;
         if(rendered)for(unsigned y=0;y<h;++y)for(unsigned x=0;x<w;++x){
             const unsigned row=halfHeightChroma?y/2:y,nextRow=std::min(row+1,chromaRows-1);
-            const auto col=x/2,nextCol=std::min(col+1,w/2-1);
-            const double fx=x%2?.5:0,fy=halfHeightChroma&&y%2?.5:0;
+            const double cx=std::clamp((x-(spec.site==ChromaLocation::Center?.5:0.0))/2,0.0,double(w/2-1));
+            const unsigned col=unsigned(cx),nextCol=std::min(col+1,w/2-1);
+            const double fx=cx-col,fy=halfHeightChroma&&y%2?.5:0;
             const auto sample=[&](auto c){return std::lerp(
                 std::lerp(double(c(col,row)),double(c(nextCol,row)),fx),
                 std::lerp(double(c(col,nextRow)),double(c(nextCol,nextRow)),fx),fy);};
-            const double l=(lumaCode-64.0)/876,cb=(sample(u)-128.0)/224,cr=(sample(v)-128.0)/224;
+            const bool full=spec.range==ColorRange::Full;
+            const double l=full?126.0/255:(lumaCode-64.0)/876;
+            const double cb=(sample(u)-128.0)/(full?255:224),cr=(sample(v)-128.0)/(full?255:224);
             const double rgb[]={l+1.5748*cr,l-.187324*cb-.468124*cr,l+1.8556*cb};
             for(unsigned c=0;c<3;++c)maxError=std::max(maxError,std::abs(
                 int(pixels.pixels[(size_t(y)*w+x)*4+c])-int(std::lround(std::clamp(rgb[c],0.0,1.0)*255))));
         }
         const bool pass=rendered&&maxError<=1;
-        std::cout<<"CAPTURE_CHROMA "<<spec.name<<" maxError="<<maxError<<" pass="<<pass<<std::endl;
+        std::cout<<"CAPTURE_CHROMA "<<spec.name<<" site="<<int(spec.site)<<" range="<<int(spec.range)
+                 <<" maxError="<<maxError<<" pass="<<pass<<std::endl;
         all&=pass;
         out={};graph.shutdown();av_frame_free(&frame);
     }

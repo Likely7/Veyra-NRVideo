@@ -108,6 +108,8 @@ def relative(name):
 def validate_payload(name):
     p = relative(name)
     parts = {part.lower() for part in p.parts}
+    if p.name.casefold() in {'startup-music.mp3', 'startup-music-notice.txt', 'startup-music-manifest.json'}:
+        raise ValueError('Retired startup music asset in candidate: ' + name)
     if p.name.casefold() in FORBIDDEN_FILES:
         raise ValueError('Forbidden third-party or compiler DLL in candidate: ' + name)
     # Only the compiled analyzer ships (性能诊断). The Python analyzer, its tests and
@@ -238,6 +240,29 @@ def audit_ffmpeg(prefix):
     return build
 
 
+def shorten_qt_plugin_paths(stage):
+    """Leave room for .veyra-update/stage-XXXXXX/versions/X.Y.Z in deep installs."""
+    # The Qt plugin loader can still hit MAX_PATH on long-path-aware Windows.
+    # Point the original module descriptors at a shared, shallow directory.
+    # Only deployed copies move. DLL names, signatures and bytes stay intact.
+    plugins = stage / 'qml/qtplugins'
+    for lib in sorted((stage / 'qml/QtQuick').rglob('*.dll')):
+        if len(lib.relative_to(stage).as_posix()) < 52:
+            continue
+        module = lib.parent / 'qmldir'
+        target = plugins / lib.name
+        if target.exists() or lib.is_symlink() or module.is_symlink():
+            raise ValueError(f'Unexpected Qt plugin path: {lib}')
+        relative = Path(os.path.relpath(plugins, lib.parent)).as_posix()
+        descriptor, count = re.subn(r'(?m)^((?:optional )?plugin ' + re.escape(lib.stem) + r')$',
+                                    r'\1 ' + relative, module.read_text(encoding='utf8'))
+        if count != 1:
+            raise ValueError(f'Expected one matching Qt plugin declaration in {module}')
+        plugins.mkdir(exist_ok=True)
+        lib.rename(target)
+        module.write_text(descriptor, encoding='utf8', newline='\n')
+
+
 def main():
     p = argparse.ArgumentParser()
     p.add_argument('--verify', type=Path)
@@ -351,6 +376,7 @@ def main():
                         '--no-system-d3d-compiler', '--no-system-dxc-compiler',
                         '--skip-plugin-types', 'qmltooling,generic', str(stage / 'veyra_qml_ui.exe')],
                        env=deploy_env, stdout=log, stderr=subprocess.STDOUT, check=True, timeout=290)
+    shorten_qt_plugin_paths(stage)
     (stage / 'qt.conf').write_text('[Paths]\nPrefix=.\nPlugins=.\nQmlImports=qml\nTranslations=translations\n', encoding='utf8')
 
     cache = (args.build / 'CMakeCache.txt').read_text(encoding='utf8')

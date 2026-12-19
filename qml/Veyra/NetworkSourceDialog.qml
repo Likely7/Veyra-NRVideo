@@ -9,7 +9,7 @@ DialogLayer {
     key: "network"
     glyph: "cast"
     title: qsTr("播放地址")
-    sub: qsTr("直接打开 HTTP、HTTPS、RTSP、RTP 或 UDP 视频流")
+    sub: qsTr("直接打开 HTTP、HTTPS、RTSP、RTP、UDP 视频流或 IPTV M3U/M3U8 播放列表")
     dialogWidth: 640
     enterTriggersPrimary: true
     onOpened: Qt.callLater(() => {
@@ -24,15 +24,28 @@ DialogLayer {
         id: networkAddress
         objectName: "network-address"
         Layout.fillWidth: true
-        placeholder: "https://… / rtsp://… / rtp://… / udp://…"
+        placeholder: "https://… / rtsp://… / rtp://… / udp://… / *.m3u8"
     }
-    Text {
+    RowLayout {
         Layout.fillWidth: true
-        text: qsTr("请使用直接媒体地址。RTP 和 UDP 的 MPEG-TS 地址需要包含端口。")
-        wrapMode: Text.Wrap
-        color: Theme.t3
-        font.family: Theme.fontUi
-        font.pixelSize: 12
+        spacing: 10
+        Text {
+            Layout.fillWidth: true
+            text: qsTr("支持直接媒体流与 M3U / M3U8 频道列表（自动区分 HLS 直播流与 IPTV 频道表）。RTP 和 UDP 的 MPEG-TS 地址需要包含端口。")
+            wrapMode: Text.Wrap
+            color: Theme.t3
+            font.family: Theme.fontUi
+            font.pixelSize: 12
+        }
+        VButton {
+            objectName: "network-import-m3u"
+            text: qsTr("导入本地 M3U")
+            iconName: "tv"
+            onClicked: {
+                dialogHost.close()
+                veyra.importM3uFileDialog()
+            }
+        }
     }
     VRow {
         label: qsTr("直播时移")

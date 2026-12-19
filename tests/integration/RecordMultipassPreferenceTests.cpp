@@ -79,6 +79,11 @@ int main(int argc, char** argv) {
               "storing two-pass does not change recording or replay defaults");
 
         check(bridge->setPreference(QStringLiteral("recordMultipass"), 2.0), "QML number 2 stores the full-resolution pass");
+        check(bridge->setPreference("recordPsychoAq", true), "recording adaptive quantization is a writable option");
+        check(bridge->setPreference("nrStudioPinned", true) &&
+              bridge->setPreference("nrStudioWidth", 1240) && bridge->setPreference("nrStudioHeight", 820) &&
+              !bridge->setPreference("nrStudioWidth", 759) && !bridge->setPreference("nrStudioHeight", 1401),
+              "NR tuning window accepts valid sizes and preserves them after invalid edits");
         check(bridge->preferences().value(QStringLiteral("recordMultipass")).toInt() == 2, "full-resolution mode is current");
         check(!bridge->setPreference(QStringLiteral("notARecordingKey"), 1), "unknown keys stay refused");
         check(bridge->preferences().value(QStringLiteral("recordMultipass")).toInt() == 2, "a refused key leaves the stored mode");
@@ -86,6 +91,11 @@ int main(int argc, char** argv) {
     {
         auto bridge = makeBridge(profile);
         check(bridge->preferences().value(QStringLiteral("recordMultipass")).toInt() == 2, "reloaded profile keeps full-resolution two-pass");
+        const auto saved = bridge->preferences();
+        check(saved.value("recordPsychoAq").toBool() && bridge->setPreference("recordPsychoAq", false) &&
+              !readPrefs(profile).value("recordPsychoAq").toBool(true), "recording AQ survives restart and can be switched off");
+        check(saved.value("nrStudioPinned").toBool() && saved.value("nrStudioWidth").toInt() == 1240 &&
+              saved.value("nrStudioHeight").toInt() == 820, "NR tuning window size and pin survive restart");
         check(bridge->setPreference(QStringLiteral("recordMultipass"), 0), "off is stored again");
         check(bridge->preferences().value(QStringLiteral("recordMultipass")).toInt() == 0, "off reads back as 0");
         check(readPrefs(profile).value(QStringLiteral("recordMultipass")).toInt() == 0, "preference file reads off back as 0");

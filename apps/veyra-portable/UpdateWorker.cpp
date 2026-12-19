@@ -129,7 +129,7 @@ const char* prepareUpdate(const fs::path& root, const fs::path& updates) {
 
     reportStep(1);
     // Clean up any leftover stage-* or probe-* folders from interrupted updates.
-    pruneStaleUpdateDirs(root, state.current, state.previous);
+    pruneStaleUpdateDirs(root);
     QTemporaryDir staging(pathString(updates / L"stage-XXXXXX"));
     if (!staging.isValid()) return "stage-create-failed";
     wchar_t system[32768]{};
@@ -221,9 +221,9 @@ const char* activateUpdate(const fs::path& root, const fs::path& updates) {
     if (!setInstalledVersions(root, {identifier, state.current})) return "activate-failed";
     DeleteFileW((updates / preparedState).c_str());
     DeleteFileW(manifest.c_str());
-    // Prune older versions beyond current + previous and self-update root Veyra.exe
+    // Trim update scratch files and self-update root Veyra.exe
     // so legacy 2.2.2 launchers automatically upgrade to the Option A launcher.
-    pruneStaleUpdateDirs(root, identifier, state.current);
+    pruneStaleUpdateDirs(root);
     replaceLauncherIfStaged(root);
     return "installed";
 }

@@ -73,14 +73,15 @@
 #include "veyra/ui/PlaylistModel.h"
 #include "veyra/ui/PlaybackServer.h"   // Custom: local HTTP endpoint for the browser extension
 #include "veyra/ui/QmlPlayerBridge.h"
+#include "veyra/ui/CaptureProbe.h"
 #include "veyra/ui/PerfDiagnostics.h"
 #include "../../src/ui/WinCaptionReader.h"
 #include "../../src/ui/AsrWorker.h"
-#include "veyra/ui/StartupMusic.h"
 #include "veyra/ui/ThumbnailProvider.h"
 #include "veyra/ui/UiLanguage.h"
 #include "veyra/ui/UpdateChecker.h"
 #include "veyra/base/PortableLayout.h"
+#include "veyra/base/NvidiaPowerProfile.h"
 #include "ProfileInstance.h"
 #include "GameSubSelfTest.h"
 #include "../../src/ui/GameSubUpdates.h"
@@ -820,6 +821,14 @@ static int runApplication(int argc, char** argv, QString& restartProgram, QStrin
     _set_purecall_handler(fatalPurecallHandler);
     _set_invalid_parameter_handler(fatalInvalidParameterHandler);
     logStartupStage(startupOrigin, "log-ready");
+    if (!updateProbe) {
+        // Ensure per-app NVIDIA PREFERRED_PSTATE=PREFER_MAX before any D3D12 device
+        // or NvidiaVrrProfileController background DRS session is created.
+        std::wstring selfPath(32768, L'\0');
+        selfPath.resize(GetModuleFileNameW(nullptr, selfPath.data(), DWORD(selfPath.size())));
+        const auto powerProfile = veyra::base::ensureNvidiaPreferMaxPowerProfile(selfPath);
+        veyra::log::info("gpu-power-profile", veyra::base::formatNvidiaPowerProfileDiagnostic(powerProfile));
+    }
 
     // Interface scale (设置 → 界面缩放) has to be fixed before Qt starts, so the
     // preference file is read here, from the same data directory the bridge uses.
@@ -1123,14 +1132,6 @@ static int runApplication(int argc, char** argv, QString& restartProgram, QStrin
             outcome.toStdString(), cache.digest.isEmpty() ? "none" : cache.digest.toStdString(), cache.files, cache.bytes, ms));
     }
 
-    // The 日落 startup music (StartupMusic.h): the user's file next to the program, if any.
-    // Declared before the engine, so it outlives every QML reference to it.
-    ui::StartupMusic startupMusic(updateProbe ? QString{} :
-        QCoreApplication::applicationDirPath() + QStringLiteral("/media/startup-music.mp3"));
-    QObject::connect(&bridge, &ui::QmlPlayerBridge::mediaOpenRequested, &startupMusic, &ui::StartupMusic::pause);
-    QObject::connect(&bridge, &ui::QmlPlayerBridge::preferencesChanged, &startupMusic, [&] {
-        if (!bridge.preferences().value(QStringLiteral("introMusic"), false).toBool()) startupMusic.pause();
-    });
     QQmlApplicationEngine engine;
     engine.rootContext()->setContextProperty(QStringLiteral("vySoftwareUi"), softwareUi);
     auto* thumbnails = new ui::ThumbnailProvider;
@@ -1139,7 +1140,6 @@ static int runApplication(int argc, char** argv, QString& restartProgram, QStrin
                      [thumbnails](const QString& path) { thumbnails->setSource(path); });
     engine.addImportPath(QCoreApplication::applicationDirPath() + "/qml");
     engine.rootContext()->setContextProperty(QStringLiteral("veyra"), &bridge);
-    engine.rootContext()->setContextProperty(QStringLiteral("vyMusic"), &startupMusic);
     bridge.setQmlEngine(&engine);   // Qt.uiLanguage drives the per-language font (Theme.qml)
 
     QObject::connect(&engine, &QQmlApplicationEngine::objectCreationFailed, &app,
@@ -1780,6 +1780,10 @@ static int runApplication(int argc, char** argv, QString& restartProgram, QStrin
 }
 
 int main(int argc, char** argv) {
+    if (argc >= 2 && std::strcmp(argv[1], "--capture-query-worker") == 0) {
+        veyra::Logger::instance().setConsoleEnabled(false);
+        return veyra::ui::captureProbeMain(argc, argv);
+    }
     if (argc >= 2 && std::strcmp(argv[1], "--gamesub-self-test") == 0)
         return veyra::ui::runGameSubSelfTest(argc, argv);
     if (argc == 2 && std::strcmp(argv[1], "--read-live-captions") == 0)

@@ -72,6 +72,12 @@ public:
                  unsigned parity,
                  CaptureMode mode = CaptureMode::ComparePair);
 
+    // Copies an updated sub-region (e.g., SubtitleHold Stage 5 reconciled prev frame) into inputs[parity].
+    bool refreshInputRegion(ID3D12GraphicsCommandList* list,
+                            ID3D12Resource* texture,
+                            unsigned parity,
+                            const D3D12_BOX& box);
+
     // Submits backbone (subframe == 1 only; cached for subframes 2..multiplier-1)
     // and t-dependent flow_head on the same D3D12 command queue. Zero CPU waits.
     // Optional checkpoint runs between stage groups so the owner thread can fire
@@ -82,10 +88,11 @@ public:
     // Records VfgAmdFinalMergeCS writing directly into `outputTexture`
     // (must be in UNORDERED_ACCESS) and leaves shotChangeResults() in
     // D3D12_RESOURCE_STATE_PREDICATION for BorderGuard / FgAntiFlicker.
+    // Optional high-quality HUD layout is read as a non-pixel SRV.
     bool copyOutput(ID3D12GraphicsCommandList* list,
                     ID3D12Resource* outputTexture,
                     unsigned parity,
-                    bool reset);
+                    bool reset, ID3D12Resource* hudLayout = nullptr);
 
     // Same 256-byte predication layout as VfgBackend::shotChangeResults():
     // 64-bit cut flag per parity at byte offset (parity * 8).
@@ -95,6 +102,10 @@ public:
     void shutdown();
 
 private:
+    bool initializeImpl(gfx::D3D12DeviceContext& context, ID3D12CommandQueue* queue,
+                        const std::wstring& runtimeRoot, unsigned width, unsigned height,
+                        DXGI_FORMAT format, unsigned multiplier, unsigned flowResolution,
+                        unsigned quality, bool allowOptimized, bool& retryPlainOrt);
     struct Impl;
     std::unique_ptr<Impl> impl_;
 };

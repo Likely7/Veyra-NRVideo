@@ -76,7 +76,7 @@ void SubtitleHold::createViews(ID3D12Device* device, DescriptorStager& stager, I
         ID3D12Resource* const t0[kStages] = {detection_[parity], blockMoves_.Get(), detection_[parity], state_.Get(),             accept_.Get(),  detection_[parity]};
         ID3D12Resource* const t1[kStages] = {detection_[1 - parity], prevMask,      moving_.Get(),      memory_[1 - parity].Get(), prevMask,      detection_[1 - parity]};
         ID3D12Resource* const t2[kStages] = {prevMask,           prevMask,          blockMoves_.Get(),  blockMoves_.Get(),        prevMask,       currMask};
-        ID3D12Resource* const t3[kStages] = {prevMask,           prevMask,          prevMask,           crisp_.Get(),             prevMask,       accept_.Get()};
+        ID3D12Resource* const t3[kStages] = {prevMask,           prevMask,          prevMask,           crisp_.Get(),             prevMask,       blockMoves_.Get()};
         ID3D12Resource* const t4[kStages] = {prevMask,           prevMask,          detection_[1 - parity], moving_.Get(),      prevMask,       moving_.Get()};
         ID3D12Resource* const u0[kStages] = {blockMoves_.Get(),  moving_.Get(),     state_.Get(),       accept_.Get(),            currMask,       prevMask};
         ID3D12Resource* const u1[kStages] = {accept_.Get(),      accept_.Get(),     crisp_.Get(),       memory_[parity].Get(),    memory_[parity].Get(), memory_[parity].Get()};
@@ -233,6 +233,7 @@ bool SubtitleHold::compose(ID3D12GraphicsCommandList* list, StateTracker& tracke
     c[0] = std::bit_cast<float>(zone_.x); c[1] = std::bit_cast<float>(zone_.y); c[2] = std::bit_cast<float>(zone_.w);
     c[3] = std::bit_cast<float>(zone_.h);
     c[4] = std::clamp(t, 0.0f, 1.0f);
+    c[5] = std::bit_cast<float>(uint32_t(outputMode_));
     const UINT base = (slot * 2 + parity) * kComposeStride;
     compose_.bind(list, c, gpuHandleOf(compose_, base).ptr, gpuHandleOf(compose_, base + 7).ptr);
     list->Dispatch((zone_.w + 7) / 8, (zone_.h + 7) / 8, 1);

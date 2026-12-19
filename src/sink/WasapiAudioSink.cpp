@@ -85,7 +85,8 @@ bool AudioPipeline::open(const std::wstring& path,const std::atomic<bool>* cance
         if(p->codec_type!=AVMEDIA_TYPE_AUDIO)continue;
         const auto* language=av_dict_get(stream->metadata,"language",nullptr,0);
         const auto* title=av_dict_get(stream->metadata,"title",nullptr,0);
-        tracks_.push_back({int(i),language?language->value:"",title?title->value:"",avcodec_get_name(p->codec_id),unsigned(p->ch_layout.nb_channels)});
+        tracks_.push_back({int(i),language?language->value:"",title?title->value:"",avcodec_get_name(p->codec_id),
+            unsigned(p->ch_layout.nb_channels), av_channel_layout_index_from_channel(&p->ch_layout, AV_CHAN_LOW_FREQUENCY) >= 0});
     }
     const AVCodec* codec = nullptr;
     const int si = av_find_best_stream(fmt_, AVMEDIA_TYPE_AUDIO, -1, -1, &codec, 0);
@@ -118,7 +119,8 @@ bool AudioPipeline::open(std::shared_ptr<media::DemuxSession> session)
     for(const auto& stream:session_->streams()){
         if(stream.type!=AVMEDIA_TYPE_AUDIO||!stream.parameters)continue;
         const auto* p=stream.parameters.get();
-        tracks_.push_back({stream.index,stream.language,stream.title,avcodec_get_name(p->codec_id),unsigned(p->ch_layout.nb_channels)});
+        tracks_.push_back({stream.index,stream.language,stream.title,avcodec_get_name(p->codec_id),
+            unsigned(p->ch_layout.nb_channels), av_channel_layout_index_from_channel(&p->ch_layout, AV_CHAN_LOW_FREQUENCY) >= 0});
     }
     const int si=session_->audioStream();
     if(si<0){
@@ -171,6 +173,7 @@ bool AudioPipeline::selectTrack(int si)
     // Match MediaFileSource::framePts(): only normalize positive container start_time
     // so negative priming offsets (AAC/Opus edit lists) stay aligned with video and subtitles.
     startTimeUs_ = rawStartUs > 0 ? rawStartUs : 0;
+    bitrate_.reset(startTimeUs_);
     sessionDiscontinuity_=false;
     if(swr_)swr_free(&swr_);
     resetTempo();
@@ -604,6 +607,10 @@ void AudioPipeline::decodeBlock()
 {
     AVFrame* frame = av_frame_alloc();
     if (!frame) return;
+    // Seeking a program stream by video timestamp can land inside an AC-3
+    // frame. Only the first packet of that seek may be a truncated prefix.
+    bool firstAfterSeek = discardUntilPtsMs_ >= 0 && fmt_ && !networkTarget_ &&
+        fmt_->iformat == av_find_input_format("mpeg") && codecCtx_->codec_id == AV_CODEC_ID_AC3;
     // Always receive pending frames before sending another packet. EAGAIN
     // leaves the packet owned here until the decoder actually accepts it.
     while (bufferedMs() < kAudioHighWatermarkMs && !stopFlag_ && !seekRequested_ && !decodedEof_) {
@@ -714,13 +721,25 @@ void AudioPipeline::decodeBlock()
             if (sessionDiscontinuity_) {
                 // First packet of a new live connection: the old decoder state is meaningless.
                 sessionDiscontinuity_ = false;
+                bitrate_.reset(startTimeUs_);
                 avcodec_flush_buffers(codecCtx_);
                 if (swr_) swr_free(&swr_);
                 log::info("audio", "network source reconnected: audio decoder reset");
             }
         }
         const int sent = avcodec_send_packet(codecCtx_, packet_);
+        if (firstAfterSeek && sent == AVERROR_INVALIDDATA) {
+            firstAfterSeek = false;
+            log::warn("audio", std::format("skipped incomplete AC-3 packet after MPEG-PS seek bytes={} code={}", packet_->size, sent));
+            av_packet_unref(packet_);
+            havePacket_ = false;
+            continue;
+        }
         if (sent == 0) {
+            firstAfterSeek = false;
+            const auto ts = packet_->pts != AV_NOPTS_VALUE ? packet_->pts : packet_->dts;
+            if (ts != AV_NOPTS_VALUE)
+                bitrate_.add(av_rescale_q(ts, streamTimeBase_, {1, 1000000}), packet_->size);
             av_packet_unref(packet_);
             havePacket_ = false;
             damagedAudioRuns_ = 0;
@@ -779,6 +798,7 @@ bool AudioPipeline::rewindSession(double target)
     std::lock_guard lock(mutex_);
     if (generation != sessionGeneration_) {
         sessionGeneration_ = generation;
+        bitrate_.reset(startTimeUs_, int64_t(target * 1000));
         ring_.clear();ringFrames_=0;segments_.clear();
         if(havePacket_){av_packet_unref(packet_);havePacket_=false;}
         avcodec_flush_buffers(codecCtx_);
@@ -1452,6 +1472,7 @@ void AudioPipeline::runOnAudioThread(AudioRenderer* renderer, bool ownEndpoint, 
             const auto tb=fmt_->streams[seekStream]->time_base;
             const int64_t tbTarget=av_rescale_q(int64_t(target*1000)+startTimeUs_,{1,1000000},tb);
             int result=av_seek_frame(fmt_,seekStream,tbTarget,AVSEEK_FLAG_BACKWARD);
+            bitrate_.reset(startTimeUs_, int64_t(target * 1000));
             // B 站这类 DASH 源的音轨是单独的 m4a，容器里没有视频流，而它的 duration
             // 元数据只覆盖 sidx 声明的范围（实测标称十几秒，视频本体 97 秒）。往后拖时
             // av_seek_frame 会拿这个错误时长判断越界，直接返回 AVERROR_EOF；上层每

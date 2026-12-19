@@ -521,8 +521,25 @@ bool VideoPresenter::presentImpl(gfx::D3D12DeviceContext& ctx,gfx::CommandSlotRi
     // The UI keeps pumping messages during the native move loop. Retain and
     // stretch current buffers there instead of repeatedly draining the GPU
     // and rebuilding provider resources at monitor/DPI boundaries.
-    const bool windowChanging=GetPropW(window_,L"Veyra.InteractiveMove")||GetPropW(window_,L"Veyra.DpiTransition")||
-        (marked&&GetPropW(marked,L"Veyra.InteractiveMove"));
+    bool moving = GetPropW(window_, L"Veyra.InteractiveMove") ||
+                  (marked && GetPropW(marked, L"Veyra.InteractiveMove"));
+    // A cancelled caption drag can leave the old HWND's move marker set
+    // across a borderless fullscreen transition. Do not stretch a small
+    // swapchain indefinitely once Windows confirms the move loop has ended.
+    // No extra Win32 queries in the steady-state presentation path.
+    if (moving && (targetWidth != sink_.width() || targetHeight != sink_.height())) {
+        MONITORINFO mi{sizeof(mi)};
+        GUITHREADINFO ui{sizeof(ui)};
+        POINT origin{};
+        const DWORD thread = GetWindowThreadProcessId(root ? root : window_, nullptr);
+        if (thread && GetGUIThreadInfo(thread, &ui) && !(ui.flags & GUI_INMOVESIZE) &&
+            GetMonitorInfoW(MonitorFromWindow(window_, MONITOR_DEFAULTTONEAREST), &mi) &&
+            ClientToScreen(window_, &origin) &&
+            origin.x == mi.rcMonitor.left && origin.y == mi.rcMonitor.top &&
+            origin.x + rc.right == mi.rcMonitor.right && origin.y + rc.bottom == mi.rcMonitor.bottom)
+            moving = false;
+    }
+    const bool windowChanging = moving || GetPropW(window_, L"Veyra.DpiTransition");
     if(prepareOnly&&(windowChanging||targetWidth!=sink_.width()||targetHeight!=sink_.height()))return false;
     view=filmPixelAlignedView(window_,rc.right,rc.bottom,graph.workWidth(),graph.workHeight(),view);
     float widthRatio=view.adaptiveWidthRatio(float(rc.right),float(rc.bottom),float(graph.workWidth()),float(graph.workHeight()));
@@ -746,6 +763,9 @@ bool VideoPresenter::presentImpl(gfx::D3D12DeviceContext& ctx,gfx::CommandSlotRi
         // valid buffers and let DXGI scale them until a later resize succeeds.
         if(!sink_.currentBackBuffer()||FAILED(ctx.device()->GetDeviceRemovedReason()))return false;
         if(!refresh(ctx.device()))return false;lastResize_=now;xessWasEnabled_=false;
+        log::info("present", std::format("resize source={}x{} work={}x{} client={}x{} buffer={}x{}",
+            graph.sourceWidth(), graph.sourceHeight(), graph.workWidth(), graph.workHeight(),
+            rc.right, rc.bottom, sink_.bufferWidth(), sink_.bufferHeight()));
         metadataDirty_=true;
     }
     if(overlays_&&sink_.bufferWidth()&&sink_.bufferHeight()){

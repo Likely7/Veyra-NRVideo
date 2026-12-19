@@ -3,6 +3,7 @@
 // recording audio tap with two listeners (a recording and the replay buffer).
 #include "veyra/engine/ReplayBuffer.h"
 #include "veyra/engine/RecordingGrid.h"
+#include "veyra/engine/RecordingTimeline.h"
 #include "veyra/sink/RecordingAudioTap.h"
 
 #include <cstdio>
@@ -37,6 +38,27 @@ struct Collect final : veyra::sink::RecordingAudioSink {
 }
 
 int main(){
+    {
+        using veyra::engine::RecordingTimeline;
+        RecordingTimeline recording,replay;
+        recording.setPaused(true,1'000'000);
+        recording.setPaused(true,2'000'000);
+        check(recording.paused()&&recording.timeUs(5'000'000)==1'000'000&&replay.timeUs(5'000'000)==5'000'000,
+              "pause before the first picture freezes only the manual recorder");
+        recording.setPaused(false,5'000'000);
+        recording.setPaused(false,5'250'000);
+        const auto origin=recording.timeUs(5'500'000);
+        recording.setPaused(true,6'000'000);
+        check(recording.timeUs(66'000'000)-origin==500'000,
+              "stopping while paused uses the last recording timestamp");
+        recording.setPaused(false,66'000'000);
+        check(!recording.paused()&&recording.timeUs(66'500'000)-origin==1'000'000&&
+              RecordingGrid(60).indexAt(recording.timeUs(66'500'000)-origin)==60,
+              "multiple pauses add no gaps or CFR repeats");
+        check(recording.resumeTrim(65'995'000)==240&&recording.resumeTrim(65'999'999)==1&&
+              recording.resumeTrim(66'000'000)==0&&RecordingTimeline::samplesBefore(4000,9000)==240,
+              "cut partial microphone and queued playout buffers at 48 kHz");
+    }
     {
         const RecordingGrid grid(60);
         check(grid.indexAt(16'667)==1&&grid.indexAt(33'333)==2,

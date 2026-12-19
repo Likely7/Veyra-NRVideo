@@ -18,7 +18,8 @@ namespace veyra::ui {
 struct QmlDiskCacheChoice {
     // Folder for QML_DISK_CACHE_PATH; empty leaves Qt's setting alone.
     QString directory;
-    // First 16 hex digits of the SHA-256 over the module's paths and contents.
+    // First 16 hex digits of the SHA-256 over the paths and contents of the
+    // module's QML, JS and qmldir files (images are not compiled, so not hashed).
     QString digest;
     int files = 0;
     qint64 bytes = 0;

@@ -30,10 +30,20 @@ Window {
     minimumHeight: 540
 
     property bool positioned: false
+    function saveCurrentSize() {
+        sizeSaved(Math.max(minimumWidth, Math.min(1800, Math.round(width))),
+                  Math.max(minimumHeight, Math.min(1400, Math.round(height))))
+    }
     Timer {
         id: sizeSaveTimer
         interval: 400
-        onTriggered: if (win.visible) win.sizeSaved(Math.round(win.width), Math.round(win.height))
+        onTriggered: if (win.visible) win.saveCurrentSize()
+    }
+    onVisibleChanged: {
+        if (!visible && positioned) {
+            sizeSaveTimer.stop()
+            if (width !== savedWidth || height !== savedHeight) saveCurrentSize()
+        }
     }
     onWidthChanged: if (positioned && visible) sizeSaveTimer.restart()
     onHeightChanged: if (positioned && visible) sizeSaveTimer.restart()

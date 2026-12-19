@@ -494,7 +494,7 @@ void QmlPlayerBridge::setHudLock(bool value) {
     auto s = settings();
     if (s.hudLock == value) return;
     s.hudLock = value;
-    if (!impl_->commit(std::move(s))) { emit notice(tr("引擎未接受 HUD 自动锁定，原设置保留"), true); return; }
+    if (!impl_->commit(std::move(s))) { emit notice(tr("引擎未接受 GTA6 HUD 自动锁定，原设置保留"), true); return; }
     impl_->prefs[QStringLiteral("hudLock")] = value;
     if (!impl_->savePrefs()) veyra::log::warn("ui-prefs", "HUD lock not saved");
     emit settingsChanged();
@@ -523,7 +523,7 @@ void QmlPlayerBridge::setSubtitleHold(bool value) {
     auto s = settings();
     if (s.subtitleHold == value) return;
     s.subtitleHold = value;
-    if (!impl_->commit(std::move(s))) { emit notice(tr("字幕保护设置未生效"), true); return; }
+    if (!impl_->commit(std::move(s))) { emit notice(tr("GTA6 游戏字幕防拖影设置未生效"), true); return; }
     impl_->prefs[QStringLiteral("subtitleHold")] = value;
     if (!impl_->savePrefs()) veyra::log::warn("ui-prefs", "subtitle hold setting not saved");
     emit settingsChanged();
@@ -533,7 +533,7 @@ void QmlPlayerBridge::setDynamicHud(bool value) {
     auto s = settings();
     if (s.dynamicHud == value) return;
     s.dynamicHud = value;
-    if (!impl_->commit(std::move(s))) { emit notice(tr("动态 HUD 保护设置未生效"), true); return; }
+    if (!impl_->commit(std::move(s))) { emit notice(tr("GTA6 动态 HUD 保护设置未生效"), true); return; }
     impl_->prefs[QStringLiteral("dynamicHud")] = value;
     if (!impl_->savePrefs()) veyra::log::warn("ui-prefs", "dynamic HUD setting not saved");
     emit settingsChanged();

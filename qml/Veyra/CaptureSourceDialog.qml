@@ -196,6 +196,67 @@ DialogLayer {
         DialogNote { text: qsTr("用键盘鼠标或电脑手柄玩主机，画面仍来自采集卡。") }
     }
 
+    DialogSection { text: qsTr("采集配置") }
+    DialogGroup {
+        property bool deleting: false
+        id: profileGroup
+        VRow {
+            label: qsTr("切换配置")
+            hint: qsTr("恢复设备、格式、色彩和音频。连接中请重新连接以切换输入。")
+            visible: (veyra.captureProfiles || []).length > 0
+            RowLayout {
+                spacing: 6
+                enabled: !veyra.captureQueryBusy
+                VSelect {
+                    objectName: "capture-profile-picker"
+                    implicitWidth: 188
+                    options: veyra.captureProfiles || []
+                    value: qsTr("选择配置")
+                    onPicked: id => {
+                        profileName.text = id
+                        profileGroup.deleting = false
+                        veyra.loadCaptureProfile(id)
+                    }
+                }
+                VButton {
+                    objectName: "capture-profile-remove"
+                    enabled: profileName.existing
+                    text: profileGroup.deleting ? qsTr("确认删除") : qsTr("删除")
+                    onClicked: {
+                        if (!profileGroup.deleting) { profileGroup.deleting = true; return }
+                        if (veyra.removeCaptureProfile(profileName.text.trim())) profileName.text = ""
+                        profileGroup.deleting = false
+                    }
+                }
+            }
+        }
+        VRow {
+            label: qsTr("保存当前配置")
+            RowLayout {
+                spacing: 6
+                enabled: !veyra.captureQueryBusy
+                DialogTextField {
+                    id: profileName
+                    objectName: "capture-profile-name"
+                    implicitWidth: 188
+                    maximumLength: 64
+                    placeholder: qsTr("配置名称")
+                    readonly property bool existing: (veyra.captureProfiles || []).some(p => p.id === text.trim())
+                    onTextChanged: profileGroup.deleting = false
+                }
+                VButton {
+                    objectName: "capture-profile-save"
+                    text: profileName.existing ? qsTr("覆盖保存") : qsTr("保存")
+                    enabled: profileName.text.trim().length > 0 && veyra.capturePixelId.length > 0
+                    onClicked: {
+                        profileGroup.deleting = false
+                        veyra.saveCaptureProfile(profileName.text)
+                    }
+                }
+            }
+        }
+    }
+
     DialogSection { text: qsTr("设备") }
     DialogGroup {
         VRow {
