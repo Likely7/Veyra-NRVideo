@@ -2009,6 +2009,21 @@ static void testSmartSr(){
         check(smartSrVote(dark1440,1440)==1440&&smartSrVote(weak1440,1440)==1440,"smart SR: a weak fit at the height in use counts for it");
         check(smartSrVote(dark1440,1152)==0&&smartSrVote(weak1440,1152)==0,"smart SR: a weak fit elsewhere does not hold a wrong height");
         check(smartSrVote(native,1440)==0,"smart SR: a smooth (native) picture turns it off");
+        const SmartSrVerdict menu720{0,2.4,1.2,false,720},blurred720{0,1.9,1.0,false,720};
+        check(pipeline::smartSrVote(menu720,{},{720})==SmartSrTarget{720}&&pipeline::smartSrVote(menu720,{720},{720})==SmartSrTarget{720}&&
+              !pipeline::smartSrVote(menu720,{},{}).height&&!pipeline::smartSrVote(menu720,{},{1080}).height&&
+              !pipeline::smartSrVote(blurred720,{},{720}).height&&!pipeline::smartSrVote(native,{},{720}).height&&
+              pipeline::smartSrVote(spatial1080,{},{720})==SmartSrTarget{1080},
+              "smart SR: a weak fit at the height last settled on brings it back; nothing else does");
+        check(pipeline::smartSrVote(native,{720},{720},true)==SmartSrTarget{720}&&!pipeline::smartSrVote(native,{},{720},true).height&&
+              pipeline::smartSrVote(spatial1080,{720},{720},true)==SmartSrTarget{1080},
+              "smart SR: a picture with nothing above the height in use holds it, and only holds");
+        std::vector<float> rows(pipeline::kSmartSrProbeRows*4,0.0f);
+        const auto energy=[](double codes){return float(codes*codes/(1023.0*1023.0)*3840.0);};
+        for(size_t r=0;r<pipeline::kSmartSrProbeRows;++r)rows[r*4]=energy(0.8);
+        const bool menu=pipeline::smartSrQuiet(rows.data(),3840);
+        rows[50*4]=energy(4.9);
+        check(menu&&!pipeline::smartSrQuiet(rows.data(),3840),"smart SR: one row of native detail is enough to count against the height in use");
         check(smartSrVote(reconstructed1080,1440)==0&&smartSrVote(spatial1080,1440)==1080,
               "smart SR: a fit at another height counts against the height in use");
         check(smartSrVotesNeeded(1080,0)==pipeline::kSmartSrProbeStreak&&smartSrVotesNeeded(1080,1440)==pipeline::kSmartSrProbeStreak&&

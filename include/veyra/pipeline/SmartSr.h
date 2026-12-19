@@ -271,15 +271,40 @@ inline SmartSrVerdict smartSrDecide(const std::array<double,kSmartSrCandidates.s
 // height in use counts for it below the start rules. A weak fit anywhere else is
 // no support for it: kept as such it held a wrong 1152 for minutes (2026-11-24).
 // Native frames are smooth (knee about x1.6) and turn it off.
+// known: the height this capture last settled on, in use or not. A weak fit there counts
+// for it too, while a probe met the start rules for it in the last kSmartSrRecallSeconds
+// (EnhanceGraph's SmartSrMemory).
+// quiet: the picture has nothing above the height in use (smartSrQuiet), so its best fit is
+// picked by noise and is no vote against that height. A game's blurred menu (2026-12-19,
+// 720p, live fits 720 and 2016 with knees x1.6-3.1) otherwise turned smart SR off within
+// seconds, and no such picture meets the start rules again. Quiet only holds a height; it
+// does not bring one back, or calm scenes of a native game would switch it on.
 inline constexpr double kSmartSrKeepKnee=2.0;
+inline constexpr uint32_t kSmartSrRecallSeconds=600;
+// A new graph for the same capture (a settings change) starts with the extent in use
+// when a probe voted for it in the last this many seconds.
+inline constexpr uint32_t kSmartSrHandOverSeconds=30;
 struct SmartSrTarget {
     uint32_t height=0;
     SmartSrScaler scaler=SmartSrScaler::Bilinear;
     bool operator==(const SmartSrTarget&) const=default;
 };
-inline SmartSrTarget smartSrVote(const SmartSrVerdict& v,SmartSrTarget current){
-    if(current.height&&v.fit==current.height&&v.scaler==current.scaler&&v.knee>=kSmartSrKeepKnee)return current;
-    return v.spatial?SmartSrTarget{v.height,v.scaler}:SmartSrTarget{};
+inline SmartSrTarget smartSrVote(const SmartSrVerdict& v,SmartSrTarget current,SmartSrTarget known={},bool quiet=false){
+    for(const SmartSrTarget held:{current,known})
+        if(held.height&&v.fit==held.height&&v.scaler==held.scaler&&v.knee>=kSmartSrKeepKnee)return held;
+    if(v.spatial)return {v.height,v.scaler};
+    return quiet?current:SmartSrTarget{};
+}
+// Whether descaling to one probed height loses nothing: the residual of every probed row
+// (stats: the kSmartSrProbeRows float4 of SmartSrProbeResidual) is within this rms, in coded
+// luma (1.5 of 1023). Per row, so a little native text over a blurred picture counts.
+// Measured per row at 720: that menu at most 0.81 codes, 8-bit rounding 0.75; one
+// 24-pixel label drawn at 4K over it 4.94, native 4K text 57.
+inline constexpr double kSmartSrQuietResidual=1.5/1023;
+inline bool smartSrQuiet(const float* stats,uint32_t sourceWidth){
+    const double limit=kSmartSrQuietResidual*kSmartSrQuietResidual*sourceWidth;
+    for(uint32_t r=0;r<kSmartSrProbeRows;++r)if(!(stats[r*4]<=limit))return false;
+    return true;
 }
 // Equal votes needed to act: dropping the height in use for none takes longer
 // than finding one, so a few unclear frames do not switch it off.

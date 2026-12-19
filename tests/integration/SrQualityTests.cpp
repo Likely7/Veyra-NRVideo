@@ -17,6 +17,7 @@
 #include <fstream>
 #include <memory>
 #include <array>
+#include <sstream>
 #include <string>
 #include <vector>
 extern "C" {
@@ -691,7 +692,9 @@ int supersample(const std::filesystem::path& directory){
 }
 // Smart SR on HDR10: a 1080p picture enlarged to 4K in PQ codes by each known scaler is
 // found, and strokes keep their width through descale, RTX Video SR and the HDR restore.
-// With a raw RGBA32F scRGB 3840x2160 file it runs that picture and stores the result.
+// With raw RGBA32F scRGB 3840x2160 files it runs those pictures and stores the last result;
+// each gets its own graph, as after a settings change, so later ones start from what smart
+// SR found before.
 double pqOf(double nits){const double y=std::pow(std::clamp(nits/10000.0,0.0,1.0),2610.0/16384.0);
     return std::pow((3424.0/4096.0+2413.0/128.0*y)/(1+2392.0/128.0*y),2523.0/32.0);}
 // PQ codes (BT.2020 R'G'B', three per pixel) as P010.
@@ -711,13 +714,13 @@ Frame pqFrame(const std::vector<double>& code,unsigned w,unsigned h){
     return f;
 }
 // quality: the RTX Video SR value smart SR runs with (standard ultra unless given).
-int smart(const std::filesystem::path& directory,const std::filesystem::path& raw,unsigned quality=4){
+int smart(const std::filesystem::path& directory,const std::vector<std::filesystem::path>& raws,unsigned quality=4){
     std::filesystem::create_directories(directory);Logger::instance().openFile((directory/L"engine.log").wstring());
     gfx::D3D12DeviceContext ctx;gfx::CommandSlotRing ring;Status status;
     if(!ctx.initialize({},status)||!ring.initialize(ctx.device(),ctx.directQueue(),ctx.fence(),ctx.fenceEvent(),4,status))return 2;
     using pipeline::SmartSrScaler;
     constexpr unsigned W=3840,H=2160,w=1920,h=1080;
-    struct Result{bool ok=false;pipeline::Extent extent{};SmartSrScaler scaler{};sink::RgbaImage image;double srMs=-1;};
+    struct Result{bool ok=false;pipeline::Extent extent{};SmartSrScaler scaler{};pipeline::SmartSrVerdict verdict{};sink::RgbaImage image;double srMs=-1;};
     const auto process=[&](const AVFrame* frame){
         Result r;auto settings=vsr(quality,pipeline::SrTarget::Uhd4K);settings.smartSr=true;
         engine::StageRequest request;request.width=W;request.height=H;request.sr=true;request.uncompressedSource=true;
@@ -726,17 +729,19 @@ int smart(const std::filesystem::path& directory,const std::filesystem::path& ra
         pipeline::EnhanceGraph graph(ctx,ring);
         if(!graph.initialize(desc)||!graph.createViews()){graph.shutdown();return r;}
         graph.recordGpuTimings();std::vector<double> ms;pipeline::EnhanceGraph::FrameOutputs out;bool ok=true;
-        for(unsigned i=0;i<150&&ok;++i){
+        // Several pictures: long enough to drop a height (kSmartSrOffStreak probes).
+        for(unsigned i=0;i<(raws.size()>1?300u:150u)&&ok;++i){
             out={};ok=graph.process(frame,i*16.666667,i==0,out,i+1)&&ring.waitIdle();
             for(const auto& t:graph.takeGpuTimings()){const auto& v=t.gpu[size_t(diagnostics::GpuStage::Sr)];if(v.milliseconds&&t.identity.sourceFrameId>120)ms.push_back(*v.milliseconds);}
         }
         if(ok){auto* tex=graph.videoFrameResource(out.videoSlot);
             ok=tex&&tex->GetDesc().Format==DXGI_FORMAT_R16G16B16A16_FLOAT&&read(ctx,ring,tex,D3D12_RESOURCE_STATE_COMMON,8,r.image);}
-        r.extent=graph.smartSrExtent();r.scaler=graph.smartSrVerdict().scaler;r.ok=ok;
+        r.extent=graph.smartSrExtent();r.verdict=graph.smartSrVerdict();r.scaler=r.verdict.scaler;r.ok=ok;
         if(!ms.empty()){std::sort(ms.begin(),ms.end());r.srMs=ms[ms.size()/2];}
         out={};ring.drainQueue();graph.shutdown();return r;
     };
-    if(!raw.empty()){
+    bool rawOk=true;
+    for(const auto& raw:raws){
         std::ifstream in(raw,std::ios::binary);std::vector<float> px(size_t(W)*H*4);
         if(!in.read(reinterpret_cast<char*>(px.data()),std::streamsize(px.size()*sizeof(float))))return 2;
         std::vector<double> code(size_t(W)*H*3);
@@ -745,10 +750,12 @@ int smart(const std::filesystem::path& directory,const std::filesystem::path& ra
             code[i*3+c]=pqOf(80.0*std::max(0.0,m[c*3]*px[i*4]+m[c*3+1]*px[i*4+1]+m[c*3+2]*px[i*4+2]));
         const auto frame=pqFrame(code,W,H);if(!frame)return 2;
         const auto r=process(frame.get());
-        std::cout<<"SMART_HDR raw extent="<<r.extent.width<<'x'<<r.extent.height<<" aligned="<<(r.scaler==SmartSrScaler::Aligned2x)<<" srMs="<<r.srMs<<" ok="<<r.ok<<std::endl;
+        std::cout<<"SMART_HDR raw extent="<<r.extent.width<<'x'<<r.extent.height<<" aligned="<<(r.scaler==SmartSrScaler::Aligned2x)<<" srMs="<<r.srMs<<" ok="<<r.ok
+                 <<" fit="<<r.verdict.fit<<" knee="<<r.verdict.knee<<" notch="<<r.verdict.notch<<std::endl;
         if(r.ok){std::ofstream o(directory/L"smart-output.f16",std::ios::binary);o.write(reinterpret_cast<const char*>(r.image.pixels.data()),std::streamsize(r.image.pixels.size()));}
-        ring.shutdown();ctx.shutdown();return r.ok?0:1;
+        rawOk=rawOk&&r.ok;
     }
+    if(!raws.empty()){ring.shutdown();ctx.shutdown();return rawOk?0:1;}
     // 1080p render in PQ codes. Left: text-like strokes, dark on 211 nits above and bright
     // (203 nits) on black below; right: detail at every frequency for the detection.
     const double paper=pqOf(211),ink=pqOf(1.2),light=pqOf(203),night=pqOf(0.2);
@@ -929,10 +936,14 @@ int wmain(int argc,wchar_t** argv){
         const int result=stage::any(argv[1],hdr,!hdr,argc==5?std::stoi(argv[3]):-1,argc==5?std::stoi(argv[4]):-1);
         CoUninitialize();return result;
     }
-    // smart-hdr [raw|-] [quality]: "-" keeps the synthetic strokes.
+    // smart-hdr [raw|-] [quality]: "-" keeps the synthetic strokes; "a|b" runs a, then b.
     if(argc>=3&&argc<=5&&std::wstring_view(argv[2])==L"smart-hdr"){
-        const std::wstring raw=argc>=4&&std::wstring_view(argv[3])!=L"-"?argv[3]:L"";
-        const int result=stage::smart(argv[1],raw,argc==5?unsigned(std::stoul(argv[4])):4u);CoUninitialize();return result;
+        std::vector<std::filesystem::path> raws;
+        if(argc>=4&&std::wstring_view(argv[3])!=L"-"){
+            std::wstringstream list(argv[3]);
+            for(std::wstring raw;std::getline(list,raw,L'|');)raws.emplace_back(raw);
+        }
+        const int result=stage::smart(argv[1],raws,argc==5?unsigned(std::stoul(argv[4])):4u);CoUninitialize();return result;
     }
     if(argc==3&&std::wstring_view(argv[2])==L"supersample"){const int result=stage::supersample(argv[1]);CoUninitialize();return result;}
     if(argc>=11&&std::wstring_view(argv[2])==L"sr-image"){

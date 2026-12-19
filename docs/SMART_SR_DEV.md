@@ -461,6 +461,49 @@ Play test (2026-12-19, play-test builds A and C side by side, C being this): C p
 on HOME, the settings page and The Witcher 3 (render found at 1920x1080 aligned 2x;
 the white followed the scenes between 290 and 941 nits).
 
+## Losing the height in a blurred menu (2026-12-19)
+
+A game rendered at 720p was found at once (knee x4.4, notch x2.1). Opening its menu, where
+the whole game sits under frosted glass, ended in pass-through within seconds, and every
+change of the SR mode after that ended in pass-through too. The log shows two causes:
+
+1. The menu has nothing above 720p. Descaled to 720 and back, each probed row is within
+   0.81 of 1023 codes of the source, so every candidate fits and noise picks the best one
+   (live: 720 with knee x2.3-3.1 and notch x1.2-1.4, or 2016). Six such probes dropped the
+   height.
+2. A settings change builds a new graph, and detection started from nothing. No probe of
+   this menu meets the start rules (knee x3, notch x2), so 720p did not come back.
+
+What changed (`SmartSr.h` rules, `SmartSrMemory` in `EnhanceGraph.cpp`):
+
+- **Quiet pictures hold the height in use** (`smartSrQuiet`): when the residual at that
+  height is within 1.5 of 1023 codes rms on every probed row, descaling loses nothing and
+  the probe is no vote against it. Per row, because a mean hides a little native text.
+  It only holds; it never turns smart SR on.
+- **A new graph of the same capture starts with the height in use** (same source size and
+  SDR/HDR, voted for within 30 s). The probes go on as before and correct it.
+- **A weak fit (knee x2) at the height last settled on counts for it**, for 10 minutes after
+  a probe last met the start rules for it.
+
+Residual per probed row at 720, in codes of 1023:
+
+| Picture | largest row | rows over 1.5 |
+| --- | --- | --- |
+| the menu | 0.81 | 0 of 96 |
+| 720p picture in 8 bits (rounding only) | 0.75 | 0 |
+| the menu with one 24-pixel label drawn at 4K | 4.94 | 1 |
+| native 4K picture, blurred | 5.43 | 84 |
+| native 4K text | 58.77 | 89 |
+
+Replayed through the engine (`smart-hdr "a.f32|b.f32"`, one graph per picture):
+
+| Sequence | Second picture |
+| --- | --- |
+| 720p picture, menu | 1280x720 kept (pass-through before) |
+| 720p picture, menu with one 4K label | pass-through |
+| 720p picture, native 4K text | pass-through |
+| menu alone | pass-through: nothing in it tells the height |
+
 The sections below record the work on the 2.1.1 base (feature/smart-sr), where
 `VEYRA_TEST_SMART_SR_HEIGHT` was the test switch.
 
