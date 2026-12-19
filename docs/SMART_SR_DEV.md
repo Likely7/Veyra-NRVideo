@@ -815,6 +815,11 @@ allows 16.7 ms:
 | 1800 | 1800 | 16.4 / 19.7 ms | 24.1 / 26.9 ms |
 | 1836 | 1872 | 16.4 / 19.2 ms | 22.3 / 24.7 ms |
 
+Measured again with `SmartSrRestore.hlsl` (frame, quality 4 / 19): 1080 lines 7.3 / 9.2 ms, 1200
+8.8 / 11.0, 1320 9.5 / 12.1, 1440 10.5 / 13.9, 1800 15.0 / 20.4. SDR at quality 4: 720 lines 5.5 ms,
+1080 7.5, 1440 10.7. The restore itself costs more than the one before it, so the lower times above
+1080 lines come from the state of the card, not from the code.
+
 A change of the height costs up to 5-6 ms once (900 / 1020 / 1200 lines in turn: 9.3 to
 14.4 ms at quality 4, 12.1 to 17.7 ms at 19). The first frame smart SR runs on takes about 50 ms
 more: RTX Video SR sets itself up there.
