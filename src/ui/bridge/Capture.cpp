@@ -570,7 +570,7 @@ bool QmlPlayerBridge::saveCaptureProfile(const QString& input) {
     const auto& c = i.capturePrefs;
     auto profiles = i.prefs.value("captureProfiles").toMap();
     // Store stable identities, never DirectShow ordinals or translated labels.
-    profiles[name] = QVariantMap{
+    QVariantMap profile{
         {"video", utf8Of(c.videoPath)}, {"format", utf8Of(c.formatKey)},
         {"audio", utf8Of(c.audioPath)}, {"mode", c.audioMode}, {"channels", c.audioChannels},
         {"color", c.colorOverride}, {"fps", c.requestedFps}, {"captureAudioIngress", captureAudioIngress()},
@@ -578,6 +578,9 @@ bool QmlPlayerBridge::saveCaptureProfile(const QString& input) {
         {"captureFlipVertical", captureFlipVertical()}, {"captureAudioMonitor", i.prefBool("captureAudioMonitor", true)},
         {"blackmagicNativeCapture", i.prefBool("blackmagicNativeCapture", false)},
         {"magewellLowLatency", i.prefBool("magewellLowLatency", false)}};
+    if (source::captureMjpegDecoderAvailable(*format))
+        profile["captureMjpegDecoder"] = captureMjpegDecoder();
+    profiles[name] = profile;
     if (!i.writeCaptureProfiles(profiles)) {
         emit notice(tr("采集设置保存失败，请检查配置目录是否可写"), true);
         return false;
@@ -743,6 +746,12 @@ void QmlPlayerBridge::tickCapture() {
         for (const char* key : {"captureAudioIngress", "captureBufferMode", "captureForceSdr",
                                 "captureFlipVertical", "captureAudioMonitor", "blackmagicNativeCapture", "magewellLowLatency"})
             i.prefs[key] = p.value(key);
+        if (source::captureMjpegDecoderAvailable(*f) && p.contains("captureMjpegDecoder")) {
+            bool valid = false;
+            const int decoder = p.value("captureMjpegDecoder").toInt(&valid);
+            if (valid && decoder >= 0 && decoder <= 2)
+                i.prefs["captureMjpegDecoder"] = decoder;
+        }
         i.captureDevice = q.device;
         i.capturePrefs.videoPath = q.device;
         i.capturePrefs.formatKey = f->key;
