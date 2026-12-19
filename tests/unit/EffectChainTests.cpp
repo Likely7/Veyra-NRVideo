@@ -1856,6 +1856,27 @@ static void testSmartSr(){
               pipeline::smartSrAlignedWeight(201,100)==pipeline::smartSrAlignedWeight(201,101),"smart SR: both aligned phases are symmetric and sum to one");
     }
     {
+        // The HDR10 proxy's white: the 98th percentile of the brightest channel over 0.9,
+        // kept between the HOME-page white and 1000 nits, and stepped half way per probe.
+        const auto code=[](double nits){
+            const double y=std::pow(nits/10000.0,2610.0/16384);
+            return std::pow((3424.0/4096+2413.0/128*y)/(1+2392.0/128*y),2523.0/32);
+        };
+        const auto picture=[&](std::initializer_list<std::pair<double,uint32_t>> levels){
+            std::array<uint32_t,pipeline::kSmartSrWhiteBins> bins{};
+            for(const auto& [nits,count]:levels)bins[std::min<size_t>(size_t(code(nits)*bins.size()),bins.size()-1)]+=count;
+            return pipeline::smartSrHdrWhiteTarget(bins.data(),bins.size());
+        };
+        const std::array<uint32_t,pipeline::kSmartSrWhiteBins> none{};
+        const float home=picture({{40.0,300},{211.0,1900},{231.0,104}}),bright=picture({{60.0,400},{420.0,1864},{2000.0,40}});
+        check(pipeline::smartSrHdrWhiteTarget(none.data(),none.size())==pipeline::kSmartSrHdrWhite&&home==pipeline::kSmartSrHdrWhite&&
+              bright>420.0f/0.9f*0.95f&&bright<420.0f/0.9f*1.05f&&picture({{5000.0,2304}})==pipeline::kSmartSrHdrWhiteMax,
+              "smart SR: the HDR10 white covers the page and leaves sparse highlights out, between 280 and 1000 nits");
+        check(pipeline::smartSrHdrWhiteStep(0.0f,400.0f)==400.0f&&pipeline::smartSrHdrWhiteStep(500.0f,510.0f)==500.0f&&
+              std::abs(pipeline::smartSrHdrWhiteStep(280.0f,1000.0f)-529.15f)<0.1f&&pipeline::smartSrHdrWhiteStep(900.0f,280.0f)<900.0f,
+              "smart SR: the HDR10 white steps half way and holds within 5 %");
+    }
+    {
         // The probe of one row (SmartSrProbeReduce / Residual) on almost flat pictures.
         const auto probe=[](const std::vector<float>& row){
             constexpr size_t n=pipeline::kSmartSrCandidates.size();
@@ -1931,6 +1952,34 @@ static void testSmartSr(){
         }
         for(size_t j=0;j<row.size();++j)row[j]=float(0.5+0.2*std::sin(double(j)*2.3)+0.2*std::sin(double(j)*0.41)*std::cos(double(j)*1.1));
         check(!pipeline::smartSrDecide(probe(row),probeAligned(row),1080).spatial,"smart SR: native detail is no aligned upscale");
+        // SmartSrKnots of the same row, and render heights that are no candidate.
+        const auto knotsOf=[](const std::vector<float>& r){
+            const size_t w=r.size();std::vector<double> s(w,0.0);std::vector<float> bins(w/2+1);
+            for(size_t j=1;j+1<w;++j){const double d=double(r[j-1])-2.0*r[j]+r[j+1];s[j]=d*d;}
+            for(size_t b=0;b<bins.size();++b){
+                double sum=0.0;for(size_t j=0;j<w;++j)sum+=s[j]*std::cos(double(((2*j+1)*b)%(2*w))*3.14159265358979/double(w));
+                bins[b]=float(sum);
+            }
+            return pipeline::smartSrFindKnots(bins.data(),{3840,2160});
+        };
+        const auto nativeKnots=knotsOf(row);
+        check(nativeKnots.strength<0.3&&!pipeline::smartSrNearest(nativeKnots,probe(row)).height,"smart SR: native detail has no knots");
+        struct Low{uint32_t width,height,expected;};
+        for(const Low low:{Low{640,360,540},Low{896,504,540},Low{960,540,540},Low{1067,600,576},Low{1216,684,720},Low{1280,720,0},Low{1664,936,900}}){
+            const auto sample=[&](int i){const double x=double(std::clamp(i,0,int(low.width)-1));return 0.5+0.2*std::sin(x*1.7)+0.2*std::sin(x*0.37)*std::cos(x*2.9);};
+            for(uint32_t j=0;j<row.size();++j){
+                const double x=(j+0.5)*low.width/3840.0-0.5,f=std::floor(x);
+                row[j]=float(std::round(((1.0-(x-f))*sample(int(f))+(x-f)*sample(int(f)+1))*1023.0)/1023.0);
+            }
+            const auto errors=probe(row);const auto knots=knotsOf(row);const auto verdict=pipeline::smartSrDecide(errors,probeAligned(row),1080);
+            auto loose=errors;for(double& e:loose)e=std::min(e,0.01);  // this row is all fine detail; pictures stay under 2 %
+            const auto nearest=pipeline::smartSrNearest(knots,loose);
+            const uint32_t vote=pipeline::smartSrVote(verdict,{},{},false,nearest).height;
+            check(std::abs(knots.height-low.height)<1.0&&knots.strength>pipeline::kSmartSrKnotsStart&&nearest.height==low.expected&&
+                  vote==(low.expected?low.expected:low.height),
+                  ("smart SR: a render of "+std::to_string(low.height)+" lines takes the nearest candidate (found "+std::to_string(knots.height)+" at "+
+                   std::to_string(knots.strength)+", votes "+std::to_string(vote)+")").c_str());
+        }
     }
     {
         constexpr size_t n=pipeline::kSmartSrCandidates.size();
@@ -1988,6 +2037,37 @@ static void testSmartSr(){
         check(smartSrVote(dark1440,1440)==1440&&smartSrVote(weak1440,1440)==1440,"smart SR: a weak fit at the height in use counts for it");
         check(smartSrVote(dark1440,1152)==0&&smartSrVote(weak1440,1152)==0,"smart SR: a weak fit elsewhere does not hold a wrong height");
         check(smartSrVote(native,1440)==0,"smart SR: a smooth (native) picture turns it off");
+        const SmartSrVerdict menu720{0,2.4,1.2,false,720},blurred720{0,1.9,1.0,false,720};
+        check(pipeline::smartSrVote(menu720,{},{720})==SmartSrTarget{720}&&pipeline::smartSrVote(menu720,{720},{720})==SmartSrTarget{720}&&
+              !pipeline::smartSrVote(menu720,{},{}).height&&!pipeline::smartSrVote(menu720,{},{1080}).height&&
+              !pipeline::smartSrVote(blurred720,{},{720}).height&&!pipeline::smartSrVote(native,{},{720}).height&&
+              pipeline::smartSrVote(spatial1080,{},{720})==SmartSrTarget{1080},
+              "smart SR: a weak fit at the height last settled on brings it back; nothing else does");
+        check(pipeline::smartSrVote(native,{720},{720},true)==SmartSrTarget{720}&&!pipeline::smartSrVote(native,{},{720},true).height&&
+              pipeline::smartSrVote(spatial1080,{720},{720},true)==SmartSrTarget{1080},
+              "smart SR: a picture with nothing above the height in use holds it, and only holds");
+        std::vector<float> rows(pipeline::kSmartSrProbeRows*4,0.0f);
+        const auto energy=[](double codes){return float(codes*codes/(1023.0*1023.0)*3840.0);};
+        for(size_t r=0;r<pipeline::kSmartSrProbeRows;++r)rows[r*4]=energy(0.8);
+        const bool menu=pipeline::smartSrQuiet(rows.data(),3840);
+        rows[50*4]=energy(4.9);
+        check(menu&&!pipeline::smartSrQuiet(rows.data(),3840),"smart SR: one row of native detail is enough to count against the height in use");
+        {
+            using pipeline::smartSrNearest;
+            const auto off=[](uint32_t h){return SmartSrTarget{h,SmartSrScaler::Bilinear,true};};
+            std::array<double,pipeline::kSmartSrCandidates.size()> fits{};fits.fill(0.005);
+            auto unfit=fits;unfit.fill(0.05);
+            check(smartSrNearest({612.0,0.8},fits)==off(648)&&smartSrNearest({612.0,0.8},fits,0,{576})==off(576)&&
+                  smartSrNearest({640.0,0.8},fits,0,{576})==off(648),"smart SR: between two candidates the one in use stays, otherwise the higher one");
+            check(!smartSrNearest({600.0,0.4},fits).height&&smartSrNearest({600.0,0.4},fits,0,{576})==off(576)&&
+                  !smartSrNearest({600.0,0.2},fits,0,{576}).height&&!smartSrNearest({600.0,0.4},fits,0,{720}).height,"smart SR: weak knots only keep the height in use");
+            check(!smartSrNearest({600.0,0.8},unfit).height&&!smartSrNearest({810.0,0.8},fits).height&&smartSrNearest({540.0,0.8},fits)==SmartSrTarget{540}&&
+                  smartSrNearest({600.0,0.8},fits,1080)==off(1080),"smart SR: the nearest candidate has to fit, and RTX Video SR has to reach the output");
+            const SmartSrVerdict triple{1620,48.0,25.0,true,1620};
+            check(pipeline::smartSrVote(triple,{},{},false,{540})==SmartSrTarget{540}&&pipeline::smartSrVote(triple,{},{}).height==1620&&
+                  pipeline::smartSrVote(spatial1080,{},{},false,{900})==SmartSrTarget{1080}&&pipeline::smartSrVote(native,{},{},false,{576})==SmartSrTarget{576},
+                  "smart SR: the knots settle a render height against its own multiple only");
+        }
         check(smartSrVote(reconstructed1080,1440)==0&&smartSrVote(spatial1080,1440)==1080,
               "smart SR: a fit at another height counts against the height in use");
         check(smartSrVotesNeeded(1080,0)==pipeline::kSmartSrProbeStreak&&smartSrVotesNeeded(1080,1440)==pipeline::kSmartSrProbeStreak&&
@@ -2015,7 +2095,8 @@ static void testSmartSr(){
     auto on=s;on.smartSr=true;
     {
         check(on.validate().empty()&&on.activeVideoSettings().smartSr,"smart SR: standard RTX Video SR keeps the switch");
-        for(const unsigned q:{0u,kVideoSrFsr,16u,23u}){auto other=on;other.videoSrQuality=q;check(!other.activeVideoSettings().smartSr,"smart SR: other SR families leave it inactive");}
+        for(const unsigned q:{16u,19u,21u,23u}){auto vfx=on;vfx.videoSrQuality=q;check(vfx.activeVideoSettings().smartSr,"smart SR: high bitrate and streaming keep the switch");}
+        for(const unsigned q:{0u,kVideoSrFsr,13u}){auto other=on;other.videoSrQuality=q;check(!other.activeVideoSettings().smartSr,"smart SR: other SR families leave it inactive");}
         auto dual=on;dual.dualSrEnabled=true;dual.srPrescale=pipeline::SrPrescale::P1080;
         auto shrink=on;shrink.srTarget=SrTarget::Uhd8K;shrink.srOutput=SrOutput::Uhd4K;
         auto off=on;off.sr=false;
@@ -2043,6 +2124,8 @@ static void testSmartSr(){
         q=r;q.exportJob=true;describeStages(q,on,d);check(!d.smartSr,"smart SR: exports do not detect");
         q=r;q.nvidiaAdapter=false;describeStages(q,on,d);check(!d.smartSr,"smart SR: other adapters do not detect");
         auto dlss=on;dlss.videoSrQuality=0;describeStages(r,dlss,d);check(!d.enableSr&&!d.smartSr,"smart SR: DLSS SR is not changed by the switch");
+        for(const unsigned q:{17u,23u}){auto vfx=on;vfx.videoSrQuality=q;describeStages(r,vfx,d);
+            check(d.enableSr&&d.smartSr&&d.smartSrNativeCopy,"smart SR: high bitrate and streaming keep the SR stage at 1:1 and copy until a render extent is found");}
         auto dual=on;dual.dualSrEnabled=true;dual.srPrescale=pipeline::SrPrescale::P1080;describeStages(r,dual,d);
         check(d.dualSr&&!d.smartSr,"smart SR: double SR keeps its own reduction");
         auto shrink=on;shrink.srTarget=SrTarget::Uhd8K;shrink.srOutput=SrOutput::Uhd4K;describeStages(r,shrink,d);

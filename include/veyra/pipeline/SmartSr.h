@@ -175,6 +175,46 @@ inline constexpr uint32_t kSmartSrProbeRows=96;
 inline constexpr uint32_t kSmartSrProbeInterval=30;  // frames between probes
 inline constexpr uint32_t kSmartSrProbeStreak=3;     // equal verdicts before the render extent changes
 inline constexpr uint32_t kSmartSrOffStreak=6;       // verdicts without one before a render extent is dropped
+// HDR10 smart SR feeds RTX Video SR an sRGB proxy that is linear up to 0.9 of its white
+// (SmartSrProxy in HdrColor.hlsli); above that the console's own enlargement stays. The
+// white follows the picture: the 98th percentile of its brightest channel over 0.9, so
+// most of the picture is linear and only sparse highlights are left out, between
+// kSmartSrHdrWhite (the Switch 2 HOME page, 213 nits, and icon bar, 231, stay linear)
+// and kSmartSrHdrWhiteMax. A console set to a brighter paper white otherwise left
+// everything above 300 nits without SR (HOME at 2x and 3x its light: detail there x1.00).
+// VEYRA_TEST_SMART_SR_HDR_WHITE fixes it instead (100-2000).
+inline constexpr float kSmartSrHdrWhite=280.0f;
+inline constexpr float kSmartSrHdrWhiteMax=1000.0f;
+inline constexpr double kSmartSrHdrWhitePercentile=0.98;
+// SmartSrWhite.hlsl: a 64x36 grid of the source, binned by the PQ code of its brightest
+// channel; the bins sit behind the probe statistics and come back with them.
+inline constexpr uint32_t kSmartSrWhiteBins=256;
+inline constexpr uint32_t kSmartSrWhiteColumns=64,kSmartSrWhiteRows=36;
+inline double smartSrPqToNits(double code){
+    constexpr double m1=2610.0/16384,m2=2523.0/32,c1=3424.0/4096,c2=2413.0/128,c3=2392.0/128;
+    const double p=std::pow(std::clamp(code,0.0,1.0),1.0/m2);
+    return 10000.0*std::pow(std::max(p-c1,0.0)/(c2-c3*p),1.0/m1);
+}
+// The white a histogram of SmartSrWhite asks for; kSmartSrHdrWhite without samples.
+inline float smartSrHdrWhiteTarget(const uint32_t* bins,size_t count){
+    const double total=std::accumulate(bins,bins+count,0.0);
+    if(total<=0.0)return kSmartSrHdrWhite;
+    const double wanted=total*kSmartSrHdrWhitePercentile;
+    double below=0.0,code=1.0;
+    for(size_t i=0;i<count;++i){
+        if(below+bins[i]>=wanted){code=(double(i)+(wanted-below)/std::max(double(bins[i]),1.0))/double(count);break;}
+        below+=bins[i];
+    }
+    return float(std::clamp(smartSrPqToNits(code)/0.9,double(kSmartSrHdrWhite),double(kSmartSrHdrWhiteMax)));
+}
+// One probe's step towards the target: half way in ratio, none within 5 %, so the white
+// settles in a few probes and does not move with every frame's highlights.
+inline float smartSrHdrWhiteStep(float current,float target){
+    if(!(current>0.0f))return target;
+    const float ratio=target/current;
+    if(ratio<1.05f&&ratio>1.0f/1.05f)return current;
+    return std::clamp(current*std::sqrt(ratio),kSmartSrHdrWhite,kSmartSrHdrWhiteMax);
+}
 inline constexpr uint32_t kSmartSrReportProbes=40;   // one summary line per this many probes
 // Probed rows that vary less than this (standard deviation of the coded luma: two
 // 8-bit steps) hold only quantisation and rounding noise: no evidence either way.
@@ -231,15 +271,93 @@ inline SmartSrVerdict smartSrDecide(const std::array<double,kSmartSrCandidates.s
 // height in use counts for it below the start rules. A weak fit anywhere else is
 // no support for it: kept as such it held a wrong 1152 for minutes (2026-11-24).
 // Native frames are smooth (knee about x1.6) and turn it off.
+// known: the height this capture last settled on, in use or not. A weak fit there counts
+// for it too, while a probe met the start rules for it in the last kSmartSrRecallSeconds
+// (EnhanceGraph's SmartSrMemory).
+// quiet: the picture has nothing above the height in use (smartSrQuiet), so its best fit is
+// picked by noise and is no vote against that height. A game's blurred menu (2026-12-19,
+// 720p, live fits 720 and 2016 with knees x1.6-3.1) otherwise turned smart SR off within
+// seconds, and no such picture meets the start rules again. Quiet only holds a height; it
+// does not bring one back, or calm scenes of a native game would switch it on.
 inline constexpr double kSmartSrKeepKnee=2.0;
+inline constexpr uint32_t kSmartSrRecallSeconds=600;
+// A new graph for the same capture (a settings change) starts with the extent in use
+// when a probe voted for it in the last this many seconds.
+inline constexpr uint32_t kSmartSrHandOverSeconds=30;
 struct SmartSrTarget {
     uint32_t height=0;
     SmartSrScaler scaler=SmartSrScaler::Bilinear;
+    bool limited=false;  // the render has another height (smartSrNearest): SmartSrReduce must not ring
     bool operator==(const SmartSrTarget&) const=default;
 };
-inline SmartSrTarget smartSrVote(const SmartSrVerdict& v,SmartSrTarget current){
-    if(current.height&&v.fit==current.height&&v.scaler==current.scaler&&v.knee>=kSmartSrKeepKnee)return current;
-    return v.spatial?SmartSrTarget{v.height,v.scaler}:SmartSrTarget{};
+// nearest: the candidate for a low render height that is not on the list (smartSrNearest).
+// It also stands against a spatial verdict at a multiple of that height: three times 360,
+// 504 or 540 lines fit 1080, 1512 and 1620 exactly as well, where SR has nothing to do.
+inline SmartSrTarget smartSrVote(const SmartSrVerdict& v,SmartSrTarget current,SmartSrTarget known={},bool quiet=false,
+                                 SmartSrTarget nearest={}){
+    if(nearest.height&&(!v.spatial||v.height*2>=nearest.height*3))return nearest;
+    for(const SmartSrTarget held:{current,known})
+        if(held.height&&v.fit==held.height&&v.scaler==held.scaler&&v.knee>=kSmartSrKeepKnee)return held;
+    if(v.spatial)return {v.height,v.scaler};
+    return quiet?current:SmartSrTarget{};
+}
+// Whether descaling to one probed height loses nothing: the residual of every probed row
+// (stats: the kSmartSrProbeRows float4 of SmartSrProbeResidual) is within this rms, in coded
+// luma (1.5 of 1023). Per row, so a little native text over a blurred picture counts.
+// Measured per row at 720: that menu at most 0.81 codes, 8-bit rounding 0.75; one
+// 24-pixel label drawn at 4K over it 4.94, native 4K text 57.
+inline constexpr double kSmartSrQuietResidual=1.5/1023;
+inline bool smartSrQuiet(const float* stats,uint32_t sourceWidth){
+    const double limit=kSmartSrQuietResidual*kSmartSrQuietResidual*sourceWidth;
+    for(uint32_t r=0;r<kSmartSrProbeRows;++r)if(!(stats[r*4]<=limit))return false;
+    return true;
+}
+// ---- low render heights that are not candidates ----------------------------
+// Dynamic resolution renders at any height (600, 684, ...). The residuals see such a picture
+// as a smooth curve, like a native one, and a candidate per height would need a tap row per
+// render sample. The knots of the enlargement tell it apart (SmartSrKnots.hlsl): bins[w] is
+// the cosine sum at render width w, bins[0] the total. Simulated on five pictures at 17
+// heights in 10 bits, the right height came out every time.
+struct SmartSrKnots { double height=0.0,strength=0.0; };
+// Widths from an eighth to half of the source: above half the source height the candidates
+// are close together and SR has little to add.
+inline SmartSrKnots smartSrFindKnots(const float* bins,Extent source){
+    SmartSrKnots k;
+    if(!source.valid()||!(bins[0]>0.0f))return k;
+    for(uint32_t w=std::max(1u,source.width/8);w<=source.width/2;++w){
+        const double strength=-double(bins[w])/double(bins[0]);
+        if(strength>k.strength)k={double(w)*source.height/source.width,strength};
+    }
+    return k;
+}
+// Strength needed to start: sharp bilinear pictures at least 0.59 (10 bits), bicubic and
+// Lanczos at most 0.52, native ones 0.07, 600 lines with native text on 5 % of the rows
+// 0.17-0.46. Blurred and dark pictures are weaker, so less keeps the height in use.
+inline constexpr double kSmartSrKnotsStart=0.55,kSmartSrKnotsKeep=0.3;
+// The candidate nearest to the height the knots show, none when they do not show one.
+// errors: as for smartSrDecide. leastHeight: RTX Video SR enlarges up to 4x.
+inline SmartSrTarget smartSrNearest(const SmartSrKnots& knots,const std::array<double,kSmartSrCandidates.size()>& errors,
+                                    uint32_t leastHeight=0,SmartSrTarget current={}){
+    constexpr size_t n=kSmartSrCandidates.size();
+    if(!(knots.strength>=kSmartSrKnotsKeep))return {};
+    const auto distance=[&](size_t i){return std::abs(double(kSmartSrCandidates[i])-knots.height);};
+    size_t first=n,at=n,held=n;
+    for(size_t i=0;i<n;++i){
+        if(!std::isfinite(errors[i])||kSmartSrCandidates[i]<leastHeight)continue;
+        if(first==n)first=i;
+        if(at==n||distance(i)<=distance(at))at=i;
+        if(current.scaler==SmartSrScaler::Bilinear&&kSmartSrCandidates[i]==current.height)held=i;
+    }
+    if(at==n)return {};
+    // A candidate's own height is the residuals' to find. The lowest one is not: no
+    // candidate below it gives it a knee.
+    if(at!=first&&distance(at)<1.0)return {};
+    // Between two candidates (5.9 % off at most) the one in use stays, so a render height
+    // that moves around the middle does not switch back and forth.
+    if(held!=n&&distance(held)<=0.08*knots.height)at=held;
+    if(at!=held&&knots.strength<kSmartSrKnotsStart)return {};
+    if(!(errors[at]<=0.02))return {};  // as a fit: a pattern of the picture itself is no enlargement
+    return {kSmartSrCandidates[at],SmartSrScaler::Bilinear,distance(at)>=1.0};
 }
 // Equal votes needed to act: dropping the height in use for none takes longer
 // than finding one, so a few unclear frames do not switch it off.

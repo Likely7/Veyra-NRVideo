@@ -17,7 +17,8 @@ ColumnLayout {
     readonly property bool secondRtx: dualSrActive && secondAlgorithm.startsWith("rtx")
     readonly property bool finalFsr: (dualSrActive ? secondAlgorithm : algorithm) === "5"
     readonly property bool usesNis: veyra.videoSrQuality === 24 || (dualSrActive && veyra.dualSrQuality === 24)
-    readonly property bool smartSrSupported: algorithm === "rtx" && srAvailable
+    // Standard, high bitrate and streaming (engine::smartSrVideoSr).
+    readonly property bool smartSrSupported: (algorithm === "rtx" || algorithm === "rtx-hb" || algorithm === "rtx-st") && srAvailable
     readonly property bool manual: veyra.srPrescale >= 150 && veyra.srPrescale <= 190
     readonly property var targets: [{id:"1",label:"2K"},{id:"2",label:"4K"},{id:"4",label:"5K"},{id:"5",label:"6K"},{id:"6",label:"7K"},{id:"3",label:"8K"}]
     // SR-3: Explicit notice when SR is on for a 4K source with no enlargement,
@@ -46,7 +47,7 @@ ColumnLayout {
                 Layout.fillWidth: true
             }
             Text {
-                text: qsTr("游戏机 4K 画面常由 1080p/1440p 放大输出，可一键开启智能超分先还原再超分；若希望同分辨率去糊锐化，可切换 1:1 AI 去模糊，或调高目标尺寸至 5K–8K。")
+                text: qsTr("游戏机的 4K 多是放大输出：可开启智能超分，或用 1:1 AI 去模糊、把目标尺寸调到 5K–8K。")
                 color: Theme.t1
                 font.family: Theme.fontUi
                 font.pixelSize: 11
@@ -123,14 +124,14 @@ ColumnLayout {
             onPicked: id => veyra.srOutput=Number(id)
         }
     }
-    // Smart SR: detect a source's render extent (console 4K output of a 1080p/1440p game),
-    // invert that upscale and let the standard RTX Video SR enlarge the render instead.
+    // Smart SR: detect a source's render extent (a console's 4K output of a lower render),
+    // invert that upscale and let RTX Video SR enlarge the render instead.
     VRow {
         visible: !editor.deblur
         label: qsTr("智能超分")
-        hint: !editor.smartSrSupported ? qsTr("智能超分目前仅支持 RTX 视频超分（标准）")
+        hint: !editor.smartSrSupported ? qsTr("智能超分仅支持 RTX 视频超分（标准、高码率、强锐化）")
             : veyra.dualSrEnabled || veyra.srOutput !== 0 ? qsTr("双重超分或超分后缩回开启时不使用。")
-            : qsTr("游戏机常把 1080p、1440p 的画面放大成 4K 输出。开启后自动检测实际渲染分辨率，精确还原后再超分；原生画面照常处理。用于实时视频，支持 SDR 与 HDR10。列表模式的抗锯齿会移到超分之后执行。")
+            : qsTr("自动识别游戏机放大前的渲染分辨率，还原后再超分。")
         enabled: editor.smartSrSupported && !veyra.dualSrEnabled && veyra.srOutput === 0
         opacity: enabled ? 1 : 0.4
         VSwitch { objectName: editor.namePrefix+"-smart-sr-toggle"; checked: veyra.smartSr; onToggled: checked => veyra.smartSr=checked }

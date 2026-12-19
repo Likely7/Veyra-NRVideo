@@ -133,6 +133,9 @@ constexpr bool deblurVideoSr(uint32_t q){return q>=12&&q<=15;}
 constexpr bool vfxVideoSr(uint32_t q){return (q>=16&&q<=19)||q==21||q==23;}
 constexpr bool vfxVideoSrNeedsAmpere(uint32_t q){return q==21||q==23;}
 constexpr bool rtxVideoSr(uint32_t q){return ngxVideoSr(q)||deblurVideoSr(q)||vfxVideoSr(q);}
+// Smart SR needs RTX Video SR to read a rect per call: standard through NGX, high bitrate
+// and streaming through native NGX 1.8.3.0. The graph checks that runtime; deblur is 1:1.
+constexpr bool smartSrVideoSr(uint32_t q){return ngxVideoSr(q)||vfxVideoSr(q);}
 // Keep the experimental preset ID readable. The D3D12 provider currently
 // uses the verified VideoSR 1.0 path for both stored AMD IDs.
 constexpr uint32_t currentVideoSrQuality(uint32_t quality) {
@@ -738,8 +741,9 @@ struct EnhancementSettings {
         }
         // The supersample shrink belongs to a single RTX Video SR pass.
         if(!sr||!rtxVideoSr(videoSrQuality)||dualSrEnabled||nativeDeblur)active.srOutput=defaults.srOutput;
-        // Smart SR runs with one standard RTX Video SR pass and no supersample shrink.
-        if(!sr||!ngxVideoSr(videoSrQuality)||dualSrEnabled||active.srOutput!=pipeline::SrOutput::Target)active.smartSr=defaults.smartSr;
+        // Smart SR runs with one standard, high bitrate or streaming RTX Video SR pass and no
+        // supersample shrink.
+        if(!sr||!smartSrVideoSr(videoSrQuality)||dualSrEnabled||active.srOutput!=pipeline::SrOutput::Target)active.smartSr=defaults.smartSr;
         if(multiplier<=1){
             active.frameGenerationBackend=defaults.frameGenerationBackend;active.vfgQuality=defaults.vfgQuality;
             active.vfgFlowResolution=defaults.vfgFlowResolution;active.vfgHighFlowResolution=defaults.vfgHighFlowResolution;

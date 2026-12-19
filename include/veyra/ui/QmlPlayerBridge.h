@@ -1923,6 +1923,8 @@ signals:
     void navigate(const QString& page);
 
 private:
+    // Whether smart SR can run with this RTX Video SR quality on the installed runtime.
+    bool smartSrRunsWith(uint32_t quality) const;
     // Structural change: every chain-derived property notifies.
     void emitChainChanged();
     // Value edit of one group; a change of the chain's validity notifies everything.

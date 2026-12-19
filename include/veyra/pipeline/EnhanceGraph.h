@@ -1163,7 +1163,11 @@ private:
     uint32_t smartSrProbeStreak_ = 0;
     uint32_t smartSrKeptVotes_ = 0, smartSrNoneVotes_ = 0, smartSrOtherVotes_ = 0, smartSrFlatProbes_ = 0; // since the last report
     SmartSrVerdict smartSrVerdict_{};
+    SmartSrKnots smartSrKnots_{};                 // of the last probe
+    bool smartSrLimited_ = false;                 // SmartSrTarget::limited of the extent in use
+    bool smartSrKnotsReady_ = false;              // SmartSrKnots.dxil is there
     void collectSmartSrProbe();
+    bool applySmartSrTarget(SmartSrTarget target);
     ComPtr<ID3D12Resource> firstSrInput_,firstSrOutput_,firstSrLinear_;
     // Double SR temporal passes: a first DLSS SR pass takes motion in its output
     // pixels (first result), a second FSR pass in its render pixels (SR input).
@@ -1249,6 +1253,8 @@ private:
     bool srResolveSrgb_ = false; // Sampling the SDR SR result decodes sRGB before filtering.
     ComputePass smartSrPass_;                   // SmartSrReduce: descale rows / columns
     ComputePass smartSrProbeReducePass_, smartSrProbeResidualPass_;
+    ComputePass smartSrKnotsPass_;              // SmartSrKnots: render heights that are no candidate
+    ComputePass smartSrWhitePass_;              // SmartSrWhite: brightness bins behind the probe statistics
     ComputePass firstSrRestorePass_;
     ComputePass downsamplePass_,downsampleEncodePass_,downsampleEncode2xPass_,downsampleEncode3To2Pass_,residualPass_,stackProtectionPass_,flowAdaptPass_;
     ComputePass flowRefinePass_,flowFillPass_,fgFlowAdaptPass_,flowClaimPass_;
@@ -1490,6 +1496,12 @@ private:
     std::wstring vsr183Directory_;
     bool vsr183Native_ = false;
     bool hdrVideoSrPq10_ = false;
+    // Smart SR on HDR10: the white of its proxy (nits), 0 otherwise. It follows the picture
+    // (smartSrHdrWhiteAuto_) unless VEYRA_TEST_SMART_SR_HDR_WHITE fixes it.
+    float smartSrHdrWhite_ = 0, smartSrHdrWhiteLogged_ = 0;
+    bool smartSrHdrWhiteAuto_ = false;
+    // RTX Video SR in/out as R10G10B10A2: PQ10, or the smart SR proxy on native 1.8.3.0.
+    bool videoSr10Bit_ = false;
     uint32_t nrSeh_ = 0;
     // Init1Ext succeeded: Shutdown1 is owed before the snippet DLL is unloaded.
     bool nrSnippetInitialized_ = false;
