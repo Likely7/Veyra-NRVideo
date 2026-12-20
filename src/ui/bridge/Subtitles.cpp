@@ -155,9 +155,9 @@ void QmlPlayerBridge::tickSubtitles() {
     const auto& s = i.snapshot;
     updateGameSubGpuPriorityCap();
     gameSub_->setPlaybackActive(gameSubEnabled() && gameSubPlaybackAllowed(s.running, s.image, s.failed,
-        i.openingSource, s.transport == engine::TransportState::Playing), s.sessionId);
+        i.openingSource, s.transport == engine::TransportState::Playing && !s.blackScreenPaused), s.sessionId);
     liveTranslation_->setPlayback(s.sessionId, !gameSubEnabled() && s.running && !s.image &&
-        s.transport == engine::TransportState::Playing, false);
+        s.transport == engine::TransportState::Playing && !s.blackScreenPaused, false);
     // On-screen text (capture card, PS5/Xbox/PC streaming, video): the engine reads the
     // chosen region of the presented picture only while this source is on.
     const bool screenText = !gameSubEnabled() && liveTranslation_->screenTextWanted();
@@ -189,7 +189,7 @@ QString QmlPlayerBridge::gameSubStatus() const { return gameSub_->statusText(); 
 QVariantMap QmlPlayerBridge::gameSubCaption() const {
     const auto& s=impl_->snapshot;
     const bool active=gameSubEnabled() && gameSubPlaybackAllowed(s.running,s.image,s.failed,
-        impl_->openingSource,s.transport==engine::TransportState::Playing);
+        impl_->openingSource,s.transport==engine::TransportState::Playing && !s.blackScreenPaused);
     QString kind;
     switch(gameSub_->captionSource()) {
     case GameSubSource::Radio: kind=QStringLiteral("radio");break;
@@ -206,13 +206,13 @@ QVariantMap QmlPlayerBridge::gameSubCaption() const {
 QVariantMap QmlPlayerBridge::gameSubMusic() const {
     const auto& s=impl_->snapshot;
     const bool active=gameSubEnabled() && gameSubPlaybackAllowed(s.running,s.image,s.failed,
-        impl_->openingSource,s.transport==engine::TransportState::Playing);
+        impl_->openingSource,s.transport==engine::TransportState::Playing && !s.blackScreenPaused);
     return active ? gameSub_->music() : QVariantMap{};
 }
 QVariantMap QmlPlayerBridge::gameSubPolice() const {
     const auto& s=impl_->snapshot;
     const bool active=gameSubEnabled() && gameSubPlaybackAllowed(s.running,s.image,s.failed,
-        impl_->openingSource,s.transport==engine::TransportState::Playing);
+        impl_->openingSource,s.transport==engine::TransportState::Playing && !s.blackScreenPaused);
     return active ? gameSub_->police() : QVariantMap{};
 }
 QUrl QmlPlayerBridge::gameSubHudSource() const {
@@ -426,7 +426,7 @@ void QmlPlayerBridge::drawSubtitleOverlay() {
     // Live text is never copied into subtitle diagnostics or the export graph.
     const bool gameSub = gameSubEnabled();
     const bool playing = gameSubPlaybackAllowed(s.running, s.image, s.failed, i.openingSource,
-        s.transport == engine::TransportState::Playing);
+        s.transport == engine::TransportState::Playing && !s.blackScreenPaused);
     const auto gameOriginal = gameSub && playing ? gameSub_->sourceText() : QString{};
     const auto gameTranslated = gameSub && playing ? gameSub_->translatedText() : QString{};
     LiveTranslation::DisplayCaption caption;

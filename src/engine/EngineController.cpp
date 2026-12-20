@@ -1,4 +1,5 @@
 #include "veyra/engine/EngineController.h"
+#include "veyra/engine/BlackScreenProbe.h"
 #include "veyra/diagnostics/PresentCallTrace.h"
 #include "veyra/pipeline/HdrToneMap.h"
 #include "veyra/sink/AudioGain.h"
@@ -707,6 +708,20 @@ void EngineController::setVolume(float gain,bool mute){if(!std::isfinite(gain))r
 void EngineController::setCaptureAudioMonitoring(bool enabled){
     if(captureAudioMonitoring_.exchange(enabled)!=enabled)
         log::info("capture-audio-monitor",std::format("enabled={} recordingBeforeGain=1 inputUnchanged=1",enabled));
+}
+void EngineController::setBlackScreenStandby(BlackScreenStandbyConfig config){
+    const auto c=config.sanitized();
+    const bool delayChanged=blackStandbyDelaySec_.exchange(c.delaySeconds,std::memory_order_relaxed)!=c.delaySeconds;
+    const bool muteChanged=blackStandbyMuteAudio_.exchange(c.muteAudio,std::memory_order_relaxed)!=c.muteAudio;
+    const bool enabledChanged=blackStandbyEnabled_.exchange(c.enabled,std::memory_order_release)!=c.enabled;
+    if(enabledChanged||delayChanged||muteChanged)
+        log::info("black-standby",std::format("config enabled={} delaySec={} muteAudio={}",c.enabled,c.delaySeconds,c.muteAudio));
+}
+void EngineController::wakeFromBlackScreenStandby(){
+    blackStandbyWakeRequested_.store(true,std::memory_order_release);
+}
+void EngineController::setBlackScreenStandbyInhibited(bool inhibited){
+    blackStandbyInhibited_.store(inhibited,std::memory_order_release);
 }
 bool EngineController::selectAudioTrack(uint64_t session,int streamIndex){
     std::lock_guard lock(mutex_);
@@ -3317,7 +3332,64 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
             // presentDuringProcess() runs only at its fixed checkpoints where the graph's
             // published state is consistent (2.2.3 stabilisation P0-3/A3; the overhaul had
             // fed the watchdog every 25 ms and presented from inside any wait).
-            OnExit stopPresentation{[&]{liveScheduler.reset();finishReset(stop_?diagnostics::ResetOutcome::Cancelled:diagnostics::ResetOutcome::Failed);std::lock_guard lock(mutex_);if(snapshot_.sessionId==runSessionId){if(frameFlow)snapshot_.metrics.flow=frameFlow->snapshot(host100ns());activeFlow_.reset();snapshot_.captureEnhancementLoading=false;}}};
+            BlackScreenStandbyState blackStandby;
+            BlackScreenProbe blackProbe;
+            Clock::time_point nextBlackStandbyPoll{};
+            double standbyExcludedMs=0.0;
+            std::optional<double> standbyEnteredPtsMs;
+            bool standbyJustResumed=false;
+            blackStandbyWakeRequested_.store(false,std::memory_order_relaxed);
+            const auto currentBlackStandbyConfig=[&]{
+                const bool enabled=blackStandbyEnabled_.load(std::memory_order_acquire);
+                const uint32_t delaySec=blackStandbyDelaySec_.load(std::memory_order_relaxed);
+                const bool muteAudio=blackStandbyMuteAudio_.load(std::memory_order_relaxed);
+                return BlackScreenStandbyConfig{enabled,delaySec,muteAudio}.sanitized();
+            };
+            const auto publishBlackStandby=[&](bool active,bool muted,bool clearRates=false){
+                std::lock_guard lock(mutex_);
+                if(snapshot_.sessionId==runSessionId){
+                    snapshot_.blackScreenPaused=active;
+                    snapshot_.blackScreenAudioMuted=muted;
+                    if(clearRates){
+                        snapshot_.submissionFps.reset();
+                        snapshot_.submissionLow1Fps.reset();
+                        snapshot_.scanoutFps.reset();
+                        snapshot_.scanoutLow1Fps.reset();
+                        snapshot_.scanoutDisplayLow1Fps.reset();
+                    }
+                }
+            };
+            const auto enterBlackStandby=[&](const BlackScreenStandbyConfig& cfg){
+                drainLivePresentation();
+                presenter->cancelReflexInput();
+                if(frameFlow)frameFlow->resetPace();
+                if(presenter)presenter->resetScanoutPace();
+                if(isCapture&&frames>0)standbyEnteredPtsMs=lastProcessedPtsMs;
+                standbyJustResumed=false;
+                nextBlackStandbyPoll=Clock::now()+BlackScreenStandbyState::kStandbyPollInterval;
+                publishBlackStandby(true,cfg.muteAudio,true);
+                veyra::log::info("black-standby",std::format("entered standby after {}s black screen (muteAudio={})",cfg.delaySeconds,cfg.muteAudio));
+            };
+            const auto leaveBlackStandby=[&](const char* reason,bool wasActive=true){
+                const bool wasStandby=wasActive||blackStandby.standby();
+                blackStandby.exitStandby();
+                nextBlackStandbyPoll={};
+                if(physicalCapture&&hdmiBitstream_)hdmiBitstream_->setMuted(false);
+                publishBlackStandby(false,false);
+                if(wasStandby){
+                    standbyJustResumed=true;
+                    reset=true;pendingResetCause=pipeline::ResetReason::PauseResume;
+                    resetDisplayLock();
+                    if(frameFlow)frameFlow->resetPace();
+                    if(presenter)presenter->resetScanoutPace();
+                    veyra::log::info("black-standby",std::format("resumed processing reason={}",reason));
+                }
+            };
+            OnExit shutdownBlackProbe{[&]{
+                if(physicalCapture&&hdmiBitstream_)hdmiBitstream_->setMuted(false);
+                blackProbe.shutdown(&ring);
+            }};
+            OnExit stopPresentation{[&]{liveScheduler.reset();finishReset(stop_?diagnostics::ResetOutcome::Cancelled:diagnostics::ResetOutcome::Failed);std::lock_guard lock(mutex_);if(snapshot_.sessionId==runSessionId){if(frameFlow)snapshot_.metrics.flow=frameFlow->snapshot(host100ns());activeFlow_.reset();snapshot_.captureEnhancementLoading=false;snapshot_.blackScreenPaused=false;snapshot_.blackScreenAudioMuted=false;}}};
             while(!stop_){
                 watchdog_->beat();
 #ifdef VEYRA_ENABLE_REMOTEPLAY
@@ -3465,8 +3537,13 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                     {std::lock_guard lock(mutex_);snapshot_.gpuFailed=true;}
                     status(alive?L"视频队列或呈现失败；GPU 未报告设备移除，请查看诊断":L"GPU 设备已移除或驱动已重置；请稍后重新连接，可切换 NR 运行库后重试",true);break;
                 }
+                const auto blackCfg=currentBlackStandbyConfig();
+                const bool blackMuted=isCapture&&!isImage&&blackStandby.standby()&&blackCfg.muteAudio;
+                if(isCapture&&!isImage&&blackStandby.standby())publishBlackStandby(true,blackMuted);
                 const float gain=muted_?0.0f:volume_.load();audio.setGain(gain);
-                const float captureGain=captureAudioMonitoring_?gain:0.0f;
+                const float liveGain=blackMuted?0.0f:gain;
+                const float captureGain=(captureAudioMonitoring_&&!blackMuted)?gain:0.0f;
+                if(physicalCapture&&hdmiBitstream_)hdmiBitstream_->setMuted(blackMuted);
                 if(physicalCapture){
                     const auto syncMode=unsigned(options.settings.audioSync);
                     const int offset=options.settings.audioOffsetMs;
@@ -3495,17 +3572,17 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                     snapshot_.audioInputChannels=audioState.inputChannels;snapshot_.audioOutputChannels=audioState.outputChannels;
                 }
 #ifdef VEYRA_ENABLE_REMOTEPLAY
-                if(remote){remote->setAudioGain(gain);remote->setAudioSync(unsigned(options.settings.audioSync),options.settings.audioOffsetMs);
+                if(remote){remote->setAudioGain(liveGain);remote->setAudioSync(unsigned(options.settings.audioSync),options.settings.audioOffsetMs);
                     const auto state=remote->audioState();const auto session=remote->sessionSnapshot();const auto rates=remote->rates();
                     std::lock_guard lock(mutex_);snapshot_.audioAvailable=state.available;snapshot_.captureAudio=state;snapshot_.remotePlayState=int(session.state);snapshot_.remotePlaySkipped=remote->skipped();snapshot_.remoteReceivedFps=rates.receivedFps;snapshot_.remoteDecodedFps=rates.decodedFps;snapshot_.remoteRatesReady=rates.ready;snapshot_.remoteReceived=rates.received;snapshot_.remoteDecoded=rates.decoded;snapshot_.remoteIngressDropped=rates.ingressDropped;}
 #endif
 #ifdef VEYRA_ENABLE_MOONLIGHT
-                if(moon){moon->setAudioGain(gain);moon->setAudioSync(unsigned(options.settings.audioSync),options.settings.audioOffsetMs);
+                if(moon){moon->setAudioGain(liveGain);moon->setAudioSync(unsigned(options.settings.audioSync),options.settings.audioOffsetMs);
                     const auto state=moon->audioState();
                     std::lock_guard lock(mutex_);snapshot_.audioAvailable=state.available;snapshot_.captureAudio=state;}
 #endif
 #ifdef VEYRA_ENABLE_XBOX
-                if(xb){xb->setAudioGain(gain);xb->setAudioSync(unsigned(options.settings.audioSync),options.settings.audioOffsetMs);
+                if(xb){xb->setAudioGain(liveGain);xb->setAudioSync(unsigned(options.settings.audioSync),options.settings.audioOffsetMs);
                     const auto state=xb->audioState();
                     std::lock_guard lock(mutex_);snapshot_.audioAvailable=state.available;snapshot_.captureAudio=state;}
 #endif
@@ -3992,6 +4069,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                     bufferingGate.rearm(gateNow());   // 跳转后同理：先清空再填
                 }
                 if(!transaction&&((paused_&&!seekPreviewPending)||(isImage&&hasOutput))){
+                    if(blackStandby.standby()||blackStandby.blackDetected())leaveBlackStandby("manual-pause",blackStandby.standby());
                     // A parameter change while paused (or on a still image) only
                     // reaches the picture if the cached source frame is pushed
                     // through the graph again: the grade is fused into the ingest
@@ -4049,6 +4127,71 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                     continue;
                 }
                 if(wasPaused&&!paused_){holdFileAudio();audioRebuffering=false;if(audioStarted)audioPipe.setPaused(false);anchor=Clock::now();anchorMs=out.ptsMs;reset=true;pendingResetCause=pipeline::ResetReason::PauseResume;wasPaused=false;resetDisplayLock();if(frameFlow)frameFlow->resetPace();if(presenter)presenter->resetScanoutPace();}
+                // Automatic standby on prolonged black screen (live sources only;
+                // separate from manual pause so non-black signal resumes immediately).
+                const bool blackStandbyBlocked=(recorder_&&recorder_->active())
+                    ||aimReadback_.blocksPrepareAhead()
+                    ||liveScreenshot.active()
+                    ||blackStandbyInhibited_.load(std::memory_order_relaxed);
+                const bool canBlackStandby=isCapture&&!isImage&&!paused_&&!transaction&&!captureStarting&&!captureRetryAt.has_value()&&!blackStandbyBlocked;
+                if(blackStandbyWakeRequested_.exchange(false,std::memory_order_acq_rel)&&
+                   (blackStandby.standby()||blackStandby.blackDetected())){
+                    leaveBlackStandby("user-resume",blackStandby.standby());
+                }
+                if(auto gpuSample=blackProbe.poll()){
+                    const auto tr=blackStandby.observe(Clock::now(),*gpuSample,blackCfg,canBlackStandby);
+                    if(tr==BlackScreenStandbyState::Transition::EnteredStandby)enterBlackStandby(blackCfg);
+                    else if(tr==BlackScreenStandbyState::Transition::Resumed)leaveBlackStandby(canBlackStandby?"signal-returned":!blackCfg.enabled?"disabled":paused_?"manual-pause":blackStandbyBlocked?"activity-guard":"inactive");
+                }else{
+                    const auto tr=blackStandby.tick(Clock::now(),blackCfg,canBlackStandby);
+                    if(tr==BlackScreenStandbyState::Transition::EnteredStandby)enterBlackStandby(blackCfg);
+                    else if(tr==BlackScreenStandbyState::Transition::Resumed)leaveBlackStandby(!blackCfg.enabled?"disabled":paused_?"manual-pause":blackStandbyBlocked?"activity-guard":"inactive");
+                }
+                pipeline::FramePacket standbyWakePkt;
+                const AVFrame* standbyWakeFrame=nullptr;
+                source::SourceReadStatus standbyReadStatus=source::SourceReadStatus::Waiting;
+                bool standbyWakeHasFrame=false;
+                bool standbyReadError=false;
+                if(blackStandby.standby()){
+                    const bool referencesValid=hasOutput&&out.batch.count&&out.batch.frames[out.batch.count-1].lease&&out.batch.frames[out.batch.count-1].lease->referencesValid;
+                    if(hasOutput&&!presenter->present(ctx,ring,*graph,out.videoSlot,false,referencesValid,comparisonMode_,comparisonBase_,comparisonSplit_,out.batch.identity,previewView(),-1,true)){
+                        if(recoverXessPresentation())continue;
+                        status(L"画面呈现失败",true);break;
+                    }
+                    const auto now=Clock::now();
+                    if(now>=nextBlackStandbyPoll){
+                        nextBlackStandbyPoll=now+BlackScreenStandbyState::kStandbyPollInterval;
+                        pipeline::FramePacket pollPkt;
+                        const AVFrame* pollFrame=nullptr;
+                        auto rs=readSource(pollPkt,&pollFrame);
+                        if(rs==source::SourceReadStatus::Frame&&pollFrame&&!pollPkt.pts.isUnknown()){
+                            blackStandby.markSampled(now);
+                            const auto sample=sampleAvFrameBlack(pollFrame,pollPkt.colorInfo,gd.packedInput);
+                            if(sample.known){
+                                if(blackStandby.observe(now,sample,blackCfg,canBlackStandby)==BlackScreenStandbyState::Transition::Resumed){
+                                    leaveBlackStandby("signal-returned");
+                                    standbyWakePkt=pollPkt;
+                                    standbyWakeFrame=pollFrame;
+                                    standbyWakeHasFrame=true;
+                                }
+                            }else if(!blackProbe.pending()){
+                                (void)blackProbe.submit(ctx,ring,pollFrame,pollPkt.colorInfo,&pollPkt.hardwareSurface);
+                            }
+                        }else if(rs!=source::SourceReadStatus::Waiting){
+                            leaveBlackStandby(rs==source::SourceReadStatus::Eos?"source-eos":"source-error");
+                            standbyWakePkt=pollPkt;
+                            standbyWakeFrame=pollFrame;
+                            standbyReadStatus=rs;
+                            standbyReadError=true;
+                        }
+                    }
+                    if(!standbyWakeHasFrame&&!standbyReadError){
+                        const auto idleStarted=Clock::now();
+                        std::this_thread::sleep_for(std::chrono::milliseconds(40));
+                        loopTrace.excludeIdle(Clock::now()-idleStarted);
+                        continue;
+                    }
+                }
                 // Backpressure before reading the capacity-one source mailbox:
                 // when a lease frees we consume the newest available sample.
                 if(liveScheduler&&!transaction){
@@ -4249,9 +4392,11 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                     if(Clock::now()<*sourceGapUntil){advanceLive();publishWaitingProgress();waitLive();continue;}
                 }
                 pipeline::FramePacket pkt;const AVFrame* frame=imageFrame;
-                if(cachedFrame&&((initialRemoteFramePending||initialFileFramePending)||(transaction&&(!isCapture||paused_)))){frame=cachedFrame;pkt=cachedPacket;initialRemoteFramePending=false;initialFileFramePending=false;}
+                if(standbyWakeHasFrame){pkt=standbyWakePkt;frame=standbyWakeFrame;}
+                else if(cachedFrame&&((initialRemoteFramePending||initialFileFramePending)||(transaction&&(!isCapture||paused_)))){frame=cachedFrame;pkt=cachedPacket;initialRemoteFramePending=false;initialFileFramePending=false;}
                 else if(!isImage){
-                    auto rs=readSource(pkt,&frame);
+                    auto rs=standbyReadError?standbyReadStatus:readSource(pkt,&frame);
+                    if(standbyReadError){pkt=standbyWakePkt;frame=standbyWakeFrame;}
                     // Keep the accepted transaction and rollback state alive until
                     // the next real capture sample arrives. Never bind old PTS to now.
                     while(transaction&&isCapture&&rs==source::SourceReadStatus::Waiting&&!stop_){
@@ -4338,6 +4483,21 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                     }
                 }
                 if(isScreen){std::lock_guard lock(mutex_);snapshot_.sourceNotice=screenSource.status();}
+                if(canBlackStandby&&blackCfg.enabled&&!blackStandby.standby()&&frame&&frame!=cachedFrame&&!standbyWakeHasFrame){
+                    const auto sampleNow=Clock::now();
+                    if(blackStandby.sampleDue(sampleNow)){
+                        blackStandby.markSampled(sampleNow);
+                        const auto sample=sampleAvFrameBlack(frame,pkt.colorInfo,gd.packedInput);
+                        if(sample.known){
+                            if(blackStandby.observe(sampleNow,sample,blackCfg,canBlackStandby)==BlackScreenStandbyState::Transition::EnteredStandby){
+                                enterBlackStandby(blackCfg);
+                                continue;
+                            }
+                        }else if(!blackProbe.pending()){
+                            (void)blackProbe.submit(ctx,ring,frame,pkt.colorInfo,&pkt.hardwareSurface);
+                        }
+                    }
+                }
                 const bool nativeCapture=physicalCapture&&activeSource->info().videoDecodePath=="decklink";
                 // An IPTV channel can insert an SDR segment before its HLG
                 // program. A later HEVC VUI may change without a new extent.
@@ -4347,6 +4507,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                     (nativeCapture&&!source::decklink::sameColor(captureGraphColor,activeSource->info().color))))){
                     if(captureStarting)capturePreparation.cancel();
                     drainLivePresentation();if(!ring.drainQueue()){status(L"串流尺寸切换排空失败",true);break;}
+                    (void)blackProbe.poll();
                     deblurTimingAt={};
                     width=uint32_t(frame->width);height=uint32_t(frame->height);
                     describeStages(stageRequest(options),options.snapshot(),gd);
@@ -4386,6 +4547,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                     if(networkHdrChanged)log::info("display-color",std::format("network color change frame={} transfer={} hdrInput={} hdrOutput={}",
                         pkt.sequence,int(resizeSourceColor.transfer),gd.hdrInput,gd.hdrOutput));
                     reset=true;pendingResetCause=networkHdrChanged?pipeline::ResetReason::SourceSwitch:pipeline::ResetReason::Resize;
+                    blackStandby.reset();
                 }
                 if(captureStarting&&rawFirstPresent&&!paused_){
                     EnhancementSettings target;
@@ -6982,6 +7144,15 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                 const auto vrrInfo=presenter->displayVrr();
                 const auto autoExtent=graph->autoNrExtent();
                 const auto smartExtent=graph->smartSrExtent();
+                if(isCapture&&standbyJustResumed){
+                    if(standbyEnteredPtsMs){
+                        if(pts>=*standbyEnteredPtsMs)standbyExcludedMs+=(pts-*standbyEnteredPtsMs);
+                        else standbyExcludedMs=0.0;
+                    }
+                    standbyJustResumed=false;
+                    standbyEnteredPtsMs.reset();
+                }
+                if(isCapture&&pts<standbyExcludedMs)standbyExcludedMs=0.0;
                 ++frames;{std::lock_guard lock(mutex_);snapshot_.metrics=measured;snapshot_.nrPreparing=graph->nrPreparing();
                     snapshot_.scanoutStatsSupported=scanoutTelemetry.supported;
                     snapshot_.scanoutComposed=scanoutTelemetry.composed;
@@ -6995,7 +7166,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                     snapshot_.scanoutMultiRepeats=scanoutTelemetry.multiRepeatsTotal;
                     snapshot_.displayLockActive=displayLockActive;
                     snapshot_.sourceHdrLabel=sourceHdrLabel;
-                    snapshot_.colorStatus=std::move(colorStatus);snapshot_.position=(isCapture||isImage?pts:lastFilePresentedMs)/1000;snapshot_.frames=sourceFrames;snapshot_.generated=graphStats.fgGeneratedFrames;snapshot_.lateMs=lateness;snapshot_.lateP95Ms=lateP95Ms;
+                    snapshot_.colorStatus=std::move(colorStatus);snapshot_.position=(isCapture?std::max(0.0,pts-standbyExcludedMs):(isImage?pts:lastFilePresentedMs))/1000;snapshot_.frames=sourceFrames;snapshot_.generated=graphStats.fgGeneratedFrames;snapshot_.lateMs=lateness;snapshot_.lateP95Ms=lateP95Ms;
                     snapshot_.videoHdrActive=graph->videoHdrActive();
                     if(!isCapture&&!isImage){
                         // The last complete second at presentation, independent of decode-ahead and playback speed.
@@ -7183,7 +7354,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
     }
     gpu->shutdown();
     {std::lock_guard lock(mutex_);snapshot_.running=false;snapshot_.hdrOutput=false;snapshot_.audioEndpointRecovering=false;snapshot_.audioRebuffering=false;
-        snapshot_.captureRecovering=false;snapshot_.captureReconnectAttempts=0;snapshot_.captureDriverWaitMs=0;}
+        snapshot_.captureRecovering=false;snapshot_.captureReconnectAttempts=0;snapshot_.captureDriverWaitMs=0;snapshot_.blackScreenPaused=false;snapshot_.blackScreenAudioMuted=false;}
     CoUninitialize();
 }
 }

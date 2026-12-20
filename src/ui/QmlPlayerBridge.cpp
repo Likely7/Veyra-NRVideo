@@ -206,6 +206,7 @@ QmlPlayerBridge::QmlPlayerBridge(engine::EngineController& engine, std::filesyst
     impl_->engine.setFullscreenMemoryProtection(impl_->prefBool("fullscreenMemoryProtection",false));
     impl_->engine.setDisplayProcessing(impl_->prefBool("processAtDisplaySize",false));
     impl_->engine.setVirtualCameraIncludeOverlays(impl_->prefBool("virtualCameraSubtitles",true));
+    applyPreference(QStringLiteral("blackScreenAutoPause"));
     applyPreference(QStringLiteral("fullscreenFrameStats"));
 #ifdef VEYRA_ENABLE_REMOTEPLAY
     impl_->engine.setRemotePlayTouchpadPressOnly(impl_->prefBool("ps5TouchpadPressOnly",false));
@@ -701,7 +702,7 @@ QmlPlayerBridge::QmlPlayerBridge(engine::EngineController& engine, std::filesyst
                     "source-state session={} transport={} running={} image={} failed={} opening={} revision={}",
                     s.sessionId, int(s.transport), s.running, s.image, s.failed,
                     impl_->openingSource, impl_->publishedRevision));
-            impl_->power.update(s.running && !s.failed && !s.image && s.transport == engine::TransportState::Playing);
+            impl_->power.update(s.running && !s.failed && !s.image && s.transport == engine::TransportState::Playing && !s.blackScreenPaused);
             // Custom (format badge): announce the source format once per session,
             // when the picture actually starts. `frames > 0` matters: the transport
             // flips to Playing when the source opens, which is before the first
@@ -785,6 +786,7 @@ QmlPlayerBridge::QmlPlayerBridge(engine::EngineController& engine, std::filesyst
                 prevSnap.videoHdrActive != s.videoHdrActive || prevSnap.captureRecovering != s.captureRecovering ||
                 prevSnap.captureHalfRate != s.captureHalfRate || prevSnap.captureHalfRateSuggested != s.captureHalfRateSuggested ||
                 prevSnap.captureSampledBlack != s.captureSampledBlack || prevSnap.captureDriverWaitMs != s.captureDriverWaitMs ||
+                prevSnap.blackScreenPaused != s.blackScreenPaused || prevSnap.blackScreenAudioMuted != s.blackScreenAudioMuted ||
                 prevSnap.vramFullscreenUnsafe != s.vramFullscreenUnsafe || prevSnap.fgBudgetLimited != s.fgBudgetLimited ||
                 prevSnap.smartSrWidth != s.smartSrWidth || prevSnap.smartSrHeight != s.smartSrHeight || prevSnap.smartSrSettled != s.smartSrSettled ||
                 prevSnap.network.active != s.network.active || prevSnap.network.state != s.network.state ||

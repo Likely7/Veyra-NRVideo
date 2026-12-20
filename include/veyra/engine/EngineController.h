@@ -43,6 +43,7 @@
 #include "veyra/engine/GpuOverlay.h"
 #include "veyra/engine/ScreenTextCapture.h"
 #include "veyra/engine/ConsoleAimReadback.h"
+#include "veyra/engine/BlackScreenStandby.h"
 #include "veyra/engine/DisplayStateService.h"
 namespace veyra::source { struct RemotePlayConnectDesc; class RemotePlaySessionSource; struct MoonlightConnectDesc; class MoonlightSessionSource; struct XboxConnectDesc; class IXboxSource; class XboxSessionSource; }
 namespace veyra::remoteplay { struct ControllerState;struct ControllerFeedback;class MappedController; }
@@ -214,6 +215,8 @@ struct PlayerSnapshot {
     uint64_t captureRateSkipped=0,processedCompleted=0;
     bool captureHalfRate=false,captureHalfRateSuggested=false;
     bool captureSampledBlack=false; // Sparse CPU-source samples, not no-signal detection.
+    bool blackScreenPaused=false;
+    bool blackScreenAudioMuted=false;
     bool captureRecovering=false;unsigned captureReconnectAttempts=0;
     uint64_t captureDriverWaitMs=0;
     double captureFps=0,captureReadAgeMs=0,captureAgeMs=0,captureAgeP95Ms=0;
@@ -393,6 +396,12 @@ public:
     void setVolume(float gain,bool mute);
     // Local capture monitoring only. Recording takes PCM before this gain.
     void setCaptureAudioMonitoring(bool enabled);
+    // Automatic standby on prolonged black screen for live sources (default off).
+    void setBlackScreenStandby(BlackScreenStandbyConfig config);
+    // Wake immediately from black-screen standby and restart the black timer.
+    void wakeFromBlackScreenStandby();
+    // Temporarily inhibit black-screen standby (e.g. during active performance diagnostics).
+    void setBlackScreenStandbyInhibited(bool inhibited);
     bool selectAudioTrack(uint64_t sessionId,int streamIndex);
     void seek(double seconds){if(!std::isfinite(seconds)||seconds<0)return;std::lock_guard lock(mutex_);snapshot_.seekTarget=seconds;++snapshot_.seekRequested;seekSeconds_.store(seconds);idleWake_.notify();}
     // Busiest GPU engine utilisation in percent (< 0 unknown), from the UI's own sampler
@@ -517,6 +526,11 @@ private:
     } consoleScope_; // mutex held
     std::atomic<bool> stop_{false},paused_{false},muted_{false};
     std::atomic<bool> captureAudioMonitoring_{true};
+    std::atomic<bool> blackStandbyEnabled_{false};
+    std::atomic<uint32_t> blackStandbyDelaySec_{10};
+    std::atomic<bool> blackStandbyMuteAudio_{true};
+    std::atomic<bool> blackStandbyWakeRequested_{false};
+    std::atomic<bool> blackStandbyInhibited_{false};
     std::shared_ptr<sink::HdmiBitstreamOutput> hdmiBitstream_;
     // Wakes the paused/still-image loop early on a control call (pause, seek,
     // settings, presentation, view, save, stop) instead of after its 50 ms poll.
