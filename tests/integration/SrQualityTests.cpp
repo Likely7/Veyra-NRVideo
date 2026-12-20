@@ -19,6 +19,7 @@
 #include <array>
 #include <sstream>
 #include <string>
+#include <tuple>
 #include <vector>
 extern "C" {
 #include <libavutil/frame.h>
@@ -850,16 +851,20 @@ int smart(const std::filesystem::path& directory,const std::vector<std::filesyst
     // Colour through the aligned 2x scaler: a 1080p signal whose chroma has half the columns, each
     // held twice, or (SDR) all of them. Red shapes on white and white ones on red must not get
     // more rims darker than the red (its luma with the colour of the white) than the same
-    // picture through the bilinear scaler.
+    // picture through the bilinear scaler. Bright SDR colours leave the scaler's halos no room:
+    // they are cut off at 0 and 255, and the luma beside them comes back darker. Those may get
+    // 4.5 % more (2.0-3.4 % at quality 4, 19 and 23; 6.7-9.2 % with the colour out of place).
     enum class Chroma{Bilinear,Held,Full};double plain=1;
-    for(const auto& [hdr,kind]:{std::pair{true,Chroma::Bilinear},std::pair{true,Chroma::Held},std::pair{false,Chroma::Bilinear},std::pair{false,Chroma::Held},std::pair{false,Chroma::Full}}){
+    for(const auto& [hdr,kind,bright]:{std::tuple{true,Chroma::Bilinear,false},std::tuple{true,Chroma::Held,false},
+            std::tuple{false,Chroma::Bilinear,false},std::tuple{false,Chroma::Held,false},std::tuple{false,Chroma::Full,false},
+            std::tuple{false,Chroma::Bilinear,true},std::tuple{false,Chroma::Held,true}}){
         const bool aligned=kind!=Chroma::Bilinear;
         const auto weight=[&](uint32_t j,int low,int i){
             if(aligned)return pipeline::smartSrAlignedWeight(j,i);
             int i0,i1;double w0,w1;pipeline::smartSrBilinear(j,uint32_t(low)*2,uint32_t(low),i0,w0,i1,w1);return (i==i0?w0:0.0)+(i==i1?w1:0.0);
         };
         const std::array<double,3> luma=hdr?std::array{.2627,.6780,.0593}:std::array{.2126,.7152,.0722};
-        const std::array<double,3> paper=hdr?std::array{pqOf(211),pqOf(211),pqOf(211)}:std::array{.94,.94,.94},red=hdr?std::array{pqOf(120),pqOf(25),pqOf(8)}:std::array{.90,.07,.12};
+        const std::array<double,3> paper=hdr?std::array{pqOf(211),pqOf(211),pqOf(211)}:bright?std::array{.94,.94,.94}:std::array{.80,.80,.80},red=hdr?std::array{pqOf(120),pqOf(25),pqOf(8)}:bright?std::array{.90,.07,.12}:std::array{.76,.20,.22};
         std::vector<double> y1(size_t(w)*h),code(size_t(W)*H*3);std::vector<std::array<double,3>> colour(size_t(w)*h),rows(size_t(W)*h);
         for(unsigned y=0;y<h;++y)for(unsigned x=0;x<w;++x){
             const int u=int(x%64)-32,v=int(y%64)-32;const bool disc=u*u+v*v<24*24,hole=(u>=-9&&u<-2&&v>-11&&v<11)||(u-7)*(u-7)+v*v<30;
@@ -886,8 +891,8 @@ int smart(const std::filesystem::path& directory,const std::vector<std::filesyst
         if(found){const double middle=channel(W/4/128*128+64,H/2/128*128+64+30);
             for(unsigned y=128;y<H-128;++y)for(unsigned x=128;x<W/2-128;++x){dark+=channel(x,y)<middle*.8;shapes+=colour[size_t(y/2)*w+x/2][0]>.01;}}
         const double share=found&&shapes?double(dark)/double(shapes):1;if(!aligned)plain=share;
-        const bool passed=found&&share<=plain+.03;
-        std::cout<<"SMART_HDR colour "<<(hdr?"hdr10":"sdr")<<(aligned?kind==Chroma::Held?" aligned2x held":" aligned2x full":" bilinear")<<" extent="<<r.extent.width<<'x'<<r.extent.height<<" scaler="<<unsigned(r.scaler)<<" darkRims="<<share*100<<"% passed="<<passed<<std::endl;
+        const bool passed=found&&share<=plain+(bright?.045:0);
+        std::cout<<"SMART_HDR colour "<<(hdr?"hdr10":bright?"sdr bright":"sdr")<<(aligned?kind==Chroma::Held?" aligned2x held":" aligned2x full":" bilinear")<<" extent="<<r.extent.width<<'x'<<r.extent.height<<" scaler="<<unsigned(r.scaler)<<" darkRims="<<share*100<<"% passed="<<passed<<std::endl;
         ok=ok&&passed;
     }
     // Other render heights, enlarged in the codes the console sends: PQ for HDR10, sRGB for SDR.

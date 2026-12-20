@@ -596,10 +596,20 @@ half pixel ([4] = 1). Colour (computed offline) against the HOME without a game,
 | button labels: weight / rim | 94 % / 86 nits | 96 % / 79 nits |
 | icon row: rim | 37 nits | 26 nits |
 
-`smart-hdr` draws red shapes through both scalers and counts pixels darker than the red: HDR10 12.9 %
-before, 1.2 % now; SDR 11.8 % before, 5.9 % now (3.9 % through the bilinear scaler), and the same for
-SDR with full-resolution colour. Played live in HDR10 with The Witcher 3. No SDR capture of this scaler was at hand: that its colour is
-repeated there too is an assumption, and a sample that is no repeat is left alone.
+`smart-hdr` draws red shapes through both scalers and counts pixels darker than the red (%):
+
+| quality 4 / 19 / 23 | before | now | bilinear scaler |
+| --- | --- | --- | --- |
+| HDR10 | 12.9 / 14.7 / 8.9 | 1.2 / 3.1 / 1.7 | 7.0 / 9.4 / 4.3 |
+| SDR, colours with room for the halos | 8.7 / 11.9 / 8.1 | 1.6 / 3.8 / 2.3 | 2.8 / 5.1 / 4.0 |
+| SDR, bright red on near-white | 11.8 / 14.4 / 10.3 | 5.9 / 8.2 / 7.0 | 3.9 / 5.2 / 3.6 |
+
+What is left in the last row is not the colour (full-resolution colour leaves the same): the halos of
+the scaler are cut off at 0 and 255, so luma beside such an edge is not recovered exactly and the
+lower edge of the red is a little darker.
+
+Played live in HDR10 with The Witcher 3. No SDR capture of this scaler was at hand: that its colour
+is repeated there too is an assumption, and a sample that is no repeat is left alone.
 
 ## Losing the height in a blurred menu (2026-12-19)
 
