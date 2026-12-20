@@ -4229,6 +4229,62 @@
    "tr": "GameSub güncellemesi henüz kurtarılmadı; lütfen Veyra'yı yeniden başlatın"
   },
   {
+   "zh": "GameSub 更新已下载，下次启动生效",
+   "src": "src/ui/GameSubUpdates.h",
+   "zh-TW": "GameSub 更新已下載，下次啟動生效",
+   "en": "GameSub update downloaded. It will take effect on the next launch.",
+   "ja": "GameSub の更新をダウンロードしました。次回起動時に適用されます。",
+   "ko": "GameSub 업데이트를 다운로드했습니다. 다음 실행 시 적용됩니다.",
+   "es": "Se descargó la actualización de GameSub. Se aplicará al próximo inicio.",
+   "fr": "Mise à jour de GameSub téléchargée. Elle prendra effet au prochain lancement.",
+   "de": "GameSub-Update heruntergeladen. Es wird beim nächsten Start wirksam.",
+   "pt-BR": "Atualização do GameSub baixada. Ela será aplicada na próxima inicialização.",
+   "ru": "Обновление GameSub загружено. Оно вступит в силу при следующем запуске.",
+   "tr": "GameSub güncellemesi indirildi. Sonraki başlatmada uygulanacak."
+  },
+  {
+   "zh": "GameSub 更新未完成，现有文件未替换",
+   "src": "src/ui/GameSubUpdates.h",
+   "zh-TW": "GameSub 更新未完成，現有檔案未替換",
+   "en": "GameSub update did not complete. Existing files were not replaced.",
+   "ja": "GameSub の更新が完了しませんでした。既存ファイルは置き換えられていません。",
+   "ko": "GameSub 업데이트가 완료되지 않았습니다. 기존 파일은 교체되지 않았습니다.",
+   "es": "La actualización de GameSub no se completó. No se reemplazaron los archivos existentes.",
+   "fr": "La mise à jour de GameSub n’a pas abouti. Les fichiers existants n’ont pas été remplacés.",
+   "de": "Das GameSub-Update wurde nicht abgeschlossen. Vorhandene Dateien wurden nicht ersetzt.",
+   "pt-BR": "A atualização do GameSub não foi concluída. Os arquivos existentes não foram substituídos.",
+   "ru": "Обновление GameSub не завершено. Существующие файлы не заменены.",
+   "tr": "GameSub güncellemesi tamamlanmadı. Mevcut dosyalar değiştirilmedi."
+  },
+  {
+   "zh": "GameSub 更新检查已停用",
+   "src": "src/ui/GameSubUpdates.h",
+   "zh-TW": "GameSub 更新檢查已停用",
+   "en": "GameSub update checks are disabled.",
+   "ja": "GameSub の更新確認は無効です。",
+   "ko": "GameSub 업데이트 확인이 비활성화되어 있습니다.",
+   "es": "La búsqueda de actualizaciones de GameSub está desactivada.",
+   "fr": "La recherche de mises à jour de GameSub est désactivée.",
+   "de": "Die GameSub-Updateprüfung ist deaktiviert.",
+   "pt-BR": "A verificação de atualizações do GameSub está desativada.",
+   "ru": "Проверка обновлений GameSub отключена.",
+   "tr": "GameSub güncelleme denetimi devre dışı."
+  },
+  {
+   "zh": "GameSub 没有可用更新",
+   "src": "src/ui/GameSubUpdates.h",
+   "zh-TW": "GameSub 沒有可用更新",
+   "en": "No GameSub updates are available.",
+   "ja": "GameSub の更新はありません。",
+   "ko": "사용 가능한 GameSub 업데이트가 없습니다.",
+   "es": "No hay actualizaciones de GameSub disponibles.",
+   "fr": "Aucune mise à jour de GameSub n’est disponible.",
+   "de": "Keine GameSub-Updates verfügbar.",
+   "pt-BR": "Não há atualizações do GameSub disponíveis.",
+   "ru": "Нет доступных обновлений GameSub.",
+   "tr": "Kullanılabilir GameSub güncellemesi yok."
+  },
+  {
    "zh": "GitHub 直连",
    "src": "qml/SettingsPage.qml",
    "zh-TW": "GitHub 直連",
@@ -23648,6 +23704,20 @@
    "tr": "Altyazı veritabanı güncellemesi var"
   },
   {
+   "zh": "字幕数据库有更新，请在「游戏字幕增强」设置查看",
+   "src": "src/ui/GameSubUpdates.h",
+   "zh-TW": "字幕資料庫有更新，請在「遊戲字幕增強」設定查看",
+   "en": "A subtitle database update is available. Check the Game Subtitle Enhancement settings.",
+   "ja": "字幕データベースの更新があります。「ゲーム字幕強化」の設定で確認してください。",
+   "ko": "자막 데이터베이스 업데이트가 있습니다. 게임 자막 강화 설정에서 확인하세요.",
+   "es": "Hay una actualización de la base de datos de subtítulos. Consulta los ajustes de mejora de subtítulos de juegos.",
+   "fr": "Une mise à jour de la base de sous-titres est disponible. Consultez les paramètres d’amélioration des sous-titres de jeu.",
+   "de": "Ein Update der Untertiteldatenbank ist verfügbar. Prüfen Sie die Einstellungen zur Spieluntertitel-Verbesserung.",
+   "pt-BR": "Há uma atualização do banco de dados de legendas. Confira as configurações de aprimoramento de legendas de jogos.",
+   "ru": "Доступно обновление базы субтитров. Проверьте настройки улучшения игровых субтитров.",
+   "tr": "Altyazı veritabanı güncellemesi mevcut. Oyun altyazısı iyileştirme ayarlarına bakın."
+  },
+  {
    "zh": "字幕数据解码失败（请查看日志）",
    "src": "src/engine/Subtitles.cpp",
    "zh-TW": "字幕資料解碼失敗（請查看日誌）",
@@ -42533,6 +42603,20 @@
    "pt-BR": "Verificar",
    "ru": "Проверить",
    "tr": "Kontrol et"
+  },
+  {
+   "zh": "检查 GameSub 更新失败，请检查更新源或网络",
+   "src": "src/ui/GameSubUpdates.h",
+   "zh-TW": "檢查 GameSub 更新失敗，請檢查更新來源或網路",
+   "en": "Could not check for GameSub updates. Check the update source or network.",
+   "ja": "GameSub の更新を確認できませんでした。更新元またはネットワークを確認してください。",
+   "ko": "GameSub 업데이트를 확인하지 못했습니다. 업데이트 소스 또는 네트워크를 확인하세요.",
+   "es": "No se pudo buscar actualizaciones de GameSub. Comprueba el origen de las actualizaciones o la red.",
+   "fr": "Impossible de rechercher les mises à jour de GameSub. Vérifiez la source des mises à jour ou le réseau.",
+   "de": "GameSub-Updates konnten nicht geprüft werden. Prüfen Sie die Updatequelle oder das Netzwerk.",
+   "pt-BR": "Não foi possível verificar atualizações do GameSub. Verifique a origem das atualizações ou a rede.",
+   "ru": "Не удалось проверить обновления GameSub. Проверьте источник обновлений или сеть.",
+   "tr": "GameSub güncellemeleri kontrol edilemedi. Güncelleme kaynağını veya ağı kontrol edin."
   },
   {
    "zh": "检查中…",
