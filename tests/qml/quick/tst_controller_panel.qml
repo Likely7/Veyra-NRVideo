@@ -700,6 +700,27 @@ Item {
             compare(owner.startedXbox, false)
         }
 
+        function test_backgroundForwardingForStreams_data() {
+            return [{tag: "PS5", platform: "ps5"}, {tag: "Xbox", platform: "xbox"}]
+        }
+
+        function test_backgroundForwardingForStreams(data) {
+            const owner = createPlayer()
+            const bridge = owner.mockBridge
+            const panel = open(owner, {platform: data.platform, page: "connect", captureOnly: false})
+            const toggle = find(panel, "controller-panel-connection-background")
+            const control = () => data.platform === "xbox" ? bridge.xboxControl : bridge.ps5Control
+            verify(toggle.visible)
+            compare(toggle.checked, false)
+            click(panel, "controller-panel-connection-background")
+            tryCompare(toggle, "checked", true)
+            compare(control().background, true)
+            compare(control().enabled, false)
+            click(panel, "controller-panel-connection-background")
+            tryCompare(toggle, "checked", false)
+            compare(control().background, false)
+        }
+
         function test_xboxControllerPath() {
             const owner = createPlayer()
             const bridge = owner.mockBridge
