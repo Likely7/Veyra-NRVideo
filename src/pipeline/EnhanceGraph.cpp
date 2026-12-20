@@ -4866,12 +4866,14 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
         rgbPass_.bind(list,c,gpuHandleOf(rgbPass_,gpuRgb?3+parity:rgbSrvSlot_).ptr,gpuHandleOf(rgbPass_,1+uavSlot).ptr,gpuHandleOf(rgbPass_,8).ptr);
         list->Dispatch((srcW_+15)/16,(srcH_+15)/16,1);
     }else{
+        // The aligned 2x scaler (SmartSr.h) drops every second chroma row: colour lies on the even lines.
+        const bool smartSrAligned=smartSrW_&&smartSrScaler_==SmartSrScaler::Aligned2x;
         // 0 full range, 1 limited, 2 limited luma with full-range chroma (Elgato non-MK.2 P010).
         float constants[12+kColorGradeConstantCount+kDolbyVisionP5ConstantCount] = { resolved.range==ColorRange::Full?0.0f:resolved.fullRangeChroma?2.0f:1.0f,
             resolved.matrix==YuvMatrix::BT2020NCL?2.0f:resolved.matrix==YuvMatrix::BT601?0.0f:1.0f,
             resolved.transfer==TransferFunction::HLG?5.0f:resolved.transfer==TransferFunction::PQ?4.0f:float(workingTransferCode(resolved)), (nv12Texture?(nv12Texture->GetDesc().Format==DXGI_FORMAT_P010?1.0f:0.0f):(desc_.captureBitDepth==16?2.0f:desc_.wideYuvInput()?1.0f:0.0f)),
             uintBits(srcW_), uintBits(srcH_), uintBits((desc_.hdrWorking()?1u:0u)|(resolved.primaries==ColorPrimaries::BT2020?2u:0u)),
-            uintBits(resolved.reconstructChroma?std::max(1u,unsigned(resolved.chromaLocation)):0u),toneMapPeakNits_,203.0f,0,0 };
+            uintBits(!resolved.reconstructChroma?0u:smartSrAligned?unsigned(ChromaLocation::TopLeft):std::max(1u,unsigned(resolved.chromaLocation))),toneMapPeakNits_,203.0f,0,0 };
         if(grade)packColorGradeConstants(colorTables_,constants+12);
         // Dolby Vision profile 5: written on every frame because the enable flag
         // lives inside the block, so switching source content back to ordinary
@@ -5144,7 +5146,7 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
                 static const uint32_t legacySmartSrReduce = GetEnvironmentVariableW(L"VEYRA_TEST_SMART_SR_LEGACY", nullptr, 0) > 0 ? 1u : 0u;
                 for(uint32_t phase=0;phase<axis.q;++phase){
                     std::array<uint32_t,kSmartSrConstants> c{};
-                    c[0]=axis.highLength;c[1]=across;c[2]=axis.lowLength;c[3]=vertical;c[4]=phase;c[5]=axis.q;c[6]=axis.p;c[7]=(vertical?2u:1u)|(smartDomain?4u:0u)|(smartSrLimited_||smartSrScaler_==SmartSrScaler::Lanczos2?8u:0u);c[8]=legacySmartSrReduce;
+                    c[0]=axis.highLength;c[1]=across;c[2]=axis.lowLength;c[3]=vertical;c[4]=phase;c[5]=axis.q;c[6]=axis.p;c[7]=(vertical?2u:1u)|(smartDomain?4u:0u)|(smartSrLimited_||smartSrScaler_==SmartSrScaler::Lanczos2?8u:0u)|(smartSrScaler_==SmartSrScaler::Aligned2x?16u:0u);c[8]=legacySmartSrReduce;
                     std::memcpy(&c[12],axis.taps[phase].data(),sizeof(float)*kSmartSrTaps);
                     smartSrPass_.bind(list,reinterpret_cast<const float*>(c.data()),gpuHandleOf(smartSrPass_,srv).ptr,gpuHandleOf(smartSrPass_,uav).ptr);
                     const uint32_t count=(axis.lowLength-phase+axis.q-1)/axis.q;
@@ -5215,8 +5217,9 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
             uint32_t groups=16;
             if(smartRestore||(desc_.hdrWorking()&&!hdrVideoSrPq10_)){
                 // Smart SR: the base and the proxy input hold the render extent only, and [7] is
-                // the white of the proxy it encoded (nits; 0: SDR, the render's own sRGB codes).
-                const float hdrDec[8]={dec[0],dec[1],dec[2],dec[3],dec[4],smartExtent?uintBits(inW):0.0f,smartExtent?uintBits(inH):0.0f,smartSrHdrWhite_};
+                // the white of the proxy it encoded (nits; 0: SDR, the render's own sRGB codes). Its
+                // own restore takes [4] = 1 for the aligned 2x scaler.
+                const float hdrDec[8]={dec[0],dec[1],dec[2],dec[3],!smartRestore?dec[4]:smartExtent&&smartSrScaler_==SmartSrScaler::Aligned2x?1.0f:0.0f,smartExtent?uintBits(inW):0.0f,smartExtent?uintBits(inH):0.0f,smartSrHdrWhite_};
                 if(smartRestore){
                     smartSrRestorePass_.bind(list,hdrDec,gpuHandleOf(smartSrRestorePass_,prescaled?0:4).ptr,gpuHandleOf(smartSrRestorePass_,8).ptr);
                     groups=32;

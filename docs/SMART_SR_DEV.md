@@ -568,6 +568,39 @@ enlarged in those codes (bilinear at 1080 lines, Lanczos-2 at 720 and 1440), rea
 The price is the one of HDR10: black text on white is further from a native page than SR's own
 (RGB error at 1080 lines 12.3 -> 16.3).
 
+Played live in SDR on 2026-12-20: HOME (bilinear 1080) and a 1440p game (Lanczos-2).
+
+### Rims behind the aligned 2x scaler (2026-12-20)
+
+A game that switches the console to 1080p output (The Witcher 3) leaves HOME with the aligned 2x
+scaler, after the signal loss. There red and green icons had dark rims on one side, and the
+clock a heavier upper left and a brighter lower right. Two causes, both only with that scaler:
+
+- Colour. The P010 chroma samples can be taken back out of a screenshot exactly (0.05 codes off).
+  Fitted to the same icons on the HOME without a game: even columns hold the render's colour, odd
+  ones repeat their left neighbour (0.7 codes apart), and rows lie on the even lines, not between
+  two. So the scaler gets 4:2:2 and enlarges luma only. Colour lay 1.4 pixels right of luma and
+  0.45 below (0.15 and 0 without a game), and the luma inverse sharpened it on top.
+- Light. This scaler puts its samples half an output pixel up and left of where SR puts them. The
+  weight of dark strokes compared the two at the same pixel and so went to one side.
+
+`SmartSrReduce.hlsl` (coding bit 4) keeps its inverse for luma and takes colour from the even rows
+and columns; an odd column that is a repeat is filled between its neighbours as far as luma went.
+Chroma rows are read as top-sited meanwhile. `SmartSrRestore.hlsl` averages the source over that
+half pixel ([4] = 1). Colour (computed offline) against the HOME without a game, rms in 10-bit codes (Cb / Cr): before
+5.7 / 5.3, repeated columns as they are 4.8 / 4.3, plain average 3.4 / 2.7, with luma 1.4 / 1.0.
+
+| HOME with a game, quality 4 | before | now |
+| --- | --- | --- |
+| clock: weight / rim | 93 % / 76 nits | 95 % / 68 nits |
+| button labels: weight / rim | 94 % / 86 nits | 96 % / 79 nits |
+| icon row: rim | 37 nits | 26 nits |
+
+`smart-hdr` draws red shapes through both scalers and counts pixels darker than the red: HDR10 12.9 %
+before, 1.2 % now; SDR 11.8 % before, 5.9 % now (3.9 % through the bilinear scaler), and the same for
+SDR with full-resolution colour. Played live in HDR10 with The Witcher 3. No SDR capture of this scaler was at hand: that its colour is
+repeated there too is an assumption, and a sample that is no repeat is left alone.
+
 ## Losing the height in a blurred menu (2026-12-19)
 
 A game rendered at 720p was found at once (knee x4.4, notch x2.1). Opening its menu, where

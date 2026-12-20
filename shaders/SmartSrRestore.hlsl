@@ -7,9 +7,18 @@ Texture2D<float4> proxyInput:register(t1);   // in sRGB codes, as SR read it
 Texture2D<float4> proxyOutput:register(t2);
 Texture2D<float4> console:register(t3);      // the source picture the render was taken out of
 RWTexture2D<float4> outputTex:register(u0);
-cbuffer RestoreConstants:register(b0){uint4 extents;float mode;uint baseWidth,baseHeight;float proxyWhite;};   // nits, 0 on SDR
+// aligned: 1 where the source's scaler put its samples on the render's (aligned 2x), half an
+// output pixel up and left of where SR puts them. proxyWhite: nits, 0 on SDR.
+cbuffer RestoreConstants:register(b0){uint4 extents;float aligned;uint baseWidth,baseHeight;float proxyWhite;};
 static const float kCodes=proxyWhite>0?80.0/proxyWhite:1;                  // linear to the codes' light
 float Luma(float3 c){return dot(c,float3(.2126,.7152,.0722));}
+// The console's light where SR drew the same thing. Compared half a pixel off, the weight below
+// went to the upper left side of every stroke and left a bright rim on the lower right.
+float ConsoleLight(int2 p){
+    float v=Luma(console[p].rgb);
+    if(aligned>0){const int2 q=max(p-1,0);v=(v+Luma(console[int2(q.x,p.y)].rgb)+Luma(console[int2(p.x,q.y)].rgb)+Luma(console[q].rgb))*.25;}
+    return v;
+}
 float3 Decode(float3 c){return select(c<=.04045,c/12.92,pow((c+.055)/1.055,2.4));}
 float3 Encode(float3 c){const float3 a=abs(c);return sign(c)*select(a<=.0031308,a*12.92,1.055*pow(max(a,1e-9),1/2.4)-.055);}
 // What SR changed against a bilinear enlargement of its own input, added to the same
@@ -63,7 +72,7 @@ float3 ColorAt(int n){return f16tof32(uint3(gColor[n].x&0xffff,gColor[n].x>>16,g
     for(i=index;i<cells;i+=threads){
         const int2 p=int2(i%kSpan,i/kSpan),c=p-(kReach-1),o=clamp(origin+p,int2(0,0),last);
         const float3 v=Restore(o,w,h,sw,sh);
-        gLight[i]=Pack(float2(Luma(v),Luma(console[o*int2(cw,ch)/int2(w,h)].rgb)));
+        gLight[i]=Pack(float2(Luma(v),ConsoleLight(o*int2(cw,ch)/int2(w,h))));
         if(all(c>=0)&&all(c<kColor))gColor[c.y*kColor+c.x]=uint2(Pack(v.rg),f32tof16(v.b));
     }
     GroupMemoryBarrierWithGroupSync();

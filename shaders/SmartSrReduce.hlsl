@@ -24,10 +24,30 @@ cbuffer SmartSrConstants : register(b0)
                         // bit 2: PQ (HDR10) instead of sRGB codes; bit 3: the source was not enlarged
                         // from exactly this length (smartSrNearest) or its halos were cut off at black
                         // (Lanczos-2), where the inverse rings: keep the result within the source
-                        // samples up to one render sample away
+                        // samples up to one render sample away; bit 4: aligned 2x, see HeldChroma
     uint legacyDirect;  // 1 forces legacy direct-load path (A/B benchmark switch)
     float4 taps[7];     // 28 taps over source samples centre-14 .. centre+13
 };
+
+// The aligned 2x scaler takes a 4:2:2 signal (a console switched to 1080p output): it filters
+// luma only, and holds each colour sample over two render columns. Colour lagged a render pixel
+// behind luma in the odd columns: dark rims left of red shapes and right of white ones on red.
+// Here colour is the source sample on the render sample. An odd column that repeats its left
+// neighbour lies between it and the next one, as far as luma went from one to the other. A
+// full-resolution colour sample is no repeat and stays.
+float3 HeldChroma(float3 sum, float3 left, float3 here, float3 right, uint domain)
+{
+    const float3 luma = float3(SmartSrCodedLuma(left, domain), SmartSrCodedLuma(here, domain), SmartSrCodedLuma(right, domain));
+    left -= luma.x;
+    here -= luma.y;
+    right -= luma.z;
+    if (vertical == 0) {
+        const float step = luma.z - luma.x;
+        const float along = saturate(0.5 + (luma.y - luma.x - 0.5 * step) * step / (step * step + 1e-4));
+        here = lerp(lerp(left, right, along), here, smoothstep(0.1, 0.3, length(here - left) / max(length(right - left), 1e-4)));
+    }
+    return SmartSrCodedLuma(sum, domain) + here;
+}
 
 // SR-6: LDS tiling across the 16-thread filtered-axis strip.
 // Each thread steps by exactly `period` source samples:
@@ -96,6 +116,13 @@ void main(uint3 id : SV_DispatchThreadID, uint3 gid : SV_GroupID, uint3 gtid : S
             }
             sum = clamp(sum, low, high);
         }
+        if ((coding & 16u) != 0) {
+            // Tap 13 is source sample 2 * o; 11 and 15 are the render samples beside it.
+            const uint here = baseU + 13u, side = (o & 1u) * 2u;
+            sum.rgb = HeldChroma(sum.rgb, float3(tileR[lineIdx][here - side], tileG[lineIdx][here - side], tileB[lineIdx][here - side]),
+                float3(tileR[lineIdx][here], tileG[lineIdx][here], tileB[lineIdx][here]),
+                float3(tileR[lineIdx][here + side], tileG[lineIdx][here + side], tileB[lineIdx][here + side]), domain);
+        }
         if ((coding & 2u) != 0) {
             sum = float4(SmartSrDecode(sum.rgb, domain), saturate(sum.a));
         }
@@ -134,6 +161,18 @@ void main(uint3 id : SV_DispatchThreadID, uint3 gid : SV_GroupID, uint3 gtid : S
             high = max(high, value);
         }
         sum = clamp(sum, low, high);
+    }
+    if ((coding & 16u) != 0) {
+        float3 near[3];
+        const int side = int(o & 1u) * 2;
+        for (int n = 0; n < 3; ++n) {
+            const int s = clamp(int(2u * o) + (n - 1) * side, 0, last);
+            near[n] = vertical != 0 ? inputTex[uint2(k, s)].rgb : inputTex[uint2(s, k)].rgb;
+            if ((coding & 1u) != 0) {
+                near[n] = SmartSrEncode(near[n], domain);
+            }
+        }
+        sum.rgb = HeldChroma(sum.rgb, near[0], near[1], near[2], domain);
     }
     if ((coding & 2u) != 0) {
         sum = float4(SmartSrDecode(sum.rgb, domain), saturate(sum.a));
