@@ -169,6 +169,8 @@ private:
     void drainElFrames();
     void closeEnhancementLayer();
     bool deinterlaceEnabled_=true,filterDraining_=false;
+    // H.264 whose parser saw the top field of each pair first (#362).
+    bool h264TopFieldFirst_=false;
     pipeline::DoviFrameInfo doviFrameInfo{};   // Dolby Vision L1 (RPU), invalid unless present
     // Damaged data tolerance (network sources, MPEG-TS) and buffering reads.
     bool nonBlocking_=false,tolerant_=false,waitKeyframe_=false,pendingDiscontinuity_=false;

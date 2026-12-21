@@ -95,7 +95,7 @@ bool resolveDxgiColorSpace(const AVFrame& frame, DXGI_FORMAT format, DXGI_COLOR_
     }
 }
 
-bool supportsEdgeExtension(const AVFrame& frame, const HardwareSurfaceView& surface, int fpsNum, int fpsDen)
+bool supportsEdgeExtension(const AVFrame& frame, const HardwareSurfaceView& surface, int fpsNum, int fpsDen, bool topFieldFirst)
 {
     if (!surface.texture || !surface.edgeExtendedHeight || frame.width <= 0 || frame.height <= 0 ||
         surface.edgeExtendedHeight <= UINT(frame.height) ||
@@ -118,7 +118,7 @@ bool supportsEdgeExtension(const AVFrame& frame, const HardwareSurfaceView& surf
     D3D12_FEATURE_DATA_VIDEO_PROCESS_SUPPORT support{};
     const D3D12_VIDEO_FORMAT format{dxgiFormat, colorSpace};
     support.InputSample = {UINT(frame.width), UINT(frame.height), format};
-    support.InputFieldType = (frame.flags & AV_FRAME_FLAG_TOP_FIELD_FIRST)
+    support.InputFieldType = (topFieldFirst || (frame.flags & AV_FRAME_FLAG_TOP_FIELD_FIRST))
         ? D3D12_VIDEO_FIELD_TYPE_INTERLACED_TOP_FIELD_FIRST : D3D12_VIDEO_FIELD_TYPE_INTERLACED_BOTTOM_FIELD_FIRST;
     support.InputFrameRate = {UINT(std::max(1, fpsNum)), UINT(std::max(1, fpsDen))};
     support.OutputFormat = format;
@@ -150,11 +150,12 @@ struct FFmpegDeinterlacer::Impl {
     int64_t observedPictureTicks=0;
     int visibleHeight=0, extendedHeight=0;
     AVFrame* lastInput=nullptr;
-    bool discardWarmup=false, draining=false;
+    bool discardWarmup=false, draining=false, topFieldFirst=false;
     AVFrame* input(const AVFrame* frame,const HardwareSurfaceView* surface){
         if(!frame)return nullptr;
         auto* copy=av_frame_clone(frame);
         if(copy&&copy->pts==AV_NOPTS_VALUE)copy->pts=copy->best_effort_timestamp!=AV_NOPTS_VALUE?copy->best_effort_timestamp:copy->pkt_dts;
+        if(copy&&topFieldFirst)copy->flags|=AV_FRAME_FLAG_TOP_FIELD_FIRST;
         if(!copy||frame->format!=AV_PIX_FMT_D3D11)return copy;
         if(!surface||!surface->texture||!surface->waitFence){av_frame_free(&copy);return nullptr;}
         if (extendedHeight) copy->height=extendedHeight;
@@ -202,12 +203,13 @@ bool FFmpegDeinterlacer::available(){
 }
 FFmpegDeinterlacer::FFmpegDeinterlacer():impl_(std::make_unique<Impl>()){}
 FFmpegDeinterlacer::~FFmpegDeinterlacer(){close();}
-bool FFmpegDeinterlacer::open(const AVFrame* frame,const HardwareSurfaceView* surface,int num,int den,int fpsNum,int fpsDen){
+bool FFmpegDeinterlacer::open(const AVFrame* frame,const HardwareSurfaceView* surface,int num,int den,int fpsNum,int fpsDen,bool topFieldFirst){
     close();
 #ifdef VEYRA_HAS_AVFILTER_HEADERS
     auto& a=api();auto& i=*impl_;
     if(!a.ready||!frame||num<=0||den<=0)return false;
-    if (frame->format==AV_PIX_FMT_D3D11 && surface && supportsEdgeExtension(*frame,*surface,fpsNum,fpsDen)) {
+    i.topFieldFirst=topFieldFirst;
+    if (frame->format==AV_PIX_FMT_D3D11 && surface && supportsEdgeExtension(*frame,*surface,fpsNum,fpsDen,topFieldFirst)) {
         i.visibleHeight=frame->height;
         i.extendedHeight=int(surface->edgeExtendedHeight);
         // The NVIDIA NV12 custom processor returns A0,A0,A1,B0,B1,...
@@ -250,7 +252,8 @@ bool FFmpegDeinterlacer::open(const AVFrame* frame,const HardwareSurfaceView* su
         log::info("deinterlace",std::format("replicating bottom edge for NVIDIA NV12 video processing: {} to {} rows",
             i.visibleHeight,i.extendedHeight));
     }
-    log::info("deinterlace",std::format("method={} fieldRate=true inputFps={}/{} outputTimeBase={}/{} gpuPixelReadbacks=0",i.path,fpsNum,fpsDen,i.num,i.den));
+    log::info("deinterlace",std::format("method={} fieldRate=true inputFps={}/{} outputTimeBase={}/{} topFieldFirst={} gpuPixelReadbacks=0",
+        i.path,fpsNum,fpsDen,i.num,i.den,i.topFieldFirst?"forced":(frame->flags&AV_FRAME_FLAG_TOP_FIELD_FIRST)?"flag":"no"));
     return true;
 #else
     return false;
@@ -369,7 +372,7 @@ const std::string& FFmpegDeinterlacer::path()const{return impl_->path;}
 void FFmpegDeinterlacer::close(){
 #ifdef VEYRA_HAS_AVFILTER_HEADERS
     auto& i=*impl_;av_frame_free(&i.output);
-    av_frame_free(&i.lastInput);i.discardWarmup=i.draining=false;
+    av_frame_free(&i.lastInput);i.discardWarmup=i.draining=i.topFieldFirst=false;
     if(i.graph)api().avfilter_graph_free(&i.graph);
     av_buffer_unref(&i.bridgeFrames);i.source=i.sink=nullptr;
     i.clocks.clear();i.inputTimeBase={};i.inputRate={};

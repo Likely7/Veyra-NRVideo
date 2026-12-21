@@ -168,6 +168,48 @@ int wmain(int argc,wchar_t** argv){
         std::cout<<"Field cadence fixture outputs="<<n<<" picture_fps="<<filter.observedPictureRate()<<'\n';
         return ok&&n==16&&std::abs(filter.observedPictureRate()-25)<.0001?0:1;
     }
+    if(argc==2&&std::wstring_view(argv[1])==L"--field-order"){
+        // #362: pictures whose top field comes first but carry no top-field-first
+        // flag. Each field is one grey level, later fields brighter, so the output
+        // brightness climbs field by field only in the order the fields were shot.
+        const auto run=[](bool topFieldFirst,std::vector<double>& means){
+            media::FFmpegDeinterlacer filter;
+            AVFrame* input=av_frame_alloc();
+            if(!input)return false;
+            input->width=72;input->height=48;input->format=AV_PIX_FMT_YUV420P;input->duration=3600;
+            bool ok=av_frame_get_buffer(input,32)>=0;
+            const AVFrame* output=nullptr;
+            const auto receive=[&]{
+                while(filter.receive(&output)>=0){
+                    double sum=0;
+                    for(int y=0;y<output->height;++y)for(int x=0;x<output->width;++x)sum+=output->data[0][ptrdiff_t(y)*output->linesize[0]+x];
+                    means.push_back(sum/(output->width*output->height));
+                }
+            };
+            for(int i=0;ok&&i<8;++i){
+                ok=av_frame_make_writable(input)>=0;
+                input->flags=AV_FRAME_FLAG_INTERLACED;input->pts=3600*i;
+                for(int y=0;ok&&y<48;++y)memset(input->data[0]+ptrdiff_t(y)*input->linesize[0],40+10*(2*i+(y&1)),72);
+                for(unsigned plane=1;ok&&plane<3;++plane)memset(input->data[plane],128,size_t(input->linesize[plane])*24);
+                if(ok&&!i)ok=filter.open(input,nullptr,1,90000,25,1,topFieldFirst);
+                if(ok){ok=filter.push(input)>=0;receive();}
+            }
+            if(ok){ok=filter.push(nullptr)>=0;receive();}
+            av_frame_free(&input);
+            return ok;
+        };
+        const auto climbs=[](const std::vector<double>& means){
+            for(size_t n=1;n<means.size();++n)if(means[n]<=means[n-1])return false;
+            return means.size()==16;
+        };
+        std::vector<double> forced,flagged;
+        const bool ok=run(true,forced)&&run(false,flagged);
+        std::cout<<"Field order fixture forced:";for(double m:forced)std::cout<<' '<<int(m+.5);
+        std::cout<<"\nField order fixture flag only:";for(double m:flagged)std::cout<<' '<<int(m+.5);std::cout<<'\n';
+        // The control proves the fixture sees the order: by the flag alone the
+        // same pictures go bottom field first and the brightness steps back.
+        return ok&&climbs(forced)&&flagged.size()==16&&!climbs(flagged)?0:1;
+    }
     if(argc<3)return 2;
     if(std::wstring_view(argv[2])==L"engine")return argc>=4?enginePlayback(argv[1],argv[3],argc>=5?argv[4]:L"off"):2;
     std::atomic<bool> cancel=false;

@@ -883,7 +883,7 @@ bool MediaFileSource::open(const SourceOpenDesc& desc)
     elFromStream_ = false;
     path_ = desc.path;
     cancelled_ = desc.cancelled;
-    deinterlaceEnabled_=desc.deinterlace;filterDraining_=false;
+    deinterlaceEnabled_=desc.deinterlace;filterDraining_=false;h264TopFieldFirst_=false;
     preferHardwareDecode_ = desc.preferHardwareDecode && desc.d3d12Device != nullptr && desc.d3d12Queue != nullptr;
     requireHardwareDecode_ = desc.requireHardwareDecode;
     nonBlocking_ = desc.nonBlocking;
@@ -920,6 +920,11 @@ bool MediaFileSource::open(const SourceOpenDesc& desc)
     veyra::log::info("source-file", std::format("stage: codec={} {}x{} preferHw={} device={}",
         avcodec_get_name(params->codec_id), params->width, params->height,
         desc.preferHardwareDecode ? 1 : 0, desc.d3d12Device ? 1 : 0));
+    // Field-coded H.264 whose two fields share one picture order count, with
+    // picture timing SEI (CCTV-13 HD, #362): FFmpeg then flags every picture
+    // bottom field first without looking at which field came first. The
+    // parser saw that order, and the stream's display order is its coding order.
+    h264TopFieldFirst_ = params->codec_id == AV_CODEC_ID_H264 && params->field_order == AV_FIELD_TT;
 
     bool decoderOpen = false;
     if (desc.preferHardwareDecode && desc.d3d12Device != nullptr && desc.d3d12Queue != nullptr) {
@@ -1245,7 +1250,11 @@ readAgain:   // a damaged picture was dropped (corrupt policy WaitKeyframe): fet
                     AVRational rate{demuxer_.nominalRateNum(),demuxer_.nominalRateDen()};
                     if(demuxer_.averageFps()>0)rate=av_d2q(demuxer_.averageFps(),1000000);
                     if(frame->duration>0)av_reduce(&rate.num,&rate.den,decoder_.frameTimeBaseDen(),frame->duration*decoder_.frameTimeBaseNum(),INT_MAX);
-                    if(!deinterlacer_.open(frame,surface,decoder_.frameTimeBaseNum(),decoder_.frameTimeBaseDen(),rate.num,rate.den)){
+                    // Only when the first picture contradicts the stream; a stream
+                    // whose pictures say top first keeps following their flags.
+                    const bool topFirst=h264TopFieldFirst_&&!(frame->flags&AV_FRAME_FLAG_TOP_FIELD_FIRST);
+                    if(topFirst)log::info("deinterlace","H.264 pictures say bottom field first, the stream sends the top field first: deinterlacing top field first");
+                    if(!deinterlacer_.open(frame,surface,decoder_.frameTimeBaseNum(),decoder_.frameTimeBaseDen(),rate.num,rate.den,topFirst)){
                         errorMessage_=L"去隔行组件不可用或不支持当前格式；请关闭去隔行或改用软解";return SourceReadStatus::Error;
                     }
                     info_.deinterlaced=true;info_.deinterlacePath=deinterlacer_.path();
