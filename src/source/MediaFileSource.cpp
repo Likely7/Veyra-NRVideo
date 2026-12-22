@@ -1,6 +1,7 @@
 #include "veyra/source/MediaFileSource.h"
 #include "veyra/pipeline/ColorMetadata.h"
 #include "veyra/source/DolbyVisionRpu.h"
+#include "veyra/source/DolbyVisionRpuDecode.h"   // RpuBitReader
 #include "veyra/pipeline/DolbyVisionP7.h"
 #include "veyra/pipeline/PqTransfer.h"
 
@@ -155,6 +156,70 @@ std::vector<std::vector<uint8_t>> extractEnhancementNals(const uint8_t* data, in
         pos += int(length);
     }
     return out;
+}
+
+// Whether the sequence header allows interlaced pictures. The probed field
+// order only describes the first picture, and a TV stream can start with a
+// progressive one.
+bool allowsInterlacedPictures(const AVCodecParameters& params)
+{
+    const uint8_t* data = params.extradata;
+    const int size = params.extradata_size;
+    if (!data || size < 8) return false;
+    if (params.codec_id == AV_CODEC_ID_MPEG2VIDEO) {
+        for (int i = 0; i + 5 < size; ++i) {   // sequence extension: progressive_sequence
+            if (data[i] == 0 && data[i + 1] == 0 && data[i + 2] == 1 && data[i + 3] == 0xB5 && data[i + 4] >> 4 == 1)
+                return (data[i + 5] & 8) == 0;
+        }
+        return false;
+    }
+    if (params.codec_id != AV_CODEC_ID_H264) return false;
+    // H.264 SPS: frame_mbs_only_flag.
+    int pos = data[0] == 1 ? 8 : 0;   // avcC: the first SPS follows its count and 16-bit size
+    while (data[0] != 1 && pos + 3 < size &&
+           !(data[pos] == 0 && data[pos + 1] == 0 && data[pos + 2] == 1 && (data[pos + 3] & 0x1F) == 7)) ++pos;
+    if (data[0] != 1) pos += 3;
+    if (pos >= size || (data[pos] & 0x1F) != 7) return false;
+    std::vector<uint8_t> rbsp;
+    for (int i = pos + 1; i < size; ++i) {
+        if (data[i] == 3 && data[i - 1] == 0 && data[i - 2] == 0) continue;   // emulation prevention
+        rbsp.push_back(data[i]);
+    }
+    RpuBitReader bits(rbsp.data(), rbsp.size());
+    const uint32_t profile = bits.bits(8);
+    bits.skip(16);   // constraint flags, level
+    bits.ueGolomb();
+    switch (profile) {
+    case 100: case 110: case 122: case 244: case 44: case 83: case 86: case 118: case 128: case 138: case 139: case 134: case 135: {
+        const uint64_t chroma = bits.ueGolomb();
+        if (chroma == 3) bits.skip(1);
+        bits.ueGolomb(); bits.ueGolomb(); bits.skip(1);   // bit depths, transform bypass
+        if (bits.bits(1)) {
+            for (int list = 0; list < (chroma == 3 ? 12 : 8) && bits.ok(); ++list) {
+                if (!bits.bits(1)) continue;
+                int64_t last = 8, next = 8;
+                for (int i = 0; i < (list < 6 ? 16 : 64) && bits.ok(); ++i) {
+                    if (next) next = (last + bits.seGolomb() + 256) % 256;
+                    if (next) last = next;
+                }
+            }
+        }
+        break;
+    }
+    default: break;
+    }
+    bits.ueGolomb();   // log2_max_frame_num
+    const uint64_t orderType = bits.ueGolomb();
+    if (orderType == 0) {
+        bits.ueGolomb();
+    } else if (orderType == 1) {
+        bits.skip(1); bits.seGolomb(); bits.seGolomb();
+        for (uint64_t left = bits.ueGolomb(); left && bits.ok(); --left) bits.seGolomb();
+    }
+    bits.ueGolomb(); bits.skip(1);          // reference frames, gaps in frame_num
+    bits.ueGolomb(); bits.ueGolomb();       // size in macroblocks
+    const bool frameOnly = bits.bits(1) != 0;
+    return bits.ok() && !frameOnly;
 }
 
 } // namespace
@@ -933,21 +998,25 @@ bool MediaFileSource::open(const SourceOpenDesc& desc)
         // instead of falling back (docs/DIAG_HEVC_D3D12VA_AND_EXPORT_CFR_2026-09-17.md).
         // The D3D11VA path decodes on its own device and shares the surfaces as
         // NT handles, so a failure there can only cost a software fallback.
-        // A live H.264 stream joined at a single field reports no field order yet.
-        // It takes this path too when it may be deinterlaced: only these surfaces
-        // get the repeated bottom edge that keeps the video processor's background
-        // line out of the picture (#47, #362).
-        const bool interlaced=params->field_order!=AV_FIELD_PROGRESSIVE&&(params->field_order!=AV_FIELD_UNKNOWN||
-            (deinterlaceEnabled_&&params->codec_id==AV_CODEC_ID_H264));
+        // A live H.264 stream joined at a single field reports no field order yet,
+        // and a TV stream can start with progressive pictures. Both take this path
+        // too when they may be deinterlaced: only these surfaces get the repeated
+        // bottom edge that keeps the video processor's background line out of the
+        // picture (#47, #362).
+        const bool tvStream=media::networkMediaInput(desc.path)||demuxer_.formatName().find("mpegts")!=std::string::npos;
+        const bool interlaced=(params->field_order!=AV_FIELD_UNKNOWN&&params->field_order!=AV_FIELD_PROGRESSIVE)||
+            (deinterlaceEnabled_&&((params->field_order==AV_FIELD_UNKNOWN&&params->codec_id==AV_CODEC_ID_H264)||
+                (tvStream&&allowsInterlacedPictures(*params))));
         if (params->codec_id == AV_CODEC_ID_HEVC||interlaced) {
             decoderOpen = decoder_.openD3D11VA(params, demuxer_.videoTimeBaseNum(),
                 demuxer_.videoTimeBaseDen(), desc.d3d12AdapterLuid,
                 static_cast<ID3D12Device*>(desc.d3d12Device));
             if (decoderOpen) {
-                // D3D11VA gives MPEG-2 only six decode surfaces. Our asynchronous
-                // D3D12 deinterlacer retains its inputs across eight field jobs,
-                // so reserve references before the first packet creates the pool.
-                if (deinterlaceEnabled_ && interlaced && params->codec_id == AV_CODEC_ID_MPEG2VIDEO)
+                // FFmpeg sizes the D3D11VA pool for the decoder alone: six surfaces
+                // for MPEG-2, twenty for H.264, which 16 reference frames use up. Our
+                // asynchronous D3D12 deinterlacer retains its inputs across eight field
+                // jobs, so reserve references before the first packet creates the pool.
+                if (deinterlaceEnabled_ && interlaced)
                     decoder_.setExtraHardwareFrames(8);
                 veyra::log::info("source-file", "D3D11VA decode active (HEVC/interlaced compatibility; NT-handle surfaces shared to D3D12)");
             } else {
@@ -2060,24 +2129,42 @@ void MediaFileSource::noteFieldPacket(const AVPacket* packet)
         AV_NOPTS_VALUE, AV_NOPTS_VALUE, 0);
     const int structure = fieldParser_->picture_structure;
     if (structure == AV_PICTURE_STRUCTURE_UNKNOWN) return;
-    // Only the first field of a pair counts: the second one may carry a PTS
-    // that belongs to another picture. A keyframe always starts a pair.
+    // Only the first field of a pair is noted: the second one may carry a PTS
+    // that belongs to another picture. The parser gives a field an order only
+    // when it has the frame_num of the field before it and the other parity, so
+    // a lost field does not shift the pairing. openField_ is still needed:
+    // non-reference pairs in a row all share one frame_num.
     const bool second = openField_ != AV_PICTURE_STRUCTURE_UNKNOWN && structure != AV_PICTURE_STRUCTURE_FRAME &&
-        structure != openField_ && !(packet->flags & AV_PKT_FLAG_KEY);
+        structure != openField_ && fieldParser_->field_order != AV_FIELD_UNKNOWN;
     openField_ = second || structure == AV_PICTURE_STRUCTURE_FRAME ? AV_PICTURE_STRUCTURE_UNKNOWN : structure;
-    if (!second && packet->pts != AV_NOPTS_VALUE)
-        pictureStarts_[pictureStartNext_++ % pictureStarts_.size()] = {packet->pts, structure};
+    if (second) {
+        // The field with the lower picture order count is shown first, even when it is sent second.
+        if (fieldParser_->output_picture_number < openFieldOrderCount_) lastPictureStart().structure = structure;
+        return;
+    }
+    openFieldOrderCount_ = fieldParser_->output_picture_number;
+    ++pictureStartNext_;
+    lastPictureStart() = {packet->pts, structure};
+}
+
+MediaFileSource::PictureStart& MediaFileSource::lastPictureStart()
+{
+    return pictureStarts_[(pictureStartNext_ + pictureStarts_.size() - 1) % pictureStarts_.size()];
 }
 
 // A field pair goes top field first when its first packet is a top field.
-// Frame pictures keep their flag (FFmpeg reads it from pic_struct), and a
-// picture whose packet is not known follows the last field pair.
+// Frame pictures keep their flag (FFmpeg reads it from pic_struct), a stream
+// without timestamps follows the latest packet, and a picture whose packet is
+// not known follows the last field pair.
 bool MediaFileSource::forceTopFieldFirst(const AVFrame* frame)
 {
     if (!fieldParser_ || (frame->flags & AV_FRAME_FLAG_TOP_FIELD_FIRST)) return false;
     int structure = AV_PICTURE_STRUCTURE_UNKNOWN;
-    if (frame->pts != AV_NOPTS_VALUE) {
-        for (const auto& start : pictureStarts_) {
+    if (frame->pts == AV_NOPTS_VALUE) {
+        structure = lastPictureStart().structure;
+    } else {
+        for (size_t back = 1; back <= pictureStarts_.size(); ++back) {   // the newest note wins
+            const auto& start = pictureStarts_[(pictureStartNext_ + pictureStarts_.size() - back) % pictureStarts_.size()];
             if (start.pts == frame->pts) { structure = start.structure; break; }
         }
     }

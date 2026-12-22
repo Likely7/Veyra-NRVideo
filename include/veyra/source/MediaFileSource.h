@@ -183,10 +183,11 @@ private:
     struct PictureStart{int64_t pts=INT64_MIN;int structure=0;};
     std::array<PictureStart,64> pictureStarts_{};
     size_t pictureStartNext_=0;
-    int openField_=0;   // first field still waiting for its second one
+    int openField_=0,openFieldOrderCount_=0;   // first field still waiting for its second one
     bool lastPairTopFirst_=false,topFirstLogged_=false;
     void openFieldParser(const AVCodecParameters* params);
     void closeFieldParser();
+    PictureStart& lastPictureStart();
     void noteFieldPacket(const AVPacket* packet);
     bool forceTopFieldFirst(const AVFrame* frame);
     pipeline::DoviFrameInfo doviFrameInfo{};   // Dolby Vision L1 (RPU), invalid unless present
