@@ -4,6 +4,7 @@
 #include "AsrProtocol.h"
 #include "../../third_party/sherpa-onnx/c-api.h"
 #include <objbase.h>
+#include "veyra/ReplyOutput.h"
 #include "veyra/sink/RecordingAudioTap.h"
 
 #include <QDir>
@@ -641,7 +642,7 @@ bool validHeader(const FrameHeader& header) {
 
 int runWorker(unsigned testDecodeDelayMs) {
     const HANDLE input = GetStdHandle(STD_INPUT_HANDLE);
-    const HANDLE output = GetStdHandle(STD_OUTPUT_HANDLE);
+    const HANDLE output = takeReplyOutput();
     if (GetFileType(input) != FILE_TYPE_PIPE || GetFileType(output) != FILE_TYPE_PIPE) return 2;
     FrameHeader header;
     if (!readBytes(input, &header, sizeof(header))) return 0;
@@ -711,7 +712,7 @@ int runFile(int argc, wchar_t** argv) {
         else return 2;
     }
     if (directory.isEmpty() || model == -1) return 2;
-    Recognizer worker(GetStdHandle(STD_OUTPUT_HANDLE));
+    Recognizer worker(takeReplyOutput());
     if (!worker.initialize(root(directory), model, language, threads)) return 3;
     return worker.acceptFile(input) ? 0 : 4;
 }
