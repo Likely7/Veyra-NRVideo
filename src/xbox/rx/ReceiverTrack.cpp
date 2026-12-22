@@ -5,22 +5,19 @@
 #include "veyra/Log.h"
 #include "RtpPayload.h"
 #include <rtc/message.hpp>
-#include <algorithm>
 #include <atomic>
 #include <chrono>
-#include <condition_variable>
 #include <cstring>
 #include <deque>
 #include <exception>
 #include <format>
 #include <optional>
 #include <random>
+#include <stdexcept>
 #include <string>
 #include <thread>
 #include <utility>
-#ifdef _WIN32
 #include <windows.h>
-#endif
 
 namespace veyra::xbox::rx {
 namespace {
@@ -58,37 +55,30 @@ struct ReceiverTrack::Impl {
     size_t bytes{};
     bool overflow{}, stopped{};
     mutable std::mutex mutex;
-    std::condition_variable wake;
     std::mutex sendMutex;
     rtc::message_callback sendControl;
     uint32_t localSsrc;
     std::string cname;
     TrackStats snapshot;   // guarded by mutex
-    ReceiverStats lastReceiverStats;  // guarded by mutex, counts accumulated across receiver resets
-    bool hasReceiverSnapshot = false; // guarded by mutex
+    ReceiverStats earlier;  // worker only, counts from receivers before the last reset
     unsigned repairEventSamples = 0;  // worker only, one quota per session's repair track
     uint64_t nackSends = 0, nackSendFailures = 0;   // worker thread only; copied into the snapshot
+    std::unique_ptr<void, decltype(&CloseHandle)> arrived{CreateEventW(nullptr, FALSE, FALSE, nullptr), &CloseHandle};
+    // The private timer avoids changing the system-wide clock period.
+    std::unique_ptr<void, decltype(&CloseHandle)> timer{
+        CreateWaitableTimerExW(nullptr, nullptr, CREATE_WAITABLE_TIMER_HIGH_RESOLUTION, TIMER_MODIFY_STATE | SYNCHRONIZE),
+        &CloseHandle};
     std::thread worker;
-#ifdef _WIN32
-    // Both handles are private to this receiver. Sub-frame packet timers must
-    // not change the system-wide clock period of the player's PC.
-    HANDLE arrived{}, timer{};
-#endif
 
     Impl(ReceiverConfig cfg, Sink out, std::bitset<128> types, std::function<void(uint8_t, uint32_t)> onAccepted)
         : config(cfg), sink(std::move(out)), payloads(types), sourceAccepted(std::move(onAccepted)) {
+        if (!arrived) throw std::runtime_error("Cannot create Xbox receiver arrival event");
         if (payloads.none()) payloads.set(config.payloadType);
         std::random_device random;
         localSsrc = random();
         static constexpr char hex[] = "0123456789abcdef";
         for (int i = 0; i < 32; ++i) cname.push_back(hex[random() & 15u]);
         worker = std::thread([this] { run(); });
-    }
-    void signal() {
-#ifdef _WIN32
-        if (arrived) SetEvent(arrived);
-#endif
-        wake.notify_one();
     }
     void push(rtc::message_ptr message, const rtc::message_callback& send) {
         if (message->size() < 12 || message->size() > 65535) return;
@@ -108,7 +98,7 @@ struct ReceiverTrack::Impl {
         }
         bytes += message->size();
         queue.push_back({std::move(message), nowUs()});
-        signal();
+        SetEvent(arrived.get());
     }
     void forward(ReceiverEvent&& event) {
         using Kind = ReceiverEvent::Kind;
@@ -139,18 +129,8 @@ struct ReceiverTrack::Impl {
         }
     }
     void loss(ReceiverEvent::Reason reason) {
-        {
-            std::lock_guard lock(mutex);
-            if (receiver) {
-                auto stats = receiver->stats();
-                addReceiverCounts(stats, lastReceiverStats);
-                lastReceiverStats = stats;
-            }
-            ++lastReceiverStats.loss[static_cast<size_t>(reason)];
-            lastReceiverStats.repairBudgetUs = 0;
-            lastReceiverStats.returnEstimateUs = 0;
-            hasReceiverSnapshot = false;
-        }
+        if (receiver) addReceiverCounts(earlier, receiver->stats());
+        ++earlier.loss[static_cast<size_t>(reason)];
         receiver.reset();
         // These track discontinuities have no single picture or RTP timestamp.
         ReceiverEvent event{};
@@ -200,43 +180,33 @@ struct ReceiverTrack::Impl {
             selected.requestRepair = config.requestRepair && repair.load();
             receiver = std::make_unique<Receiver>(selected);
         }
-        // Arrival is when the packet reached the track; decisions use the time this worker gets to it.
+        // Packet arrival governs expiry. The worker clock timestamps requests.
         emit(receiver->packet(wire, item.time, nowUs()));
     }
     void run() {
         std::unique_lock lock(mutex);
-#ifdef _WIN32
-        arrived = CreateEventW(nullptr, FALSE, FALSE, nullptr);
-        timer = CreateWaitableTimerExW(nullptr, nullptr, CREATE_WAITABLE_TIMER_HIGH_RESOLUTION,
-                                       TIMER_MODIFY_STATE | SYNCHRONIZE);
-#endif
         std::optional<int64_t> previousDeadline;
         for (;;) {
-            const auto ready = [&] { return stopped || overflow || !queue.empty(); };
-            if (!ready()) {
+            if (!stopped && !overflow && queue.empty()) {
                 const auto deadline = receiver ? receiver->nextDeadlineUs() : std::nullopt;
                 int64_t delay = deadline ? *deadline - nowUs() : 0;
                 // A deadline the last tick could not move would otherwise spin; wait 1 ms.
                 if (deadline && delay <= 0 && previousDeadline == deadline) delay = 1000;
                 previousDeadline = deadline;
-#ifdef _WIN32
-                if (arrived && timer) {
+                lock.unlock();
+                if (!deadline) {
+                    WaitForSingleObject(arrived.get(), INFINITE);
+                } else if (delay > 0) {
                     LARGE_INTEGER due{};
-                    due.QuadPart = -std::max<int64_t>(1, delay * 10);
-                    if (!deadline || (delay > 0 && SetWaitableTimer(timer, &due, 0, nullptr, nullptr, FALSE))) {
-                        HANDLE handles[] = {arrived, timer};
-                        lock.unlock();
-                        WaitForMultipleObjects(deadline ? 2 : 1, handles, FALSE, INFINITE);
-                        lock.lock();
-                    } else if (delay > 0) {
-                        wake.wait_for(lock, Micros(delay), ready);
+                    due.QuadPart = -delay * 10;
+                    const HANDLE handles[] = {arrived.get(), timer.get()};
+                    if (timer && SetWaitableTimer(timer.get(), &due, 0, nullptr, nullptr, FALSE)) {
+                        WaitForMultipleObjects(2, handles, FALSE, INFINITE);
+                    } else {
+                        WaitForSingleObject(arrived.get(), DWORD(delay / 1000 + 1));
                     }
-                } else
-#endif
-                {
-                    if (!deadline) wake.wait(lock, ready);
-                    else if (delay > 0) wake.wait_for(lock, Micros(delay), ready);
                 }
+                lock.lock();
             }
             if (stopped) return;
             const bool reset = std::exchange(overflow, false);
@@ -246,15 +216,14 @@ struct ReceiverTrack::Impl {
                 queue.pop_front();
                 bytes -= next.packet->size();
             }
+            const int64_t checked = nowUs();   // tick time: with the queue empty, later packets arrive after this
             lock.unlock();
             if (reset) loss(ReceiverEvent::Reason::IngressOverflow);
             if (next.packet) ingest(next);
-            else if (receiver) emit(receiver->tick(nowUs()));
+            else if (receiver) emit(receiver->tick(checked));
             lock.lock();
-            if (receiver) {
-                snapshot.receiver = receiver->stats();
-                hasReceiverSnapshot = true;
-            }
+            snapshot.receiver = receiver ? receiver->stats() : ReceiverStats{};
+            addReceiverCounts(snapshot.receiver, earlier);
             snapshot.nackSends = nackSends;
             snapshot.nackSendFailures = nackSendFailures;
         }
@@ -268,10 +237,7 @@ ReceiverTrack::~ReceiverTrack() { stop(); }
 void ReceiverTrack::setRepair(bool enabled) { impl_->repair.store(enabled); }
 TrackStats ReceiverTrack::stats() const {
     std::lock_guard lock(impl_->mutex);
-    auto snapshot = impl_->snapshot;
-    if (impl_->hasReceiverSnapshot) addReceiverCounts(snapshot.receiver, impl_->lastReceiverStats);
-    else snapshot.receiver = impl_->lastReceiverStats;
-    return snapshot;
+    return impl_->snapshot;
 }
 void ReceiverTrack::incoming(rtc::message_vector& messages, const rtc::message_callback& send) {
     std::erase_if(messages, [&](const rtc::message_ptr& m) {
@@ -287,14 +253,9 @@ void ReceiverTrack::stop() {
         p.stopped = true;
         std::lock_guard sendLock(p.sendMutex);
         p.sendControl = {};
-        p.signal();
+        SetEvent(p.arrived.get());
     }
     if (p.worker.joinable()) p.worker.join();
-#ifdef _WIN32
-    std::lock_guard lock(p.mutex);
-    if (p.timer) { CloseHandle(p.timer); p.timer = nullptr; }
-    if (p.arrived) { CloseHandle(p.arrived); p.arrived = nullptr; }
-#endif
 }
 
 RtxNormalizer::RtxNormalizer(std::map<uint8_t, uint8_t> rtxToMedia) : rtxToMedia_(std::move(rtxToMedia)) {}

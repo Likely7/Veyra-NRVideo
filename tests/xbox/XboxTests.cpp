@@ -1145,6 +1145,7 @@ void repairVideoDeliveryTests() {
     console.waitFor([&] { return !pictures.empty(); });
     check(session.stats().repairActive, "the repair receiver is active during video delivery");
     session.close();
+    check(session.stats().repairBudgetMs == 100, "Repair reports a 100 ms budget after close");
     check(pictures.size() == 1 && pictures.front().first == timestamp,
           "Repair delivers one picture with the sent RTP timestamp");
     check(pictures.size() == 1 && pictures.front().second == idr,

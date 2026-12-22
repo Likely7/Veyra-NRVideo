@@ -67,6 +67,7 @@ struct WebRtcStats {
     uint64_t videoBytes = 0;         // received access units, including controller-session keepalive
     uint64_t videoUnits = 0, audioPackets = 0, keyframeRequests = 0;
     uint64_t nacksSent = 0, packetsRecovered = 0, framesDroppedIncomplete = 0;
+    double repairBudgetMs = 0, repairReturnMs = 0; // V1 Repair only, zero otherwise.
     VideoRtpStats videoRtp;
     double rttMs = 0;
     bool handshakeDone = false;

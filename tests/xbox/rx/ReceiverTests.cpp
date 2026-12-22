@@ -752,24 +752,6 @@ void bounds() {
         drive.send(rtp(137, n + 32, true, slice(1)), 10100);
         check(drive.find(Kind::Loss, n + 32, Reason::ResourceLimit), "pending timestamps are bounded");
     }
-    {
-        Drive drive;
-        Stream stream;
-        drive.start(stream);
-        const auto p = stream.fragmentedP(n);
-        drive.send(p[0], 16700);
-        drive.send(p[2], 16900);
-        auto seq = static_cast<uint16_t>(p[2].seq + 1);
-        for (unsigned id = 0; id < 17; ++id) {
-            auto nal = sps(id);
-            nal.resize(4000, 0xff);
-            drive.send(rtp(seq++, next, false, nal), 33400 + id * 100);
-        }
-        drive.send(rtp(seq++, next, false, pps(false)), 35100);
-        drive.send(rtp(seq, next, true, slice(0, 0, 1)), 35200);
-        check(drive.pictures({initial}) && drive.events(Kind::Loss).empty(),
-              "a trial IDR with over 64 KiB of setup cannot bypass");
-    }
 }
 
 void adaptiveRepairBudget() {
@@ -874,7 +856,9 @@ void duplicates() {
 }
 
 void stalledWorker() {
-    for (const int64_t now : {80000, 150000}) {
+    struct Sample { int64_t arrival, now; };
+    constexpr Sample samples[] = {{80000, 80000}, {80000, 150000}, {150000, 150000}};
+    for (const auto& [arrival, now] : samples) {
         Drive drive;
         Stream stream;
         drive.start(stream);
@@ -882,15 +866,48 @@ void stalledWorker() {
         drive.send(p[0], 10000);
         drive.send(p[2], 26700);
         drive.advance(69700);
-        drive.send(p[1], 80000, now);
+        drive.send(p[1], arrival, now);
         const auto* picture = drive.find(Kind::Picture, n);
-        if (now == 80000) {
+        if (arrival == 80000) {
             check(picture && drive.stats().filledAfterNack == 1 && drive.events(Kind::Loss).empty(),
-                  "the worker can use the fill before the decision deadline");
+                  "a fill that arrives before expiry repairs the picture");
         } else {
             check(!picture && drive.find(Kind::Loss, n, Reason::OpenTimeout) && drive.stats().filledAfterNack == 0,
-                  "expiry at decision time wins over a fill queued before expiry");
+                  "a fill that arrives after expiry cannot repair the picture");
         }
+    }
+
+    {
+        Drive drive;
+        Stream stream;
+        drive.start(stream);
+        const auto p = stream.fragmentedP(n);
+        drive.send(p[0], 16700);
+        drive.send(p[1], 16800, 200000);
+        drive.send(p[2], 16900, 200000);
+        const auto q = stream.fragmentedP(next, 2);
+        drive.send(q[0], 33400, 200000);
+        drive.send(q[1], 33500, 200000);
+        drive.send(q[2], 33600, 200000);
+        check(drive.pictures({initial, n, next}) && drive.events(Kind::Loss).empty() &&
+              drive.events(Kind::Refresh).empty() && drive.events(Kind::Nack).empty(),
+              "a stalled worker delivers intact pictures without loss or feedback");
+    }
+    {
+        Drive drive;
+        Stream stream;
+        drive.start(stream);
+        stream.padding(n);   // lost
+        for (const auto& packet : stream.idr(next, 1)) drive.send(packet, 16700, 80000);
+        check(drive.pictures({initial, next}) && drive.events(Kind::Refresh).empty(),
+              "a late worker releases a complete keyframe behind a gap at once");
+    }
+    {
+        Drive drive;
+        Stream stream;
+        drive.start(stream);
+        drive.send(stream.fragmentedP(n)[2], 16700, 150000);
+        check(drive.events(Kind::Nack).empty(), "a late worker does not request packets past their repair budget");
     }
 
     Drive drive;

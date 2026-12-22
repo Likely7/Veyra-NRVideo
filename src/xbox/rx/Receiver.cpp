@@ -18,7 +18,6 @@ using Events = std::vector<ReceiverEvent>;
 using Kind = ReceiverEvent::Kind;
 using Reason = ReceiverEvent::Reason;
 constexpr size_t maxAu = 4 * 1024 * 1024, maxPending = 6 * 1024 * 1024;
-constexpr size_t maxCorePayload = 8 * 1024 * 1024, maxCachedSetup = 64 * 1024;
 constexpr int64_t seqWindow = 4096;
 // Backward sequence jumps require silence before the receiver accepts a restart.
 constexpr int64_t restartSilenceUs = 250000;
@@ -197,19 +196,9 @@ struct Unit {
     std::vector<size_t> offsets;
     unsigned fragment = 0;
     bool limitHit = false;
-    size_t allowance = maxAu;
     bool fit(size_t extra) {
-        const size_t needed = data.size() + extra;
-        const bool grow = needed > data.capacity();
-        // During vector growth, both old and new allocations briefly contain
-        // the old bytes. Capacity beyond data.size() has no encoded payload.
-        const size_t peak = grow ? std::max(needed, data.size() * 2) : needed;
-        if (needed > maxAu || peak > allowance) { limitHit = true; return false; }
-        if (grow) {
-            const size_t target = std::max(needed, data.capacity() * 2);
-            data.reserve(target >= maxAu / 2 ? maxAu : target);
-        }
-        return true;
+        if (data.size() + extra > maxAu) limitHit = true;
+        return !limitHit;
     }
     bool prependSetup(const Sps& s, const Pps& p) {
         const size_t prefix = s.bytes.size() + p.bytes.size() + 8;
@@ -312,21 +301,20 @@ bool verifiedKeyframe(const Unit& u) {
     Sets local;
     std::optional<PictureKey> identity;
     unsigned lastMb = 0;
-    size_t setupBytes = 0;   // finish() installs the sets into a cache limited to maxCachedSetup
     for (size_t i = 0; i < u.offsets.size(); ++i) {
         const Bytes nal = u.nal(i);
         switch (nal[0] & 31) {
         case 7: {
             if (identity) return false;
             auto parsed = parseSps(nal);
-            if (!parsed || (setupBytes += nal.size()) > maxCachedSetup) return false;
+            if (!parsed) return false;
             local.sps[parsed->id] = std::move(*parsed);
             break;
         }
         case 8: {
             if (identity) return false;
             auto parsed = parsePps(nal);
-            if (!parsed || (setupBytes += nal.size()) > maxCachedSetup) return false;
+            if (!parsed) return false;
             local.pps[parsed->id] = std::move(*parsed);
             break;
         }
@@ -388,7 +376,7 @@ struct Receiver::Impl {
     std::map<int64_t, Packet> pending;
     std::map<uint32_t, size_t> pendingTimestamps;
     std::map<int64_t, Hole> holes;
-    size_t pendingBytes = 0, currentPacketBytes = 0, cacheBytes = 0, outgoingBytes = 0;
+    size_t pendingBytes = 0;
     Sets sets;
     int64_t fillEstimateUs = 0;   // smoothed time from a hole's first request to its fill
     unsigned ambiguousFills = 0;
@@ -441,23 +429,12 @@ struct Receiver::Impl {
         if (kind == Kind::Loss && ts && reason != Reason::SequenceRestart) ++counters.picturesLost;
         return e;
     }
-    size_t outsideUnit() const { return pendingBytes + currentPacketBytes + cacheBytes + outgoingBytes; }
-    bool canCopy(size_t extra) const {
-        return outsideUnit() + (unit ? unit->data.size() : 0) + extra <= maxCorePayload;
-    }
-    void budgetUnit() {
-        unit->allowance = maxCorePayload - outsideUnit();
-    }
     template<class T>
-    bool install(std::optional<T>& dest, T parsed, Bytes nal, bool active) {
-        if (dest && std::equal(nal.begin(), nal.end(), dest->bytes.begin(), dest->bytes.end())) return true;
-        const size_t previous = dest ? dest->bytes.size() : 0;
-        if (cacheBytes - previous + nal.size() > maxCachedSetup || !canCopy(nal.size())) return false;
+    void install(std::optional<T>& dest, T parsed, Bytes nal, bool active) {
+        if (dest && std::equal(nal.begin(), nal.end(), dest->bytes.begin(), dest->bytes.end())) return;
         parsed.bytes.assign(nal.begin(), nal.end());
         if (dest && active) setupChanged = true;
         dest = std::move(parsed);
-        cacheBytes = cacheBytes - previous + nal.size();
-        return true;
     }
     // The session owns request spacing (one owner for keyframe requests).
     void refresh(Events& out, std::optional<uint32_t> ts) { out.push_back(event(Kind::Refresh, ts)); }
@@ -467,7 +444,6 @@ struct Receiver::Impl {
         activePps.reset();
         setupChanged = false;
         sets = {};          // an unexplained loss can hide a changed parameter set with the same ID
-        cacheBytes = 0;
         if (requestRefresh) refresh(out, ts);
     }
     // The open picture is being declared lost: a later packet of its timestamp (even a fresh SPS) may not
@@ -512,7 +488,7 @@ struct Receiver::Impl {
                 if (!s) return Reason::ParameterSet;
                 const auto id = s->id;
                 const bool active = playing && activePps && sets.pps[*activePps]->sps == id;
-                if (!install(sets.sps[id], std::move(*s), nal, active)) return Reason::ResourceLimit;
+                install(sets.sps[id], std::move(*s), nal, active);
                 inbandSps[id] = true;
                 break;
             }
@@ -521,7 +497,7 @@ struct Receiver::Impl {
                 auto p = parsePps(nal);
                 if (!p) return Reason::ParameterSet;
                 const auto id = p->id;
-                if (!install(sets.pps[id], std::move(*p), nal, playing && activePps == id)) return Reason::ResourceLimit;
+                install(sets.pps[id], std::move(*p), nal, playing && activePps == id);
                 inbandPps[id] = true;
                 break;
             }
@@ -562,10 +538,8 @@ struct Receiver::Impl {
             // Independent IDR decoding after a decoder flush can need cached
             // parameter sets. Reissue both in dependency order at the start.
             const auto& s = *sets.sps[p.sps];
-            budgetUnit();
             if (!u.prependSetup(s, p)) return Reason::ResourceLimit;
         }
-        outgoingBytes += u.data.size();
         e.annexB = std::move(u.data);
         playing = true;
         setupChanged = false;
@@ -615,7 +589,6 @@ struct Receiver::Impl {
             lastPictureTs = p.ts;
         }
         unit->arrival = std::min(unit->arrival, p.arrival);
-        budgetUnit();
         if (!unit->ingest(p.bytes)) {
             rejectOpen();
             loss(out, p.ts, unit->limitHit ? Reason::ResourceLimit : Reason::Packetization);
@@ -647,12 +620,6 @@ struct Receiver::Impl {
             else fillEstimateUs += (sample - fillEstimateUs) / 8;
         }
         clearProbe();
-    }
-    std::optional<uint32_t> gapTimestamp() const {
-        if (unit) return unit->ts;
-        for (const auto& [seq, packet] : pending)
-            if (!packet.bytes.empty()) return packet.ts;
-        return std::nullopt;
     }
     void skipToKeyframe(Events& out, int64_t key) {
         // Count identifiable incomplete pictures once, even when several holes retire together.
@@ -733,13 +700,9 @@ struct Receiver::Impl {
                 if (std::get<2>(*known)) return first;
                 continue;
             }
-            // The trial copy counts against the receiver's payload bound like any other copy.
             Unit trial{*ts, 0, {}, {}, 0};
-            const size_t held = outsideUnit() + (unit ? unit->data.size() : 0);
-            trial.allowance = held < maxCorePayload ? maxCorePayload - held : 0;
             bool ok = true;
             for (auto at = pending.find(first); ok && at != std::next(it); ++at) ok = trial.ingest(at->second.bytes);
-            if (trial.limitHit) continue;   // no room now; not a verdict on the AU
             ok = ok && verifiedKeyframe(trial);
             if (candidateVerdicts.size() >= maxVerdicts) candidateVerdicts.erase(candidateVerdicts.begin());
             candidateVerdicts.emplace_back(first, seq, ok);
@@ -747,7 +710,9 @@ struct Receiver::Impl {
         }
         return std::nullopt;
     }
-    void drain(Events& out, int64_t now) {
+    // `now` judges expiry: the arrival of the packet being handled, or the current time on a tick.
+    // `sendTime` is the current time, used for requests and the keyframe bypass.
+    void drain(Events& out, int64_t now, int64_t sendTime) {
         for (;;) {
             if (unit && now >= due(unit->arrival, openLimit())) {
                 rejectOpen();
@@ -775,7 +740,7 @@ struct Receiver::Impl {
                 // A newer complete keyframe ends a stalled chain at once (no refresh needed).
                 if (config.requestRepair) {
                     const auto head = holes.find(*expected);
-                    const bool stalled = head == holes.end() || now >= due(head->second.seen, reorderGraceUs);
+                    const bool stalled = head == holes.end() || sendTime >= due(head->second.seen, reorderGraceUs);
                     if (stalled) {
                         if (const auto key = completeKeyframeAfterGap()) {
                             skipToKeyframe(out, *key);
@@ -808,7 +773,6 @@ struct Receiver::Impl {
             auto packet = std::move(it->second);
             pending.erase(it);
             pendingBytes -= packet.bytes.size();
-            currentPacketBytes = packet.bytes.size();
             if (!packet.bytes.empty()) {
                 auto count = pendingTimestamps.find(packet.ts);
                 if (!--count->second) pendingTimestamps.erase(count);
@@ -818,9 +782,8 @@ struct Receiver::Impl {
             // and a resolved gap must never leave a past deadline behind (the worker would spin).
             gapSince.reset();
             consume(out, packet, now);
-            currentPacketBytes = 0;
         }
-        requestRepairs(out, now);
+        requestRepairs(out, sendTime);
     }
     std::optional<int64_t> holeDue(const Hole& h) const {
         if (h.retired || h.probe || h.nacks >= config.maxRequests) return std::nullopt;
@@ -839,15 +802,17 @@ struct Receiver::Impl {
         for (const auto& [seq, hole] : holes)
             if (const auto at = holeDue(hole); at && (!earliest || *at < *earliest)) earliest = at;
         if (!earliest || now < *earliest) return;
-        auto e = event(Kind::Nack, gapTimestamp());
+        auto e = event(Kind::Nack, std::nullopt);
         for (const bool retry : {false, true}) {
             for (auto& [seq, hole] : holes) {
                 // First requests take precedence, and a position can only appear once per message.
                 if ((hole.nacks != 0) != retry || (retry && hole.lastNack == now)) continue;
                 const auto at = holeDue(hole);
                 if (!at || *at > batch) continue;
-                if (retry && due(now, fillEstimateUs) >= due(hole.ownerStart, effectiveBudget())) {
-                    hole.retired = true;   // a retry sent now could no longer return in time
+                // A retry must be able to return in time. A late worker can also find a first request past its budget.
+                if (retry ? due(now, fillEstimateUs) >= due(hole.ownerStart, effectiveBudget())
+                          : now >= due(hole.seen, effectiveBudget())) {
+                    hole.retired = true;
                     continue;
                 }
                 if (retry) {
@@ -952,15 +917,9 @@ struct Receiver::Impl {
         }
         const bool extraOpen = unit && !pendingTimestamps.contains(unit->ts);
         const bool newTimestamp = !p.payload.empty() && (!unit || unit->ts != p.ts) && !pendingTimestamps.contains(p.ts);
-        if (p.payload.size() > maxPending - pendingBytes || !canCopy(p.payload.size()) ||
+        if (p.payload.size() > maxPending - pendingBytes ||
             (newTimestamp && pendingTimestamps.size() + size_t(extraOpen) >= maxTimestamps)) {
             shed(out, mediaTime, seq, Reason::ResourceLimit);
-            if (!canCopy(p.payload.size())) {
-                // Earlier outputs in this same call still belong to the caller.
-                expected = seq + 1;
-                highest = seq;
-                return;
-            }
         }
         if (seq > *highest) {
             if (seq > *highest + 1) noteHoles(*highest + 1, seq - 1, arrival);
@@ -972,7 +931,7 @@ struct Receiver::Impl {
         lastAcceptedArrival = arrival;
         if (!p.payload.empty()) ++pendingTimestamps[p.ts];
         pendingBytes += p.payload.size();
-        drain(out, now);
+        drain(out, arrival, now);
     }
 };
 
@@ -980,19 +939,17 @@ Receiver::Receiver(ReceiverConfig config) : p_(std::make_unique<Impl>(config)) {
 Receiver::~Receiver() = default;
 Events Receiver::packet(Bytes raw, int64_t arrival, int64_t now) {
     Events out;
-    p_->outgoingBytes = 0;
     arrival = std::min(arrival, now);
     // A packet queued in time can still answer the probe when the worker runs late.
     p_->ageProbe(arrival);
-    p_->drain(out, now); // Expiry, at the decision time, wins against an arriving fill.
+    p_->drain(out, arrival, now); // Expire only what was already late when this packet arrived.
     if (auto p = parseRtp(raw, p_->config.payloadType)) p_->insert(out, *p, arrival, now);
     return out;
 }
 Events Receiver::tick(int64_t now) {
     Events out;
-    p_->outgoingBytes = 0;
     p_->ageProbe(now);
-    p_->drain(out, now);
+    p_->drain(out, now, now);
     return out;
 }
 std::optional<int64_t> Receiver::nextDeadlineUs() const { return p_->deadline(); }

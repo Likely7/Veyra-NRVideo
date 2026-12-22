@@ -677,6 +677,8 @@ WebRtcStats WebRtcSession::stats() const {
         s.repairActive = true;
         const auto track = receiverTrack_->stats();
         s.nacksSent = track.nackSends - track.nackSendFailures;
+        s.repairBudgetMs = track.receiver.repairBudgetUs / 1000.0;
+        s.repairReturnMs = track.receiver.returnEstimateUs / 1000.0;
         s.packetsRecovered = track.receiver.filledAfterNack;
         s.framesDroppedIncomplete = track.receiver.picturesLost;
     }

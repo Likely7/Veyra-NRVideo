@@ -59,8 +59,8 @@ public:
     ~Receiver();
     Receiver(const Receiver&) = delete;
     Receiver& operator=(const Receiver&) = delete;
-    // `arrivalUs`: when the packet reached the track (the clock for holes, picture age and fills);
-    // `nowUs`: when this call decides (expiry, NACK). A worker that falls behind passes both.
+    // `arrivalUs` drives holes, picture age, expiry and fills even when the worker falls behind.
+    // `nowUs` is the current time, for requests and the keyframe bypass.
     std::vector<ReceiverEvent> packet(std::span<const uint8_t> rtp, int64_t arrivalUs, int64_t nowUs);
     std::vector<ReceiverEvent> tick(int64_t nowUs);
     std::optional<int64_t> nextDeadlineUs() const;

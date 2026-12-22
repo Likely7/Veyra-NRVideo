@@ -116,11 +116,13 @@ void logVideoReceive(const XboxStats& stats, const char* sample) {
         "rtp_duplicate={} rtp_outside_window={} rtp_sequence_resets={} au_received={} au_queue_evicted={} "
         "au_waiting_keyframe={} pictures_decoded={} pictures_mailbox_overwritten={} pictures_interop_skipped={} decode_errors={} "
         "keyframe_requests={} decode_queue={}/{} au_to_decode_ms={:.3f} "
-        "nacks_sent={} packets_recovered={} frames_dropped_incomplete={}",
+        "nacks_sent={} packets_recovered={} frames_dropped_incomplete={}"
+        " repair_budget_ms={:.0f} repair_return_ms={:.1f}",
         sample, rtp.received, rtp.pendingMissing, rtp.expiredMissing, rtp.recoveredReorder, rtp.duplicate,
         rtp.outsideWindow, rtp.sequenceResets, stats.units, stats.ingressEvicted, stats.waitingKeyframeDropped,
         stats.decoded, stats.mailboxOverwritten, stats.interopSkipped, stats.decodeErrors, stats.keyframeRequests, stats.decodeQueueDepth,
-        stats.decodeQueueHighWater, stats.decodeQueueMs, stats.nacksSent, stats.packetsRecovered, stats.framesDroppedIncomplete));
+        stats.decodeQueueHighWater, stats.decodeQueueMs, stats.nacksSent, stats.packetsRecovered, stats.framesDroppedIncomplete,
+        stats.repairBudgetMs, stats.repairReturnMs));
 }
 
 } // namespace
@@ -1048,6 +1050,8 @@ XboxStats XboxSessionSource::stats() const {
     const xbox::WebRtcStats r = p.rtc.stats();
     s.keyframeRequests = r.keyframeRequests;
     s.nacksSent = r.nacksSent;
+    s.repairBudgetMs = r.repairBudgetMs;
+    s.repairReturnMs = r.repairReturnMs;
     s.packetsRecovered = r.packetsRecovered;
     s.framesDroppedIncomplete = r.framesDroppedIncomplete;
     s.videoRtp = r.videoRtp;
