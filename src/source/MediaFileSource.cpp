@@ -933,7 +933,12 @@ bool MediaFileSource::open(const SourceOpenDesc& desc)
         // instead of falling back (docs/DIAG_HEVC_D3D12VA_AND_EXPORT_CFR_2026-09-17.md).
         // The D3D11VA path decodes on its own device and shares the surfaces as
         // NT handles, so a failure there can only cost a software fallback.
-        const bool interlaced=params->field_order!=AV_FIELD_UNKNOWN&&params->field_order!=AV_FIELD_PROGRESSIVE;
+        // A live H.264 stream joined at a single field reports no field order yet.
+        // It takes this path too when it may be deinterlaced: only these surfaces
+        // get the repeated bottom edge that keeps the video processor's background
+        // line out of the picture (#47, #362).
+        const bool interlaced=params->field_order!=AV_FIELD_PROGRESSIVE&&(params->field_order!=AV_FIELD_UNKNOWN||
+            (deinterlaceEnabled_&&params->codec_id==AV_CODEC_ID_H264));
         if (params->codec_id == AV_CODEC_ID_HEVC||interlaced) {
             decoderOpen = decoder_.openD3D11VA(params, demuxer_.videoTimeBaseNum(),
                 demuxer_.videoTimeBaseDen(), desc.d3d12AdapterLuid,
