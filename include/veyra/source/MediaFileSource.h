@@ -196,6 +196,7 @@ private:
     void closeFieldParser();
     PictureStart& lastPictureStart();
     void noteFieldPacket(const AVPacket* packet);
+    void noteField(const uint8_t* data, int size, int64_t pts);
     std::optional<bool> sentTopFieldFirst(const AVFrame* frame);
     pipeline::DoviFrameInfo doviFrameInfo{};   // Dolby Vision L1 (RPU), invalid unless present
     // Damaged data tolerance (network sources, MPEG-TS) and buffering reads.

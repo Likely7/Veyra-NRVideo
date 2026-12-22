@@ -158,6 +158,41 @@ std::vector<std::vector<uint8_t>> extractEnhancementNals(const uint8_t* data, in
     return out;
 }
 
+// Where the second picture of an H.264 packet starts, or the packet's size.
+// MP4, MKV and MXF can put both fields of a pair into one packet. lengthSize 0
+// means start codes.
+int secondPictureStart(const uint8_t* data, int size, int lengthSize)
+{
+    int pictures = 0, pictureEnd = 0;
+    const auto startsSecond = [&](int nal, int end) {
+        const int type = nal < end ? data[nal] & 0x1F : 0;
+        if (type != 1 && type != 2 && type != 5) return false;   // not a slice
+        // first_mb_in_slice 0 (one set bit) opens a picture.
+        if (nal + 1 < end && (data[nal + 1] & 0x80) && ++pictures == 2) return true;
+        pictureEnd = end;
+        return false;
+    };
+    if (lengthSize) {
+        for (int pos = 0; size - pos > lengthSize;) {
+            uint32_t length = 0;
+            for (int b = 0; b < lengthSize; ++b) length = (length << 8) | data[pos + b];
+            pos += lengthSize;
+            if (length == 0 || length > uint32_t(size - pos)) break;
+            if (startsSecond(pos, pos + int(length))) return pictureEnd;
+            pos += int(length);
+        }
+        return size;
+    }
+    for (int nal = 0, pos = 2;;) {
+        const auto* one = pos < size ? static_cast<const uint8_t*>(std::memchr(data + pos, 1, size_t(size - pos))) : nullptr;
+        if (one && (one[-1] || one[-2])) { pos = int(one - data) + 1; continue; }
+        if (nal && startsSecond(nal, one ? int(one - data) - 2 : size)) return pictureEnd;
+        if (!one) return size;
+        nal = int(one - data) + 1;
+        pos = nal + 2;
+    }
+}
+
 // Whether the sequence header allows interlaced pictures. The probed field
 // order only describes the first picture, and a TV stream can start with a
 // progressive one.
@@ -2150,9 +2185,21 @@ void MediaFileSource::closeFieldParser()
 void MediaFileSource::noteFieldPacket(const AVPacket* packet)
 {
     if (!fieldParser_ || !packet || !packet->data || packet->size <= 0) return;
+    // The parser gets one field at a time. From a packet with both it reads only
+    // the first one, and FFmpeg after 9.1 calls such a packet a frame picture
+    // without saying which field came first.
+    const uint8_t* extra = fieldParserContext_->extradata;
+    const int lengthSize = extra && fieldParserContext_->extradata_size > 4 && extra[0] == 1 ? (extra[4] & 3) + 1 : 0;
+    const int second = secondPictureStart(packet->data, packet->size, lengthSize);
+    noteField(packet->data, second, packet->pts);
+    if (second < packet->size) noteField(packet->data + second, packet->size - second, packet->pts);
+}
+
+void MediaFileSource::noteField(const uint8_t* data, int size, int64_t pts)
+{
     uint8_t* picture = nullptr;
     int pictureSize = 0;
-    av_parser_parse2(fieldParser_, fieldParserContext_, &picture, &pictureSize, packet->data, packet->size,
+    av_parser_parse2(fieldParser_, fieldParserContext_, &picture, &pictureSize, data, size,
         AV_NOPTS_VALUE, AV_NOPTS_VALUE, 0);
     const int structure = fieldParser_->picture_structure;
     if (structure == AV_PICTURE_STRUCTURE_UNKNOWN) return;
@@ -2171,7 +2218,7 @@ void MediaFileSource::noteFieldPacket(const AVPacket* packet)
     }
     openFieldOrderCount_ = fieldParser_->output_picture_number;
     ++pictureStartNext_;
-    lastPictureStart() = {packet->pts, structure};
+    lastPictureStart() = {pts, structure};
 }
 
 MediaFileSource::PictureStart& MediaFileSource::lastPictureStart()
