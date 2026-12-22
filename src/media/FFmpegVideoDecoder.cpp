@@ -668,8 +668,10 @@ bool FFmpegVideoDecoder::hardwareFrameImportable() const
     if (desc.Format != DXGI_FORMAT_NV12 && desc.Format != DXGI_FORMAT_P010) {
         return false;
     }
-    return context_ != nullptr && desc.Width == static_cast<UINT64>(context_->width) &&
-        desc.Height == static_cast<UINT>(context_->height);
+    // FFmpeg 9.1 and later allocate the coded size (1088 lines for 1080p H.264).
+    // As above, the ingress never reads the pad.
+    return context_ != nullptr && desc.Width >= static_cast<UINT64>(context_->width) &&
+        desc.Height >= static_cast<UINT>(context_->height);
 }
 
 void FFmpegVideoDecoder::setExtraHardwareFrames(int frames)
