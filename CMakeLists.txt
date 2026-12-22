@@ -140,6 +140,11 @@ add_executable(veyra_logger_tests tests/unit/LoggerTests.cpp)
 target_compile_features(veyra_logger_tests PRIVATE cxx_std_20)
 target_link_libraries(veyra_logger_tests PRIVATE veyra_base)
 
+add_executable(veyra_reply_output_tests tests/unit/ReplyOutputTests.cpp)
+target_compile_features(veyra_reply_output_tests PRIVATE cxx_std_20)
+target_link_libraries(veyra_reply_output_tests PRIVATE veyra_base)
+add_test(NAME veyra_reply_output COMMAND veyra_reply_output_tests)
+
 add_executable(veyra_m3u_playlist_tests tests/unit/M3uPlaylistTests.cpp)
 target_compile_features(veyra_m3u_playlist_tests PRIVATE cxx_std_20)
 target_compile_options(veyra_m3u_playlist_tests PRIVATE /utf-8)

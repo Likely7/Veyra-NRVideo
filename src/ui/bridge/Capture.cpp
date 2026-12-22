@@ -665,8 +665,8 @@ void QmlPlayerBridge::tickCapture() {
         q.info.code = E_FAIL;
         q.info.stage = L"Capture query";
     }
-    log::info("capture-query", std::format("stage=reply kind={} hr=0x{:08X} video={} audio={} formats={} elapsedMs={}",
-        q.kind, uint32_t(q.info.code), q.video.size(), q.audio.size(), q.formats.size(),
+    log::info("capture-query", std::format("stage=reply kind={} hr=0x{:08X} detail=\"{}\" video={} audio={} formats={} elapsedMs={}",
+        q.kind, uint32_t(q.info.code), utf8Of(q.info.stage).toStdString(), q.video.size(), q.audio.size(), q.formats.size(),
         std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now()-i.captureQueryStarted).count()));
     const bool timedOut = std::exchange(i.captureQueryTimedOut, false);
     i.captureBusy = false;

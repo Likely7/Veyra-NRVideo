@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Live Captions UI Automation element discovered in jjjxxxttt's Veyra PR #203.
 #include "WinCaptionReader.h"
+#include "veyra/ReplyOutput.h"
 
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -118,7 +119,7 @@ int readCaptions(HANDLE input, HANDLE output) {
 
 int runLiveCaptionReader() {
     const HANDLE input = GetStdHandle(STD_INPUT_HANDLE);
-    const HANDLE output = GetStdHandle(STD_OUTPUT_HANDLE);
+    const HANDLE output = takeReplyOutput();
     // This worker only runs as an owned subprocess with private pipes.
     if (GetFileType(input) != FILE_TYPE_PIPE || GetFileType(output) != FILE_TYPE_PIPE) return 2;
     if (FAILED(CoInitializeEx(nullptr, COINIT_MULTITHREADED))) return 2;

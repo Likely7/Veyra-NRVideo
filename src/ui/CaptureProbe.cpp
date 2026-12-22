@@ -1,4 +1,5 @@
 #include "veyra/ui/CaptureProbe.h"
+#include "veyra/ReplyOutput.h"
 #include "veyra/source/WasapiAudioInput.h"
 #include <windows.h>
 #include <QCoreApplication>
@@ -62,6 +63,8 @@ public:
 
 int captureProbeMain(int argc, char** argv) {
     SetErrorMode(SEM_FAILCRITICALERRORS | SEM_NOGPFAULTERRORBOX | SEM_NOOPENFILEERRORBOX);
+    const HANDLE output = takeReplyOutput();
+    if (!output) return 5;
     QCoreApplication app(argc, argv);
     const auto args = app.arguments();
     if (args.size() != 6) return 2;
@@ -98,7 +101,7 @@ int captureProbeMain(int argc, char** argv) {
     QDataStream stream(&bytes, QIODevice::WriteOnly);
     if (!ProbeStream(stream, false).transfer(result)) return 4;
     DWORD written = 0;
-    return WriteFile(GetStdHandle(STD_OUTPUT_HANDLE), bytes.constData(), DWORD(bytes.size()), &written, nullptr)
+    return WriteFile(output, bytes.constData(), DWORD(bytes.size()), &written, nullptr)
         && written == DWORD(bytes.size()) ? 0 : 5;
 }
 
