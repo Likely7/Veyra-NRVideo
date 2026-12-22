@@ -1,5 +1,6 @@
 #pragma once
 #include <memory>
+#include <optional>
 #include <string>
 struct AVFrame;
 namespace veyra::media {
@@ -11,10 +12,10 @@ public:
     static bool available();
     FFmpegDeinterlacer();
     ~FFmpegDeinterlacer();
-    // topFieldFirst: the first picture goes top field first (see push).
-    bool open(const AVFrame*,const HardwareSurfaceView*,int tbNum,int tbDen,int fpsNum,int fpsDen,bool topFieldFirst=false);
-    // topFieldFirst: deinterlace this picture top field first, whatever its flag says.
-    int push(const AVFrame*,const HardwareSurfaceView* = nullptr,bool topFieldFirst=false);
+    // topFieldFirst: the order of the first picture (see push).
+    bool open(const AVFrame*,const HardwareSurfaceView*,int tbNum,int tbDen,int fpsNum,int fpsDen,std::optional<bool> topFieldFirst={});
+    // topFieldFirst: deinterlace this picture in this order, whatever its flag says.
+    int push(const AVFrame*,const HardwareSurfaceView* = nullptr,std::optional<bool> topFieldFirst={});
     int receive(const AVFrame**);
     int timeBaseNum()const;
     double observedPictureRate()const;

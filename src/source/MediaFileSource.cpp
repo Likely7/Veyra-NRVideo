@@ -239,13 +239,36 @@ bool MediaFileSource::fallbackToSoftware(std::string_view reason)
             "hardware decode required by the user setting; refusing the software fallback (reason={})", reason));
         return false;
     }
-    // Mid-stream failures (driver/pool errors after frames were delivered)
-    // reopen in software and seek back to the last delivered PTS; the caller
-    // sees a Discontinuity flag so temporal history resets (sweep B5).
+    veyra::log::warn("source-file", std::format(
+        "D3D12VA {} fallback to software reason={} path=redacted resumeUs={}", framesRead_ != 0 ? "mid-stream" : "first-frame", reason, lastPtsUs_));
+    return reopenDecoder(true, true);
+}
+
+bool MediaFileSource::openD3D11Decoder(const AVCodecParameters* params, bool interlaced)
+{
+    if (!decoder_.openD3D11VA(params, demuxer_.videoTimeBaseNum(), demuxer_.videoTimeBaseDen(),
+            d3d12AdapterLuid_, d3d12Device_)) {
+        veyra::log::warn("source-file", "D3D11VA open failed; falling back to software decode (explicit)");
+        return false;
+    }
+    // FFmpeg sizes the D3D11VA pool for the decoder alone: six surfaces for MPEG-2,
+    // twenty for H.264, which 16 reference frames use up. Our asynchronous D3D12
+    // deinterlacer retains its inputs across eight field jobs, so reserve references
+    // before the first packet creates the pool.
+    if (deinterlaceEnabled_ && interlaced) decoder_.setExtraHardwareFrames(8);
+    veyra::log::info("source-file", "D3D11VA decode active (HEVC/interlaced compatibility; NT-handle surfaces shared to D3D12)");
+    return true;
+}
+
+bool MediaFileSource::reopenDecoder(bool software, bool seekBack)
+{
+    // Mid-stream changes (driver/pool errors after frames were delivered, or the
+    // first interlaced picture) reopen the decoder and seek back to the last
+    // delivered PTS; the caller sees a Discontinuity flag so temporal history
+    // resets (sweep B5).
     const bool midStream = framesRead_ != 0;
     const int64_t resumeUs = lastPtsUs_;
-    veyra::log::warn("source-file", std::format(
-        "D3D12VA {} fallback to software reason={} path=redacted resumeUs={}", midStream ? "mid-stream" : "first-frame", reason, resumeUs));
+    d3d11vaAtKeyframe_ = false;
     deinterlacer_.close();filterDraining_=false;
     // Custom (P7 fix): the frames held for pairing belong to the hardware decoder
     // that is about to be destroyed, and each one pins one of its d3d11va
@@ -254,24 +277,25 @@ bool MediaFileSource::fallbackToSoftware(std::string_view reason)
     baseWaiting_.clear();
     if (deliveredHeld_ != nullptr) av_frame_free(&deliveredHeld_);
     decoder_.close();
-    if (!demuxer_.shared()) {
+    if (seekBack && !demuxer_.shared()) {
         demuxer_.close();
         if (!demuxer_.open(path_,cancelled_)) {
-            veyra::log::error("source-file", "software fallback could not reopen demuxer");
+            veyra::log::error("source-file", "could not reopen the demuxer for the new decoder");
             return false;
         }
     }
     const auto* params = demuxer_.videoCodecParameters();
-    if (params == nullptr || !decoder_.openSoftware(params, demuxer_.videoTimeBaseNum(),
-            demuxer_.videoTimeBaseDen(), softwareDecodeThreads(params->width, params->height))) {
-        veyra::log::error("source-file", "software fallback decoder open failed");
+    if (params == nullptr || !((!software && openD3D11Decoder(params, true)) ||
+            (!requireHardwareDecode_ && decoder_.openSoftware(params, demuxer_.videoTimeBaseNum(),
+                demuxer_.videoTimeBaseDen(), softwareDecodeThreads(params->width, params->height))))) {
+        veyra::log::error("source-file", "decoder reopen failed");
         return false;
     }
-    info_.hardwareDecodeActive = false;
+    info_.hardwareDecodeActive = decoder_.hardwareActive();
     if (midStream && resumeUs != INT64_MIN) {
-        // A live session cannot go back: the software decoder continues at the current position.
-        if (demuxer_.shared() && !demuxer_.seekable()) veyra::log::warn("source-file", "software fallback on a live source continues at the current position");
-        else if (!demuxer_.seekToUs(std::max<int64_t>(0, resumeUs))) veyra::log::warn("source-file", "software fallback could not seek back; continuing from stream start");
+        // A live session cannot go back: the new decoder continues at the current position.
+        if (!seekBack || (demuxer_.shared() && !demuxer_.seekable())) veyra::log::warn("source-file", "the reopened decoder continues at the current position");
+        else if (!demuxer_.seekToUs(std::max<int64_t>(0, resumeUs))) veyra::log::warn("source-file", "the reopened decoder could not seek back; continuing from stream start");
         else resumeAfterUs_ = resumeUs;
         decoder_.flushBuffers();
         // The engine treats Seek as a hard history reset; frames the hardware
@@ -280,7 +304,7 @@ bool MediaFileSource::fallbackToSoftware(std::string_view reason)
         lastPtsUs_ = INT64_MIN;
         ++epoch_;
     }
-    info_.videoDecodePath = "software";
+    info_.videoDecodePath = decoder_.decodePathName();
     info_.containerName = demuxer_.formatName();
     startTimeUs_ = demuxer_.startTimeUs();
     veyra::log::info("source-file", std::format("container start_us={} (PTS are absolute; frame timestamps subtract this)", startTimeUs_));
@@ -948,6 +972,7 @@ bool MediaFileSource::open(const SourceOpenDesc& desc)
     elFromStream_ = false;
     path_ = desc.path;
     cancelled_ = desc.cancelled;
+    d3d12Device_=static_cast<ID3D12Device*>(desc.d3d12Device);d3d12AdapterLuid_=desc.d3d12AdapterLuid;d3d11vaAtKeyframe_=false;
     deinterlaceEnabled_=desc.deinterlace;filterDraining_=false;closeFieldParser();
     preferHardwareDecode_ = desc.preferHardwareDecode && desc.d3d12Device != nullptr && desc.d3d12Queue != nullptr;
     requireHardwareDecode_ = desc.requireHardwareDecode;
@@ -1008,20 +1033,7 @@ bool MediaFileSource::open(const SourceOpenDesc& desc)
             (deinterlaceEnabled_&&((params->field_order==AV_FIELD_UNKNOWN&&params->codec_id==AV_CODEC_ID_H264)||
                 (tvStream&&allowsInterlacedPictures(*params))));
         if (params->codec_id == AV_CODEC_ID_HEVC||interlaced) {
-            decoderOpen = decoder_.openD3D11VA(params, demuxer_.videoTimeBaseNum(),
-                demuxer_.videoTimeBaseDen(), desc.d3d12AdapterLuid,
-                static_cast<ID3D12Device*>(desc.d3d12Device));
-            if (decoderOpen) {
-                // FFmpeg sizes the D3D11VA pool for the decoder alone: six surfaces
-                // for MPEG-2, twenty for H.264, which 16 reference frames use up. Our
-                // asynchronous D3D12 deinterlacer retains its inputs across eight field
-                // jobs, so reserve references before the first packet creates the pool.
-                if (deinterlaceEnabled_ && interlaced)
-                    decoder_.setExtraHardwareFrames(8);
-                veyra::log::info("source-file", "D3D11VA decode active (HEVC/interlaced compatibility; NT-handle surfaces shared to D3D12)");
-            } else {
-                veyra::log::warn("source-file", "D3D11VA open failed; falling back to software decode (explicit)");
-            }
+            decoderOpen = openD3D11Decoder(params, interlaced);
         } else {
             decoderOpen = decoder_.openD3D12VA(params, demuxer_.videoTimeBaseNum(),
                 demuxer_.videoTimeBaseDen(),
@@ -1319,7 +1331,17 @@ readAgain:   // a damaged picture was dropped (corrupt policy WaitKeyframe): fet
                 // the same damaged-picture policy applies before the picture reaches the filter.
                 if(damaged&&!keepDamagedPicture(frame))continue;
                 const auto* surface=decoder_.usingD3D11Frames()?&decoder_.hardwareSurface():nullptr;
-                const bool topFirst=forceTopFieldFirst(frame);
+                if(!deinterlacer_.active()&&decoder_.hardwareActive()&&!decoder_.usingD3D11Frames()){
+                    // Probed progressive, so D3D12VA is open and nothing repeats the bottom
+                    // edge (#47, #362). A file goes back to this picture with D3D11VA. A
+                    // network session or a stream without timestamps cannot, it changes
+                    // over at the next keyframe.
+                    if(demuxer_.shared()||!demuxer_.seekable()||
+                            framePts(frame,decoder_.frameTimeBaseNum(),decoder_.frameTimeBaseDen(),startTimeUs_).isUnknown())d3d11vaAtKeyframe_=true;
+                    else if(reopenDecoder(false,true))continue;
+                    else{errorMessage_=L"视频解码失败，已停止处理，请检查源文件是否损坏";return SourceReadStatus::Error;}
+                }
+                const auto topFirst=sentTopFieldFirst(frame);
                 if(!deinterlacer_.active()){
                     AVRational rate{demuxer_.nominalRateNum(),demuxer_.nominalRateDen()};
                     if(demuxer_.averageFps()>0)rate=av_d2q(demuxer_.averageFps(),1000000);
@@ -1430,6 +1452,10 @@ readAgain:   // a damaged picture was dropped (corrupt policy WaitKeyframe): fet
         // decoder has one frame of head start; otherwise the decoded EL frame lags
         // the base frame and stale residuals land on the picture.
         lastFrameHadEnhancementLayer = feedEnhancementLayer(packet);
+        if (d3d11vaAtKeyframe_ && (packet->flags & AV_PKT_FLAG_KEY) && !reopenDecoder(false, false)) {
+            errorMessage_ = L"视频解码失败，已停止处理，请检查源文件是否损坏";
+            return SourceReadStatus::Error;
+        }
         noteFieldPacket(packet);
         if (!decoder_.sendPacket(packet)) {
             if (tolerant_ && tolerateDecoderError()) {
@@ -2117,7 +2143,8 @@ void MediaFileSource::closeFieldParser()
     pictureStarts_.fill({});
     pictureStartNext_ = 0;
     openField_ = AV_PICTURE_STRUCTURE_UNKNOWN;
-    lastPairTopFirst_ = topFirstLogged_ = false;
+    lastPairTopFirst_.reset();
+    fieldOrderLogged_ = false;
 }
 
 void MediaFileSource::noteFieldPacket(const AVPacket* packet)
@@ -2152,13 +2179,13 @@ MediaFileSource::PictureStart& MediaFileSource::lastPictureStart()
     return pictureStarts_[(pictureStartNext_ + pictureStarts_.size() - 1) % pictureStarts_.size()];
 }
 
-// A field pair goes top field first when its first packet is a top field.
-// Frame pictures keep their flag (FFmpeg reads it from pic_struct), a stream
-// without timestamps follows the latest packet, and a picture whose packet is
-// not known follows the last field pair.
-bool MediaFileSource::forceTopFieldFirst(const AVFrame* frame)
+// Whether a field pair goes top field first: the way the stream sends it. Frame
+// pictures keep their flag (FFmpeg reads it from pic_struct), a stream without
+// timestamps follows the latest packet, and a picture whose packet is not known
+// follows the last field pair.
+std::optional<bool> MediaFileSource::sentTopFieldFirst(const AVFrame* frame)
 {
-    if (!fieldParser_ || (frame->flags & AV_FRAME_FLAG_TOP_FIELD_FIRST)) return false;
+    if (!fieldParser_) return {};
     int structure = AV_PICTURE_STRUCTURE_UNKNOWN;
     if (frame->pts == AV_NOPTS_VALUE) {
         structure = lastPictureStart().structure;
@@ -2168,11 +2195,13 @@ bool MediaFileSource::forceTopFieldFirst(const AVFrame* frame)
             if (start.pts == frame->pts) { structure = start.structure; break; }
         }
     }
-    if (structure == AV_PICTURE_STRUCTURE_FRAME) return false;
+    if (structure == AV_PICTURE_STRUCTURE_FRAME) return {};
     if (structure != AV_PICTURE_STRUCTURE_UNKNOWN) lastPairTopFirst_ = structure == AV_PICTURE_STRUCTURE_TOP_FIELD;
-    if (lastPairTopFirst_ && !topFirstLogged_) {
-        topFirstLogged_ = true;
-        veyra::log::info("deinterlace", "H.264 pictures say bottom field first, the stream sends the top field first: deinterlacing top field first");
+    const bool flagged = (frame->flags & AV_FRAME_FLAG_TOP_FIELD_FIRST) != 0;
+    if (lastPairTopFirst_.value_or(flagged) != flagged && !fieldOrderLogged_) {
+        fieldOrderLogged_ = true;
+        veyra::log::info("deinterlace", std::format("H.264 pictures say {} field first, the stream sends the {} field first: deinterlacing in the order sent",
+            flagged ? "top" : "bottom", flagged ? "bottom" : "top"));
     }
     return lastPairTopFirst_;
 }

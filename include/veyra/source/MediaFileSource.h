@@ -76,6 +76,12 @@ public:
 private:
     pipeline::ColorDescription parseColor(const AVCodecParameters* params) const;
     bool fallbackToSoftware(std::string_view reason);
+    bool openD3D11Decoder(const AVCodecParameters* params, bool interlaced);
+    // Software or D3D11VA. seekBack: resume after the last delivered frame.
+    bool reopenDecoder(bool software, bool seekBack);
+    ID3D12Device* d3d12Device_ = nullptr;   // borrowed from SourceOpenDesc
+    uint64_t d3d12AdapterLuid_ = 0;
+    bool d3d11vaAtKeyframe_ = false;
     void beginDiscontinuity();
     void resetCorruptionState();
     void startKeyframeWait();
@@ -184,12 +190,13 @@ private:
     std::array<PictureStart,64> pictureStarts_{};
     size_t pictureStartNext_=0;
     int openField_=0,openFieldOrderCount_=0;   // first field still waiting for its second one
-    bool lastPairTopFirst_=false,topFirstLogged_=false;
+    std::optional<bool> lastPairTopFirst_;
+    bool fieldOrderLogged_=false;
     void openFieldParser(const AVCodecParameters* params);
     void closeFieldParser();
     PictureStart& lastPictureStart();
     void noteFieldPacket(const AVPacket* packet);
-    bool forceTopFieldFirst(const AVFrame* frame);
+    std::optional<bool> sentTopFieldFirst(const AVFrame* frame);
     pipeline::DoviFrameInfo doviFrameInfo{};   // Dolby Vision L1 (RPU), invalid unless present
     // Damaged data tolerance (network sources, MPEG-TS) and buffering reads.
     bool nonBlocking_=false,tolerant_=false,waitKeyframe_=false,pendingDiscontinuity_=false;

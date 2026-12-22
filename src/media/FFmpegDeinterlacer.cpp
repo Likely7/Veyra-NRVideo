@@ -95,7 +95,7 @@ bool resolveDxgiColorSpace(const AVFrame& frame, DXGI_FORMAT format, DXGI_COLOR_
     }
 }
 
-bool supportsEdgeExtension(const AVFrame& frame, const HardwareSurfaceView& surface, int fpsNum, int fpsDen, bool topFieldFirst)
+bool supportsEdgeExtension(const AVFrame& frame, const HardwareSurfaceView& surface, int fpsNum, int fpsDen, std::optional<bool> topFieldFirst)
 {
     if (!surface.texture || !surface.edgeExtendedHeight || frame.width <= 0 || frame.height <= 0 ||
         surface.edgeExtendedHeight <= UINT(frame.height) ||
@@ -118,7 +118,7 @@ bool supportsEdgeExtension(const AVFrame& frame, const HardwareSurfaceView& surf
     D3D12_FEATURE_DATA_VIDEO_PROCESS_SUPPORT support{};
     const D3D12_VIDEO_FORMAT format{dxgiFormat, colorSpace};
     support.InputSample = {UINT(frame.width), UINT(frame.height), format};
-    support.InputFieldType = (topFieldFirst || (frame.flags & AV_FRAME_FLAG_TOP_FIELD_FIRST))
+    support.InputFieldType = topFieldFirst.value_or((frame.flags & AV_FRAME_FLAG_TOP_FIELD_FIRST) != 0)
         ? D3D12_VIDEO_FIELD_TYPE_INTERLACED_TOP_FIELD_FIRST : D3D12_VIDEO_FIELD_TYPE_INTERLACED_BOTTOM_FIELD_FIRST;
     support.InputFrameRate = {UINT(std::max(1, fpsNum)), UINT(std::max(1, fpsDen))};
     support.OutputFormat = format;
@@ -151,11 +151,11 @@ struct FFmpegDeinterlacer::Impl {
     int visibleHeight=0, extendedHeight=0;
     AVFrame* lastInput=nullptr;
     bool discardWarmup=false, draining=false;
-    AVFrame* input(const AVFrame* frame,const HardwareSurfaceView* surface,bool topFieldFirst){
+    AVFrame* input(const AVFrame* frame,const HardwareSurfaceView* surface,std::optional<bool> topFieldFirst){
         if(!frame)return nullptr;
         auto* copy=av_frame_clone(frame);
         if(copy&&copy->pts==AV_NOPTS_VALUE)copy->pts=copy->best_effort_timestamp!=AV_NOPTS_VALUE?copy->best_effort_timestamp:copy->pkt_dts;
-        if(copy&&topFieldFirst)copy->flags|=AV_FRAME_FLAG_TOP_FIELD_FIRST;
+        if(copy&&topFieldFirst)copy->flags=*topFieldFirst?copy->flags|AV_FRAME_FLAG_TOP_FIELD_FIRST:copy->flags&~AV_FRAME_FLAG_TOP_FIELD_FIRST;
         if(!copy||frame->format!=AV_PIX_FMT_D3D11)return copy;
         if(!surface||!surface->texture||!surface->waitFence){av_frame_free(&copy);return nullptr;}
         if (extendedHeight) copy->height=extendedHeight;
@@ -203,7 +203,7 @@ bool FFmpegDeinterlacer::available(){
 }
 FFmpegDeinterlacer::FFmpegDeinterlacer():impl_(std::make_unique<Impl>()){}
 FFmpegDeinterlacer::~FFmpegDeinterlacer(){close();}
-bool FFmpegDeinterlacer::open(const AVFrame* frame,const HardwareSurfaceView* surface,int num,int den,int fpsNum,int fpsDen,bool topFieldFirst){
+bool FFmpegDeinterlacer::open(const AVFrame* frame,const HardwareSurfaceView* surface,int num,int den,int fpsNum,int fpsDen,std::optional<bool> topFieldFirst){
     close();
 #ifdef VEYRA_HAS_AVFILTER_HEADERS
     auto& a=api();auto& i=*impl_;
@@ -251,14 +251,15 @@ bool FFmpegDeinterlacer::open(const AVFrame* frame,const HardwareSurfaceView* su
         log::info("deinterlace",std::format("replicating bottom edge for NVIDIA NV12 video processing: {} to {} rows",
             i.visibleHeight,i.extendedHeight));
     }
+    const bool flagged=(frame->flags&AV_FRAME_FLAG_TOP_FIELD_FIRST)!=0;
     log::info("deinterlace",std::format("method={} fieldRate=true inputFps={}/{} outputTimeBase={}/{} topFieldFirst={} gpuPixelReadbacks=0",
-        i.path,fpsNum,fpsDen,i.num,i.den,topFieldFirst?"forced":(frame->flags&AV_FRAME_FLAG_TOP_FIELD_FIRST)?"flag":"no"));
+        i.path,fpsNum,fpsDen,i.num,i.den,flagged==topFieldFirst.value_or(flagged)?(flagged?"flag":"no"):flagged?"forced-no":"forced"));
     return true;
 #else
     return false;
 #endif
 }
-int FFmpegDeinterlacer::push(const AVFrame* frame,const HardwareSurfaceView* surface,bool topFieldFirst){
+int FFmpegDeinterlacer::push(const AVFrame* frame,const HardwareSurfaceView* surface,std::optional<bool> topFieldFirst){
 #ifdef VEYRA_HAS_AVFILTER_HEADERS
     auto& i=*impl_;if(!i.source)return AVERROR(EINVAL);
     if (frame && i.extendedHeight && (!surface || surface->edgeExtendedHeight!=uint32_t(i.extendedHeight))) {
