@@ -150,8 +150,8 @@ struct FFmpegDeinterlacer::Impl {
     int64_t observedPictureTicks=0;
     int visibleHeight=0, extendedHeight=0;
     AVFrame* lastInput=nullptr;
-    bool discardWarmup=false, draining=false, topFieldFirst=false;
-    AVFrame* input(const AVFrame* frame,const HardwareSurfaceView* surface){
+    bool discardWarmup=false, draining=false;
+    AVFrame* input(const AVFrame* frame,const HardwareSurfaceView* surface,bool topFieldFirst){
         if(!frame)return nullptr;
         auto* copy=av_frame_clone(frame);
         if(copy&&copy->pts==AV_NOPTS_VALUE)copy->pts=copy->best_effort_timestamp!=AV_NOPTS_VALUE?copy->best_effort_timestamp:copy->pkt_dts;
@@ -208,7 +208,6 @@ bool FFmpegDeinterlacer::open(const AVFrame* frame,const HardwareSurfaceView* su
 #ifdef VEYRA_HAS_AVFILTER_HEADERS
     auto& a=api();auto& i=*impl_;
     if(!a.ready||!frame||num<=0||den<=0)return false;
-    i.topFieldFirst=topFieldFirst;
     if (frame->format==AV_PIX_FMT_D3D11 && surface && supportsEdgeExtension(*frame,*surface,fpsNum,fpsDen,topFieldFirst)) {
         i.visibleHeight=frame->height;
         i.extendedHeight=int(surface->edgeExtendedHeight);
@@ -216,7 +215,7 @@ bool FFmpegDeinterlacer::open(const AVFrame* frame,const HardwareSurfaceView* su
         // Keep the input clocks intact and remove its one-field warmup.
         i.discardWarmup=true;
     }
-    auto* input=i.input(frame,surface);if(!input)return false;
+    auto* input=i.input(frame,surface,topFieldFirst);if(!input)return false;
     i.graph=a.avfilter_graph_alloc();
     if(!i.graph){av_frame_free(&input);return false;}
     const auto sar=input->sample_aspect_ratio.num>0&&input->sample_aspect_ratio.den>0?input->sample_aspect_ratio:AVRational{1,1};
@@ -253,19 +252,19 @@ bool FFmpegDeinterlacer::open(const AVFrame* frame,const HardwareSurfaceView* su
             i.visibleHeight,i.extendedHeight));
     }
     log::info("deinterlace",std::format("method={} fieldRate=true inputFps={}/{} outputTimeBase={}/{} topFieldFirst={} gpuPixelReadbacks=0",
-        i.path,fpsNum,fpsDen,i.num,i.den,i.topFieldFirst?"forced":(frame->flags&AV_FRAME_FLAG_TOP_FIELD_FIRST)?"flag":"no"));
+        i.path,fpsNum,fpsDen,i.num,i.den,topFieldFirst?"forced":(frame->flags&AV_FRAME_FLAG_TOP_FIELD_FIRST)?"flag":"no"));
     return true;
 #else
     return false;
 #endif
 }
-int FFmpegDeinterlacer::push(const AVFrame* frame,const HardwareSurfaceView* surface){
+int FFmpegDeinterlacer::push(const AVFrame* frame,const HardwareSurfaceView* surface,bool topFieldFirst){
 #ifdef VEYRA_HAS_AVFILTER_HEADERS
     auto& i=*impl_;if(!i.source)return AVERROR(EINVAL);
     if (frame && i.extendedHeight && (!surface || surface->edgeExtendedHeight!=uint32_t(i.extendedHeight))) {
         return AVERROR_INVALIDDATA;
     }
-    auto* input=i.input(frame,surface);if(frame&&!input)return AVERROR(ENOMEM);
+    auto* input=i.input(frame,surface,topFieldFirst);if(frame&&!input)return AVERROR(ENOMEM);
     if(input&&i.clocks.size()>=32){av_frame_free(&input);return AVERROR(ENOBUFS);}
     Impl::Clock clock{};
     if(input){
@@ -372,7 +371,7 @@ const std::string& FFmpegDeinterlacer::path()const{return impl_->path;}
 void FFmpegDeinterlacer::close(){
 #ifdef VEYRA_HAS_AVFILTER_HEADERS
     auto& i=*impl_;av_frame_free(&i.output);
-    av_frame_free(&i.lastInput);i.discardWarmup=i.draining=i.topFieldFirst=false;
+    av_frame_free(&i.lastInput);i.discardWarmup=i.draining=false;
     if(i.graph)api().avfilter_graph_free(&i.graph);
     av_buffer_unref(&i.bridgeFrames);i.source=i.sink=nullptr;
     i.clocks.clear();i.inputTimeBase={};i.inputRate={};

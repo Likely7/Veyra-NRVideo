@@ -11,9 +11,10 @@ public:
     static bool available();
     FFmpegDeinterlacer();
     ~FFmpegDeinterlacer();
-    // topFieldFirst: deinterlace every picture top field first, whatever its flag says.
+    // topFieldFirst: the first picture goes top field first (see push).
     bool open(const AVFrame*,const HardwareSurfaceView*,int tbNum,int tbDen,int fpsNum,int fpsDen,bool topFieldFirst=false);
-    int push(const AVFrame*,const HardwareSurfaceView* = nullptr);
+    // topFieldFirst: deinterlace this picture top field first, whatever its flag says.
+    int push(const AVFrame*,const HardwareSurfaceView* = nullptr,bool topFieldFirst=false);
     int receive(const AVFrame**);
     int timeBaseNum()const;
     double observedPictureRate()const;

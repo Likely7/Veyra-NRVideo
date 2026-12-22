@@ -883,7 +883,7 @@ bool MediaFileSource::open(const SourceOpenDesc& desc)
     elFromStream_ = false;
     path_ = desc.path;
     cancelled_ = desc.cancelled;
-    deinterlaceEnabled_=desc.deinterlace;filterDraining_=false;h264TopFieldFirst_=false;
+    deinterlaceEnabled_=desc.deinterlace;filterDraining_=false;closeFieldParser();
     preferHardwareDecode_ = desc.preferHardwareDecode && desc.d3d12Device != nullptr && desc.d3d12Queue != nullptr;
     requireHardwareDecode_ = desc.requireHardwareDecode;
     nonBlocking_ = desc.nonBlocking;
@@ -922,9 +922,8 @@ bool MediaFileSource::open(const SourceOpenDesc& desc)
         desc.preferHardwareDecode ? 1 : 0, desc.d3d12Device ? 1 : 0));
     // Field-coded H.264 whose two fields share one picture order count, with
     // picture timing SEI (CCTV-13 HD, #362): FFmpeg then flags every picture
-    // bottom field first without looking at which field came first. The
-    // parser saw that order, and the stream's display order is its coding order.
-    h264TopFieldFirst_ = params->codec_id == AV_CODEC_ID_H264 && params->field_order == AV_FIELD_TT;
+    // bottom field first without looking at which field came first.
+    if (params->codec_id == AV_CODEC_ID_H264 && deinterlaceEnabled_) openFieldParser(params);
 
     bool decoderOpen = false;
     if (desc.preferHardwareDecode && desc.d3d12Device != nullptr && desc.d3d12Queue != nullptr) {
@@ -1246,21 +1245,18 @@ readAgain:   // a damaged picture was dropped (corrupt policy WaitKeyframe): fet
                 // the same damaged-picture policy applies before the picture reaches the filter.
                 if(damaged&&!keepDamagedPicture(frame))continue;
                 const auto* surface=decoder_.usingD3D11Frames()?&decoder_.hardwareSurface():nullptr;
+                const bool topFirst=forceTopFieldFirst(frame);
                 if(!deinterlacer_.active()){
                     AVRational rate{demuxer_.nominalRateNum(),demuxer_.nominalRateDen()};
                     if(demuxer_.averageFps()>0)rate=av_d2q(demuxer_.averageFps(),1000000);
                     if(frame->duration>0)av_reduce(&rate.num,&rate.den,decoder_.frameTimeBaseDen(),frame->duration*decoder_.frameTimeBaseNum(),INT_MAX);
-                    // Only when the first picture contradicts the stream; a stream
-                    // whose pictures say top first keeps following their flags.
-                    const bool topFirst=h264TopFieldFirst_&&!(frame->flags&AV_FRAME_FLAG_TOP_FIELD_FIRST);
-                    if(topFirst)log::info("deinterlace","H.264 pictures say bottom field first, the stream sends the top field first: deinterlacing top field first");
                     if(!deinterlacer_.open(frame,surface,decoder_.frameTimeBaseNum(),decoder_.frameTimeBaseDen(),rate.num,rate.den,topFirst)){
                         errorMessage_=L"去隔行组件不可用或不支持当前格式；请关闭去隔行或改用软解";return SourceReadStatus::Error;
                     }
                     info_.deinterlaced=true;info_.deinterlacePath=deinterlacer_.path();
                     info_.averageFps=av_q2d(rate)*2;info_.nominalRateNum=rate.num*2;info_.nominalRateDen=rate.den;
                 }
-                const int result=deinterlacer_.push(frame,surface);
+                const int result=deinterlacer_.push(frame,surface,topFirst);
                 if(result<0){log::error("deinterlace",std::format("filter push failed code={}",result));errorMessage_=L"去隔行处理失败，请查看诊断";return SourceReadStatus::Error;}
                 continue;
             }
@@ -1360,6 +1356,7 @@ readAgain:   // a damaged picture was dropped (corrupt policy WaitKeyframe): fet
         // decoder has one frame of head start; otherwise the decoded EL frame lags
         // the base frame and stale residuals land on the picture.
         lastFrameHadEnhancementLayer = feedEnhancementLayer(packet);
+        noteFieldPacket(packet);
         if (!decoder_.sendPacket(packet)) {
             if (tolerant_ && tolerateDecoderError()) {
                 continue;
@@ -1880,6 +1877,7 @@ void MediaFileSource::decodeAhead()
         decodeAheadError_ = L"源视频包含损坏数据，已停止处理";
         return;
     }
+    noteFieldPacket(packet);
     if (!decoder_.sendPacket(packet)) { decodeAheadSoftwareFallback_ = true; return; }
     if (!decodeAheadLogged_) {
         decodeAheadLogged_ = true;
@@ -2025,6 +2023,68 @@ bool MediaFileSource::seek(const pipeline::Rational& targetSeconds)
     return true;
 }
 
+void MediaFileSource::openFieldParser(const AVCodecParameters* params)
+{
+    closeFieldParser();
+    fieldParser_ = av_parser_init(AV_CODEC_ID_H264);
+    fieldParserContext_ = avcodec_alloc_context3(nullptr);
+    if (!fieldParser_ || !fieldParserContext_ || avcodec_parameters_to_context(fieldParserContext_, params) < 0) {
+        closeFieldParser();
+        return;
+    }
+    fieldParser_->flags |= PARSER_FLAG_COMPLETE_FRAMES;   // one packet holds one picture or one field
+}
+
+void MediaFileSource::closeFieldParser()
+{
+    if (fieldParser_) av_parser_close(fieldParser_);
+    fieldParser_ = nullptr;
+    avcodec_free_context(&fieldParserContext_);
+    pictureStarts_.fill({});
+    pictureStartNext_ = 0;
+    openField_ = AV_PICTURE_STRUCTURE_UNKNOWN;
+    lastPairTopFirst_ = topFirstLogged_ = false;
+}
+
+void MediaFileSource::noteFieldPacket(const AVPacket* packet)
+{
+    if (!fieldParser_ || !packet || !packet->data || packet->size <= 0) return;
+    uint8_t* picture = nullptr;
+    int pictureSize = 0;
+    av_parser_parse2(fieldParser_, fieldParserContext_, &picture, &pictureSize, packet->data, packet->size,
+        AV_NOPTS_VALUE, AV_NOPTS_VALUE, 0);
+    const int structure = fieldParser_->picture_structure;
+    if (structure == AV_PICTURE_STRUCTURE_UNKNOWN) return;
+    // Only the first field of a pair counts: the second one may carry a PTS
+    // that belongs to another picture. A keyframe always starts a pair.
+    const bool second = openField_ != AV_PICTURE_STRUCTURE_UNKNOWN && structure != AV_PICTURE_STRUCTURE_FRAME &&
+        structure != openField_ && !(packet->flags & AV_PKT_FLAG_KEY);
+    openField_ = second || structure == AV_PICTURE_STRUCTURE_FRAME ? AV_PICTURE_STRUCTURE_UNKNOWN : structure;
+    if (!second && packet->pts != AV_NOPTS_VALUE)
+        pictureStarts_[pictureStartNext_++ % pictureStarts_.size()] = {packet->pts, structure};
+}
+
+// A field pair goes top field first when its first packet is a top field.
+// Frame pictures keep their flag (FFmpeg reads it from pic_struct), and a
+// picture whose packet is not known follows the last field pair.
+bool MediaFileSource::forceTopFieldFirst(const AVFrame* frame)
+{
+    if (!fieldParser_ || (frame->flags & AV_FRAME_FLAG_TOP_FIELD_FIRST)) return false;
+    int structure = AV_PICTURE_STRUCTURE_UNKNOWN;
+    if (frame->pts != AV_NOPTS_VALUE) {
+        for (const auto& start : pictureStarts_) {
+            if (start.pts == frame->pts) { structure = start.structure; break; }
+        }
+    }
+    if (structure == AV_PICTURE_STRUCTURE_FRAME) return false;
+    if (structure != AV_PICTURE_STRUCTURE_UNKNOWN) lastPairTopFirst_ = structure == AV_PICTURE_STRUCTURE_TOP_FIELD;
+    if (lastPairTopFirst_ && !topFirstLogged_) {
+        topFirstLogged_ = true;
+        veyra::log::info("deinterlace", "H.264 pictures say bottom field first, the stream sends the top field first: deinterlacing top field first");
+    }
+    return lastPairTopFirst_;
+}
+
 void MediaFileSource::close() noexcept
 {
     errorMessage_.clear();
@@ -2032,6 +2092,7 @@ void MediaFileSource::close() noexcept
     decodeAheadSoftwareFallback_ = false;
     decodeAheadLogged_ = false;
     deinterlacer_.close();filterDraining_=false;
+    closeFieldParser();
     closeEnhancementLayer();       // Custom (P5): release the EL decoder and its frame
     closeEnhancementSplitter();    // Custom (P7): and the bitstream filter feeding it
     for (auto& entry : elByPts_) av_frame_free(&entry.second);

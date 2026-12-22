@@ -192,7 +192,7 @@ int wmain(int argc,wchar_t** argv){
                 for(int y=0;ok&&y<48;++y)memset(input->data[0]+ptrdiff_t(y)*input->linesize[0],40+10*(2*i+(y&1)),72);
                 for(unsigned plane=1;ok&&plane<3;++plane)memset(input->data[plane],128,size_t(input->linesize[plane])*24);
                 if(ok&&!i)ok=filter.open(input,nullptr,1,90000,25,1,topFieldFirst);
-                if(ok){ok=filter.push(input)>=0;receive();}
+                if(ok){ok=filter.push(input,nullptr,topFieldFirst)>=0;receive();}
             }
             if(ok){ok=filter.push(nullptr)>=0;receive();}
             av_frame_free(&input);

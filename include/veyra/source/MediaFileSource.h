@@ -10,9 +10,15 @@
 // Forward declaration: the RPU parsed by libdovi from the EL stream (see the
 // elDoviMeta_ member). FFmpeg owns the struct layout; only a pointer is stored here.
 struct AVDOVIMetadata;
+struct AVCodecContext;
+struct AVCodecParameters;
+struct AVCodecParserContext;
+struct AVFrame;
+struct AVPacket;
 
 #include "veyra/pipeline/DoviCm4.h"   // creative anchors from libdovi
 
+#include <array>
 #include <chrono>
 #include <cstdint>
 #include <memory>
@@ -169,8 +175,20 @@ private:
     void drainElFrames();
     void closeEnhancementLayer();
     bool deinterlaceEnabled_=true,filterDraining_=false;
-    // H.264 whose parser saw the top field of each pair first (#362).
-    bool h264TopFieldFirst_=false;
+    // Field-coded H.264 (#362): FFmpeg flags its pictures bottom field first
+    // whatever the stream sends. A parser notes which field each pair starts
+    // with; a decoded picture keeps the PTS of its first field's packet.
+    AVCodecParserContext* fieldParser_=nullptr;
+    AVCodecContext* fieldParserContext_=nullptr;
+    struct PictureStart{int64_t pts=INT64_MIN;int structure=0;};
+    std::array<PictureStart,64> pictureStarts_{};
+    size_t pictureStartNext_=0;
+    int openField_=0;   // first field still waiting for its second one
+    bool lastPairTopFirst_=false,topFirstLogged_=false;
+    void openFieldParser(const AVCodecParameters* params);
+    void closeFieldParser();
+    void noteFieldPacket(const AVPacket* packet);
+    bool forceTopFieldFirst(const AVFrame* frame);
     pipeline::DoviFrameInfo doviFrameInfo{};   // Dolby Vision L1 (RPU), invalid unless present
     // Damaged data tolerance (network sources, MPEG-TS) and buffering reads.
     bool nonBlocking_=false,tolerant_=false,waitKeyframe_=false,pendingDiscontinuity_=false;
