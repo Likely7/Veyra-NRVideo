@@ -102,28 +102,30 @@ float smartSrHdrWhiteOverride() {
     }
     return 0.0f;
 }
-// The render extent smart SR settled on for a capture, shared by the graphs of the
-// process: a settings change builds a new graph for the same capture, and the console's
+// The render extent smart SR settled on for a source, shared by the graphs of the
+// process: a settings change builds a new graph for the same source, and the console's
 // render height does not change with it. Starting over there left smart SR off until a
 // picture with enough detail came (2026-12-19). inUse goes to the next graph while a probe voted
-// for it in the last kSmartSrHandOverSeconds; known, the last height settled on, stays after
-// a drop and counts in smartSrVote while a probe met the start rules for it in the last
-// kSmartSrRecallSeconds.
+// for it, or a graph ended with it, in the last kSmartSrHandOverSeconds; known, the last
+// height settled on, stays after a drop and counts in smartSrVote while a probe met the start
+// rules for it in the last kSmartSrRecallSeconds. white: of the HDR10 proxy, as inUse.
 struct SmartSrMemory {
-    uint32_t srcW=0,srcH=0;bool hdr=false;
+    uint32_t srcW=0,srcH=0;bool hdr=false;std::wstring source;
     SmartSrTarget inUse,known;
-    std::chrono::steady_clock::time_point inUseAt{},knownAt{};
+    float white=0;
+    std::chrono::steady_clock::time_point inUseAt{},knownAt{},whiteAt{};
+    bool of(uint32_t w,uint32_t h,bool hdrInput,const std::wstring& name)const{return srcW==w&&srcH==h&&hdr==hdrInput&&source==name;}
 };
 std::mutex smartSrMemoryMutex;
 SmartSrMemory smartSrMemory;
-// Probe statistics, then the SmartSrWhite bins and SmartSrKnots' columns and widths
+// Probe statistics, then the SmartSrWhite bins and SmartSrKnots' columns, widths and steps
 // behind them (read back together).
 constexpr uint64_t kSmartSrWhiteOffset=uint64_t(kSmartSrProbes)*kSmartSrProbeRows*16;
 constexpr uint64_t kSmartSrKnotsOffset=kSmartSrWhiteOffset+kSmartSrWhiteBins*4;
 constexpr uint32_t smartSrKnotColumns(uint32_t sourceWidth){return (sourceWidth+3)/4;}  // elements of four floats
 constexpr uint32_t smartSrKnotWidths(uint32_t sourceWidth){return sourceWidth/8+1;}     // widths 0 .. sourceWidth/2
 constexpr uint64_t smartSrStatsBytes(uint32_t sourceWidth){
-    return kSmartSrKnotsOffset+uint64_t(smartSrKnotColumns(sourceWidth)+smartSrKnotWidths(sourceWidth))*16;
+    return kSmartSrKnotsOffset+uint64_t(2*smartSrKnotColumns(sourceWidth)+smartSrKnotWidths(sourceWidth))*16;
 }
 std::wstring resolveVsr183Directory(const std::wstring& runtimeAbsPath) {
     static const bool legacyVfx = GetEnvironmentVariableW(L"VEYRA_TEST_VFX_SR_LEGACY", nullptr, 0) > 0;
@@ -990,7 +992,7 @@ bool EnhanceGraph::initialize(const EnhanceGraphDesc& desc, const std::atomic<bo
     // SR has to read the converted source itself (describeStages keeps it so).
     const uint32_t smartQuality=finalVideoSrQuality(desc_);
     const bool smartFamily=engine::ngxVideoSr(smartQuality)||(vsr183Native_&&engine::vfxVideoSr(smartQuality));
-    const bool smartRuns=desc.smartSr&&!desc.dualSr&&!(desc.hdrInput&&!desc.hdrWorking())&&!srPrescaleActive()&&!srResolveActive()&&
+    const bool smartRuns=desc.smartSr&&!desc.dualSr&&!(desc.hdrInput&&!(desc.hdrWorking()&&desc.hdrPq))&&!srPrescaleActive()&&!srResolveActive()&&
         !desc.nrBeforeSr&&!desc.sourcePostActive()&&smartFamily;
     const bool videoRestore=(vsr183Native_&&nativeDeblur)||(!desc.stillImage&&engine::ngxVideoSr(desc.videoSrQuality))||smartRuns;
     srEnabled_ = desc.enableSr && (srcW_ != workW_ || srcH_ != workH_ || videoRestore || srPrescaleActive() || srResolveActive());
@@ -1001,7 +1003,7 @@ bool EnhanceGraph::initialize(const EnhanceGraphDesc& desc, const std::atomic<bo
     // no longer what the source's scaler enlarged.
     smartSrAuto_=smartSrSettled_=false;smartSrX_={};smartSrY_={};smartSrW_=smartSrH_=0;smartSrProbeAxes_.clear();smartSrHdrWhite_=smartSrHdrWhiteLogged_=0;smartSrHdrWhiteAuto_=false;
     smartSrScaler_=SmartSrScaler::Bilinear;smartSrLimited_=false;
-    smartSrProbeFrames_=smartSrProbeCount_=0;smartSrProbeTarget_={};smartSrProbeStreak_=0;smartSrMoving_={};smartSrMovingLogged_=false;smartSrMoves_=smartSrAbove_=0;smartSrVerdict_={};smartSrKnots_={};smartSrProbeCursor_=0;
+    smartSrProbeFrames_=kSmartSrProbeInterval;smartSrProbeCount_=0;smartSrVotes_={};smartSrMovingLogged_=false;smartSrMoves_=smartSrAbove_=0;smartSrVerdict_={};smartSrKnots_={};smartSrProbeCursor_=0;
     smartSrKeptVotes_=smartSrNoneVotes_=smartSrOtherVotes_=smartSrFlatProbes_=0;
     if(desc.smartSrBlocked)veyra::log::info("smart-sr","not running: a stage ahead of SR changes the picture (NR, denoise, anti-aliasing or beauty)");
     if(desc.smartSr&&!smartFamily&&engine::vfxVideoSr(smartQuality))
@@ -1014,9 +1016,15 @@ bool EnhanceGraph::initialize(const EnhanceGraphDesc& desc, const std::atomic<bo
         // The proxy, and the render on SDR, go in 10 bits on native 1.8.3.0: in 8 bits the
         // rounding left a 0.75-0.86 nit sd pattern on the flat HDR10 page.
         videoSr10Bit_=vsr183Native_;
+        SmartSrMemory memory;
+        {
+            std::lock_guard lock(smartSrMemoryMutex);
+            if(smartSrMemory.of(srcW_,srcH_,desc.hdrInput,desc.sourceName))memory=smartSrMemory;
+        }
+        const auto recent=[now=std::chrono::steady_clock::now()](auto at){return now-at<=std::chrono::seconds(kSmartSrHandOverSeconds);};
         if(desc.hdrWorking()){
-            const float fixedWhite=smartSrHdrWhiteOverride();
-            smartSrHdrWhiteAuto_=!(fixedWhite>0.0f);smartSrHdrWhite_=smartSrHdrWhiteLogged_=smartSrHdrWhiteAuto_?kSmartSrHdrWhite:fixedWhite;
+            const float fixedWhite=smartSrHdrWhiteOverride(),startWhite=memory.white>0.0f&&recent(memory.whiteAt)?memory.white:kSmartSrHdrWhite;
+            smartSrHdrWhiteAuto_=!(fixedWhite>0.0f);smartSrHdrWhite_=smartSrHdrWhiteLogged_=smartSrHdrWhiteAuto_?startWhite:fixedWhite;
             hdrVideoSrPq10_=false;
             veyra::log::info("smart-sr",smartSrHdrWhiteAuto_
                 ?std::format("HDR10 through the {}-bit sRGB proxy, linear to 0.9 of a white that follows the picture ({:.0f}-{:.0f} nits)",
@@ -1024,32 +1032,27 @@ bool EnhanceGraph::initialize(const EnhanceGraphDesc& desc, const std::atomic<bo
                 :std::format("HDR10 through the {}-bit sRGB proxy, linear to {:.0f} nits (white {:.0f}, fixed by VEYRA_TEST_SMART_SR_HDR_WHITE)",
                     videoSr10Bit_?10:8,smartSrHdrWhite_*0.9f,smartSrHdrWhite_));
         }
+        // Heights the descale can take. A source without any (a film cut to 1608 lines) needs
+        // no probes: it is no enlargement smart SR could undo.
         uint32_t candidates=0;
-        for(const uint32_t h:kSmartSrCandidates){
-            const auto e=smartSrRenderExtent({srcW_,srcH_},h);
-            smartSrProbeAxes_.push_back(e.valid()?smartSrInverseAxis(srcW_,e.width):SmartSrAxis{});
-            candidates+=e.valid();
-        }
-        const auto half=smartSrRenderExtent({srcW_,srcH_},srcH_/2);
-        smartSrProbeAxes_.push_back(half.valid()&&half.height*2==srcH_?smartSrInverseAxis(srcW_,half.width,SmartSrScaler::Aligned2x):SmartSrAxis{});
-        for(const uint32_t height:kSmartSrCandidates){
+        for(const uint32_t h:kSmartSrCandidates)candidates+=smartSrFits({srcW_,srcH_},smartSrRenderExtent({srcW_,srcH_},h));
+        smartSrSettled_=!candidates;
+        const auto probeAxis=[&](uint32_t height,SmartSrScaler scaler){
             const auto e=smartSrRenderExtent({srcW_,srcH_},height);
-            smartSrProbeAxes_.push_back(e.valid()?smartSrInverseAxis(srcW_,e.width,SmartSrScaler::Lanczos2):SmartSrAxis{});
-        }
+            const uint32_t width=candidates&&e.valid()?smartSrProbeWidth(srcW_,e.width):0;
+            return width?smartSrInverseAxis(srcW_,width,scaler):SmartSrAxis{};
+        };
+        for(const uint32_t h:kSmartSrCandidates)smartSrProbeAxes_.push_back(probeAxis(h,SmartSrScaler::Bilinear));
+        const auto half=smartSrRenderExtent({srcW_,srcH_},srcH_/2);
+        smartSrProbeAxes_.push_back(candidates&&half.valid()&&half.height*2==srcH_?smartSrInverseAxis(srcW_,half.width,SmartSrScaler::Aligned2x):SmartSrAxis{});
+        for(const uint32_t h:kSmartSrCandidates)smartSrProbeAxes_.push_back(probeAxis(h,SmartSrScaler::Lanczos2));
         veyra::log::info("smart-sr",std::format("auto: {} candidate heights, bilinear and sharp{}, {} rows every {} frames, source={}x{} work={}x{} coding={}; {} until {} equal verdicts",
             candidates,smartSrProbeAxes_[kSmartSrAlignedProbe].taps.empty()?"":", aligned 2x",kSmartSrProbeRows,kSmartSrProbeInterval,srcW_,srcH_,workW_,workH_,desc.hdrInput?"PQ (HDR10)":"sRGB",
             desc.smartSrNativeCopy?"pass-through":"whole-source SR",kSmartSrProbeStreak));
-        SmartSrTarget recalled;
-        {
-            std::lock_guard lock(smartSrMemoryMutex);
-            const auto& m=smartSrMemory;
-            if(m.srcW==srcW_&&m.srcH==srcH_&&m.hdr==desc.hdrInput&&
-               std::chrono::steady_clock::now()-m.inUseAt<=std::chrono::seconds(kSmartSrHandOverSeconds))recalled=m.inUse;
-        }
-        recalled=smartSrWithin(recalled,desc_.smartSrLimit);
+        const SmartSrTarget recalled=smartSrWithin(recent(memory.inUseAt)?memory.inUse:SmartSrTarget{},desc_.smartSrLimit);
         if(recalled.height&&applySmartSrTarget(recalled)){
             smartSrSettled_=true;
-            veyra::log::info("smart-sr",std::format("auto: render {}x{}{} from the previous graph of this capture",
+            veyra::log::info("smart-sr",std::format("auto: render {}x{}{} from the previous graph of this source",
                 smartSrW_,smartSrH_,smartSrScalerLabel(smartSrScaler_)));
         }
     }
@@ -3847,7 +3850,7 @@ bool EnhanceGraph::createViews()
             if(smartSrKnotsReady_){
                 stagedSrv(srStageInput(),DXGI_FORMAT_R16G16B16A16_FLOAT,smartSrKnotsPass_,0);
                 D3D12_UNORDERED_ACCESS_VIEW_DESC knots=stats;
-                knots.Buffer.FirstElement=kSmartSrKnotsOffset/16;knots.Buffer.NumElements=smartSrKnotColumns(srcW_)+smartSrKnotWidths(srcW_);
+                knots.Buffer.FirstElement=kSmartSrKnotsOffset/16;knots.Buffer.NumElements=2*smartSrKnotColumns(srcW_)+smartSrKnotWidths(srcW_);
                 context_.device()->CreateUnorderedAccessView(smartSrProbeStats_.Get(),nullptr,&knots,cpu(smartSrKnotsPass_,1));
             }
             if(smartSrHdrWhiteAuto_){
@@ -5080,9 +5083,12 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
     // Double SR reduces the first AI result in linear light before the second pass.
     auto reduceFirstSr=[&]{
         if(!srPrescaled_)return;
+        ++smartSrProbeFrames_;
         if(smartRuns&&!smartSrProbePending_){
             if(reset)smartSrProbeCursor_=0;
-            const bool startNew=smartSrProbeCursor_==0&&(smartSrProbeFrames_++%kSmartSrProbeInterval==0);
+            // Until the first verdict one round follows the other.
+            const bool startNew=smartSrProbeCursor_==0&&(!smartSrSettled_||smartSrProbeFrames_>=kSmartSrProbeInterval);
+            if(startNew)smartSrProbeFrames_=0;
             if(startNew||smartSrProbeCursor_>0){
                 // Time-sliced render detection on the linear source: run 3 candidates per
                 // frame to eliminate periodic 45-candidate GPU spikes. Each candidate records
@@ -5146,7 +5152,7 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
                 static const uint32_t legacySmartSrReduce = GetEnvironmentVariableW(L"VEYRA_TEST_SMART_SR_LEGACY", nullptr, 0) > 0 ? 1u : 0u;
                 for(uint32_t phase=0;phase<axis.q;++phase){
                     std::array<uint32_t,kSmartSrConstants> c{};
-                    c[0]=axis.highLength;c[1]=across;c[2]=axis.lowLength;c[3]=vertical;c[4]=phase;c[5]=axis.q;c[6]=axis.p;c[7]=(vertical?2u:1u)|(smartDomain?4u:0u)|(smartSrLimited_||smartSrScaler_==SmartSrScaler::Lanczos2?8u:0u)|(smartSrScaler_==SmartSrScaler::Aligned2x?16u:0u);c[8]=legacySmartSrReduce;
+                    c[0]=axis.highLength;c[1]=across;c[2]=axis.lowLength;c[3]=vertical;c[4]=phase;c[5]=axis.q;c[6]=axis.p;c[7]=(vertical?2u:1u)|(smartDomain?4u:0u)|(smartSrLimited_||(smartSrScaler_==SmartSrScaler::Lanczos2&&2*smartSrH_<=srcH_)?8u:smartSrScaler_==SmartSrScaler::Lanczos2?32u:0u)|(smartSrScaler_==SmartSrScaler::Aligned2x?16u:0u);c[8]=legacySmartSrReduce;
                     std::memcpy(&c[12],axis.taps[phase].data(),sizeof(float)*kSmartSrTaps);
                     smartSrPass_.bind(list,reinterpret_cast<const float*>(c.data()),gpuHandleOf(smartSrPass_,srv).ptr,gpuHandleOf(smartSrPass_,uav).ptr);
                     const uint32_t count=(axis.lowLength-phase+axis.q-1)/axis.q;
@@ -7123,8 +7129,9 @@ bool EnhanceGraph::applySettings(const engine::EnhancementSettings& s,const Enha
     if(desc_.smartSrLimit!=s.smartSrLimit){
         // Applies at once: a height above the new limit stops here, one it now allows is
         // taken after three more votes.
-        desc_.smartSrLimit=s.smartSrLimit;smartSrProbeStreak_=0;smartSrMoving_={};
-        if(smartSrAuto_&&!smartSrWithin({smartSrH_},desc_.smartSrLimit).height){smartSrAbove_=smartSrH_;applySmartSrTarget({});}
+        desc_.smartSrLimit=s.smartSrLimit;smartSrVotes_={};
+        if(smartSrH_&&!smartSrWithin({smartSrH_},desc_.smartSrLimit).height){smartSrAbove_=smartSrH_;applySmartSrTarget({});}
+        else if(smartSrAbove_&&smartSrWithin({smartSrAbove_},desc_.smartSrLimit).height){smartSrAbove_=0;smartSrSettled_=false;}
     }
     desc_.nisSharpness=float(s.nisSharpness)*0.01f;
     for(auto& nis:nisSr_)if(nis)nis->setSharpness(desc_.nisSharpness);
@@ -7286,6 +7293,12 @@ void EnhanceGraph::collectSmartSrProbe(){
     if(!smartSrProbeFence_)smartSrProbeFence_=ring_->lastSignaledValue();
     if(ring_->fence()->GetCompletedValue()<smartSrProbeFence_)return;
     smartSrProbePending_=false;smartSrProbeFence_=0;
+    const auto now=std::chrono::steady_clock::now();
+    // Under smartSrMemoryMutex.
+    const auto memoryOfSource=[&]()->SmartSrMemory&{
+        if(!smartSrMemory.of(srcW_,srcH_,desc_.hdrInput,desc_.sourceName))smartSrMemory=SmartSrMemory{srcW_,srcH_,desc_.hdrInput,desc_.sourceName};
+        return smartSrMemory;
+    };
     constexpr size_t n=kSmartSrCandidates.size();
     std::vector<float> stats(kSmartSrProbes*kSmartSrProbeRows*4);
     std::array<uint32_t,kSmartSrWhiteBins> whiteBins{};
@@ -7295,9 +7308,12 @@ void EnhanceGraph::collectSmartSrProbe(){
     std::memcpy(whiteBins.data(),static_cast<const uint8_t*>(mapped)+kSmartSrWhiteOffset,sizeof(whiteBins));
     smartSrKnots_=smartSrKnotsReady_?smartSrFindKnots(reinterpret_cast<const float*>(static_cast<const uint8_t*>(mapped)+
         kSmartSrKnotsOffset+uint64_t(smartSrKnotColumns(srcW_))*16),{srcW_,srcH_}):SmartSrKnots{};
+    const bool pixelArt=smartSrKnotsReady_&&smartSrPixelArt(reinterpret_cast<const float*>(static_cast<const uint8_t*>(mapped)+
+        kSmartSrKnotsOffset+uint64_t(smartSrKnotColumns(srcW_)+smartSrKnotWidths(srcW_))*16),srcW_);
     const D3D12_RANGE none{0,0};smartSrProbeReadback_->Unmap(0,&none);
     if(smartSrHdrWhiteAuto_){
         smartSrHdrWhite_=smartSrHdrWhiteStep(smartSrHdrWhite_,smartSrHdrWhiteTarget(whiteBins.data(),whiteBins.size()));
+        {std::lock_guard lock(smartSrMemoryMutex);auto& m=memoryOfSource();m.white=smartSrHdrWhite_;m.whiteAt=now;}
         if(smartSrHdrWhite_>smartSrHdrWhiteLogged_*1.2f||smartSrHdrWhite_<smartSrHdrWhiteLogged_/1.2f){
             veyra::log::info("smart-sr",std::format("HDR10 white {:.0f} nits (linear to {:.0f})",smartSrHdrWhite_,smartSrHdrWhite_*0.9f));
             smartSrHdrWhiteLogged_=smartSrHdrWhite_;
@@ -7345,21 +7361,20 @@ void EnhanceGraph::collectSmartSrProbe(){
     SmartSrErrors sharp{};
     for(size_t i=0;i<sharp.size();++i)sharp[i]=errorOf(kSmartSrSharpProbe+i);
     smartSrVerdict_=smartSrDecide(errors,errorOf(kSmartSrAlignedProbe),srcH_/2,sharp);
+    if(pixelArt){smartSrVerdict_={};smartSrKnots_={};}  // as it is
     // Only a spatial upscale is re-rendered; native and reconstructed frames keep the ordinary
     // SR. A weak fit at the height in use (a dark picture) counts for it.
-    // The height this capture last settled on also counts (SmartSrMemory).
+    // The height this source last settled on also counts (SmartSrMemory).
     const SmartSrTarget current{smartSrH_,smartSrScaler_,smartSrLimited_};
-    const auto now=std::chrono::steady_clock::now();
     SmartSrTarget known;
     {
         std::lock_guard lock(smartSrMemoryMutex);
-        auto& m=smartSrMemory;
-        if(m.srcW!=srcW_||m.srcH!=srcH_||m.hdr!=desc_.hdrInput)m=SmartSrMemory{srcW_,srcH_,desc_.hdrInput};
+        auto& m=memoryOfSource();
         if(m.known.height&&smartSrVerdict_.spatial&&smartSrVerdict_.height==m.known.height&&smartSrVerdict_.scaler==m.known.scaler)m.knownAt=now;
         if(now-m.knownAt<=std::chrono::seconds(kSmartSrRecallSeconds))known=m.known;
     }
     bool quiet=false;
-    if(current.height){
+    if(current.height&&!pixelArt){
         const size_t c=smartSrProbeOf(current.height,current.scaler);
         quiet=c<kSmartSrProbes&&smartSrQuiet(stats.data()+c*kSmartSrProbeRows*4,srcW_);
     }
@@ -7367,40 +7382,39 @@ void EnhanceGraph::collectSmartSrProbe(){
     // found: the render height; target: what smart SR does with it, nothing above the limit.
     const SmartSrTarget found=smartSrVote(smartSrVerdict_,current,known,quiet,nearest);
     const SmartSrTarget target=smartSrWithin(found,desc_.smartSrLimit);
-    if(current.height&&target==current){std::lock_guard lock(smartSrMemoryMutex);smartSrMemory.inUseAt=now;}
-    ++(!target.height?smartSrNoneVotes_:target==current?smartSrKeptVotes_:smartSrOtherVotes_);
+    const bool kept=current.height&&target.height==current.height&&target.scaler==current.scaler;
+    if(kept){std::lock_guard lock(smartSrMemoryMutex);memoryOfSource().inUseAt=now;}
+    ++(!target.height?smartSrNoneVotes_:kept?smartSrKeptVotes_:smartSrOtherVotes_);
     report();
-    smartSrProbeStreak_=found==smartSrProbeTarget_?smartSrProbeStreak_+1:1;
-    smartSrProbeTarget_=found;
     const auto use=[&](SmartSrTarget render){
         const SmartSrTarget next=smartSrWithin(render,desc_.smartSrLimit);
         smartSrSettled_=true;smartSrAbove_=next.height?0:render.height;
         if(next!=current)applySmartSrTarget(next);  // where it cannot, the whole source
         std::lock_guard lock(smartSrMemoryMutex);
-        auto& m=smartSrMemory;
+        auto& m=memoryOfSource();
         m.inUse=smartSrW_?next:SmartSrTarget{};m.inUseAt=now;
-        if(m.inUse.height){m.known=m.inUse;m.knownAt=now;}
+        if(m.inUse.height&&(m.inUse.height!=m.known.height||m.inUse.scaler!=m.known.scaler))m.knownAt=now;  // else as voted, above
+        if(m.inUse.height)m.known=m.inUse;
     };
+    const auto action=smartSrVotes_.add(found,current);
+    if(!action.act)return;
     // Dynamic resolution: follow it instead of waiting for equal votes (SmartSrMovingVotes).
     // A picture that goes above the limit now and then is passed through meanwhile.
-    smartSrMoving_.add(found,current);
-    if(const SmartSrTarget moving=found.height?smartSrMoving_.height():SmartSrTarget{};moving.height){
-        if(smartSrWithin(moving,desc_.smartSrLimit)==current&&(current.height||smartSrAbove_))return;
-        use(moving);++smartSrMoves_;
+    if(action.moving){
+        if(smartSrWithin(action.target,desc_.smartSrLimit)==current&&(current.height||smartSrAbove_))return;
+        use(action.target);++smartSrMoves_;
         // One line when it starts; the probe summary counts the rest.
         if(!smartSrMovingLogged_)veyra::log::info("smart-sr",std::format("auto: render {}x{}, the render height keeps changing (now {:.0f} lines, knots {:.2f}) and is followed",
             smartSrW_,smartSrH_,smartSrKnots_.height,smartSrKnots_.strength));
         smartSrMovingLogged_=true;
         return;
     }
-    if(smartSrProbeStreak_!=smartSrVotesNeeded(found,current))return;  // act, and log, once per settled verdict
-    use(found);smartSrMovingLogged_=false;
-    if(!found.height)smartSrMoving_={};
+    use(action.target);smartSrMovingLogged_=false;
     veyra::log::info("smart-sr",std::format("auto: {}{} ({}knee x{:.1f} notch x{:.1f}, {} equal probes)",
         smartSrW_?std::format("render {}x{}{}",smartSrW_,smartSrH_,smartSrScalerLabel(smartSrScaler_)):std::string(desc_.smartSrNativeCopy?"pass-through":"whole-source SR"),
         smartSrAbove_?std::format(", render {} lines above the limit of {}",smartSrAbove_,desc_.smartSrLimit):std::string{},
-        smartSrW_&&target==nearest?std::format("nearest to {:.0f} lines, knots {:.2f}, ",smartSrKnots_.height,smartSrKnots_.strength):std::string{},
-        smartSrVerdict_.knee,smartSrVerdict_.notch,smartSrProbeStreak_));
+        smartSrW_&&smartSrLimited_?std::format("nearest to {:.0f} lines, knots {:.2f}, ",smartSrKnots_.height,smartSrKnots_.strength):std::string{},
+        smartSrVerdict_.knee,smartSrVerdict_.notch,smartSrVotes_.streak));
 }
 
 // Descales to this render height from now on (0: the whole source); false where the
@@ -7422,6 +7436,14 @@ void EnhanceGraph::shutdown()
     pausedNrCacheValid_=pausedNrResidualOnly_=false;pausedNrFrame_=nullptr;
     lastAppliedSettings_.reset();pausedNrSettings_.reset();
     if (!hasGraphState_ && !initialized_ && !coreHost_ && !nrAdapter_ && !nvof_) return;
+    if(smartSrAuto_){
+        // A paused picture gets no votes: what is in use still goes to the next graph.
+        std::lock_guard lock(smartSrMemoryMutex);
+        if(smartSrMemory.of(srcW_,srcH_,desc_.hdrInput,desc_.sourceName)){
+            smartSrMemory.whiteAt=std::chrono::steady_clock::now();
+            if(smartSrW_&&smartSrMemory.inUse.height==smartSrH_)smartSrMemory.inUseAt=smartSrMemory.whiteAt;
+        }
+    }
     bool queueDrained = true;
     bool deviceAlive = false;
     uint32_t removedReason = 0;

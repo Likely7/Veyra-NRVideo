@@ -1365,8 +1365,8 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                 displayQueryFailed=!queried.has_value();
                 return active;
             };
-            pipeline::EnhanceGraphDesc gd;gd.sourceWidth=width;gd.sourceHeight=height;gd.hdrInput=!isImage&&activeSource->info().color.isHdrPath();
-            {const auto& sourceColor=activeSource->info().color;
+            pipeline::EnhanceGraphDesc gd;gd.sourceWidth=width;gd.sourceHeight=height;gd.hdrInput=!isImage&&activeSource->info().color.isHdrPath();gd.sourceName=path;
+            {const auto& sourceColor=activeSource->info().color;gd.hdrPq=sourceColor.transfer==pipeline::TransferFunction::PQ&&!sourceColor.scRgb;
     const unsigned sourceMastering=hdrMetadataNits(sourceColor.hdrMasteringPeakNits);
     const unsigned sourceCll=hdrMetadataNits(sourceColor.hdrMaxCllNits);
     const unsigned sourceFall=hdrMetadataNits(sourceColor.hdrMaxFallNits);
@@ -4354,7 +4354,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                     std::wstring resizeSafetyWarning;
                     guardPreviewDeblur(options,gd,resizeSafetyWarning);
                     const auto resizeSourceColor=networkHdrChanged?pkt.colorInfo:activeSource->info().color;
-                    gd.hdrInput=!isImage&&resizeSourceColor.isHdrPath();gd.hdrOutput=options.settings.useHdrPreview(gd.hdrInput,displayHdrActive());
+                    gd.hdrInput=!isImage&&resizeSourceColor.isHdrPath();gd.hdrPq=resizeSourceColor.transfer==pipeline::TransferFunction::PQ&&!resizeSourceColor.scRgb;gd.hdrOutput=options.settings.useHdrPreview(gd.hdrInput,displayHdrActive());
                     const unsigned resizeMastering=hdrMetadataNits(resizeSourceColor.hdrMasteringPeakNits);
                     const unsigned resizeCll=hdrMetadataNits(resizeSourceColor.hdrMaxCllNits);
                     const unsigned resizeFall=hdrMetadataNits(resizeSourceColor.hdrMaxFallNits);

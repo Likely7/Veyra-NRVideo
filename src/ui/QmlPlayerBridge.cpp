@@ -791,6 +791,8 @@ QmlPlayerBridge::QmlPlayerBridge(engine::EngineController& engine, std::filesyst
                 prevSnap.captureSampledBlack != s.captureSampledBlack || prevSnap.captureDriverWaitMs != s.captureDriverWaitMs ||
                 prevSnap.vramFullscreenUnsafe != s.vramFullscreenUnsafe || prevSnap.fgBudgetLimited != s.fgBudgetLimited ||
                 prevSnap.smartSrWidth != s.smartSrWidth || prevSnap.smartSrHeight != s.smartSrHeight || prevSnap.smartSrAboveLimit != s.smartSrAboveLimit || prevSnap.smartSrSettled != s.smartSrSettled ||
+                prevSnap.smartSrActive != s.smartSrActive || prevSnap.smartSrBlocked != s.smartSrBlocked ||
+                prevSnap.metrics.resolution.settingsRevision != s.metrics.resolution.settingsRevision ||
                 prevSnap.network.active != s.network.active || prevSnap.network.state != s.network.state ||
                 prevSnap.network.timeshiftEnabled != s.network.timeshiftEnabled || prevSnap.network.live != s.network.live ||
                 std::abs(prevSnap.duration - s.duration) > 0.05 ||

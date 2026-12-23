@@ -6,10 +6,12 @@
 // Stage 1: their cosine sum at every width up to half the source; element 0 is the total.
 // The sum at source width - w is the one at w with the opposite sign, so these cover all.
 // A bilinear enlargement from that width comes out close to minus the total.
+// Stage 0 also leaves the squared steps to the next column, behind the widths
+// (smartSrPixelArt).
 #include "SmartSrCoding.hlsli"
 
 Texture2D<float4> sourceTex : register(t0);    // linear SR stage input
-RWStructuredBuffer<float4> knots : register(u0); // columns, then widths; 4 per element
+RWStructuredBuffer<float4> knots : register(u0); // columns, widths, then steps; 4 per element
 
 cbuffer SmartSrKnotsConstants : register(b0)
 {
@@ -31,7 +33,7 @@ void main(uint3 id : SV_DispatchThreadID)
             return;
         }
         const int last = int(sourceWidth) - 1;
-        float4 sum = 0.0;
+        float4 sum = 0.0, steps = 0.0;
         for (uint r = 0; r < rows; ++r) {
             const uint y = rowBase + (r * rowSpan) / rows;  // pipeline/SmartSr.h smartSrProbeRow
             float v[6];
@@ -41,7 +43,10 @@ void main(uint3 id : SV_DispatchThreadID)
             }
             const float4 d = float4(v[0] + v[2], v[1] + v[3], v[2] + v[4], v[3] + v[5]) - 2.0 * float4(v[1], v[2], v[3], v[4]);
             sum += d * d;
+            const float4 e = float4(v[2], v[3], v[4], v[5]) - float4(v[1], v[2], v[3], v[4]);
+            steps += e * e;
         }
+        knots[columns + sourceWidth / 8 + 1 + id.x] = steps;
         knots[id.x] = select(and(four > 0u, four < uint(last)), sum, 0.0);  // no neighbour past the edges
         return;
     }

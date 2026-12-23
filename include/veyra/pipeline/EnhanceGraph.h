@@ -174,6 +174,8 @@ struct EnhanceGraphDesc {
     // (smartSrNativeCopy, the skip of uncompressed sources) and anything else keeps SR.
     // smartSrBlocked: asked for, but a stage ahead of SR changes the picture.
     bool smartSr=false,smartSrNativeCopy=false,smartSrBlocked=false;
+    bool hdrPq=true;             // of an HDR input: PQ, not HLG or linear float (smart SR runs on PQ only)
+    std::wstring sourceName;     // path or device: what smart SR found holds for this source only
     uint32_t firstSrWidth=0,firstSrHeight=0,dualSrQuality=engine::kDefaultVideoSrQuality;
     uint32_t finalSrQuality()const{return dualSr?dualSrQuality:videoSrQuality;}
     bool firstSrEnlarges()const{return firstSrWidth!=sourceWidth||firstSrHeight!=sourceHeight;}
@@ -1162,10 +1164,8 @@ private:
     bool smartSrProbePending_ = false;            // recorded, not collected yet
     size_t smartSrProbeCursor_ = 0;               // time-sliced candidate batch cursor
     uint64_t smartSrProbeFence_ = 0;              // ring fence value that covers it (0: not known yet)
-    uint64_t smartSrProbeFrames_ = 0, smartSrProbeCount_ = 0;
-    SmartSrTarget smartSrProbeTarget_{};
-    uint32_t smartSrProbeStreak_ = 0;
-    SmartSrMovingVotes smartSrMoving_{};         // dynamic resolution
+    uint64_t smartSrProbeFrames_ = 0, smartSrProbeCount_ = 0; // frames since the last probe round began
+    SmartSrVotes smartSrVotes_{};
     bool smartSrMovingLogged_ = false;
     uint32_t smartSrAbove_ = 0;                  // render height found above desc_.smartSrLimit
     uint32_t smartSrMoves_ = 0;                  // extent changes it made since the last report

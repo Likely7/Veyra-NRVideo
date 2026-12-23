@@ -6,6 +6,7 @@
 #include <cstdlib>
 #include <limits>
 #include <numeric>
+#include <optional>
 #include <vector>
 #include "veyra/pipeline/ResolutionPlan.h"
 
@@ -87,6 +88,21 @@ inline constexpr uint32_t kSmartSrTaps=28;
 inline constexpr int kSmartSrTapOrigin=14;     // taps start at centre - 14
 inline constexpr uint32_t kSmartSrConstants=40; // SmartSrReduce.hlsl: 9 uints, 3 pad, 28 taps
 inline constexpr uint32_t kSmartSrMaxPhases=16; // one dispatch per phase; a larger q is not descaled
+inline constexpr uint32_t kSmartSrProbePhases=32; // nor probed above this one: 16:9 sources have at most 15
+inline constexpr uint32_t smartSrPhases(uint32_t high,uint32_t low){return low/std::gcd(high,low);}
+// Whether the descale can take this source back to a render extent.
+inline bool smartSrFits(Extent source,Extent render){
+    return render.valid()&&smartSrPhases(source.width,render.width)<=kSmartSrMaxPhases&&
+        smartSrPhases(source.height,render.height)<=kSmartSrMaxPhases;
+}
+// The width probed for a render width: its own, or where that has too many phases (sources
+// that are not 16:9 had up to 900 for each height) the nearest one with few. No descale to it
+// follows, but the verdict on the heights beside it needs its residual. 0: none near.
+inline uint32_t smartSrProbeWidth(uint32_t source,uint32_t width){
+    for(uint32_t d=0;d*64<=width;++d)for(const uint32_t w:{width-d,width+d})
+        if(w&&w<source&&smartSrPhases(source,w)<=kSmartSrProbePhases)return w;
+    return 0;
+}
 struct SmartSrAxis {
     uint32_t highLength=0,lowLength=0,p=0,q=0;  // p source samples per q render samples
     SmartSrScaler scaler=SmartSrScaler::Bilinear;
@@ -141,7 +157,7 @@ inline SmartSrAxis smartSrAlignedInverseAxis(uint32_t high){
 }
 inline SmartSrAxis smartSrLanczosInverseAxis(uint32_t high,uint32_t low){
     SmartSrAxis axis;
-    if(low<4*kSmartSrReach)return axis;
+    if(low<4*kSmartSrReach||smartSrPhases(high,low)>kSmartSrProbePhases)return axis;
     const uint32_t g=std::gcd(high,low);
     axis.highLength=high;axis.lowLength=low;axis.p=high/g;axis.q=low/g;axis.scaler=SmartSrScaler::Lanczos2;
     for(uint32_t phase=0;phase<axis.q;++phase){
@@ -159,7 +175,7 @@ inline SmartSrAxis smartSrLanczosInverseAxis(uint32_t high,uint32_t low){
 }
 inline SmartSrAxis smartSrInverseAxis(uint32_t high,uint32_t low,SmartSrScaler scaler=SmartSrScaler::Bilinear){
     SmartSrAxis axis;
-    if(!low||low>=high)return axis;
+    if(!low||low>=high||smartSrPhases(high,low)>kSmartSrProbePhases)return axis;
     if(scaler==SmartSrScaler::Aligned2x)return high==2*low?smartSrAlignedInverseAxis(high):axis;
     if(scaler==SmartSrScaler::Lanczos2)return smartSrLanczosInverseAxis(high,low);
     const uint32_t g=std::gcd(high,low);
@@ -284,8 +300,10 @@ inline SmartSrVerdict smartSrDecideCurve(const SmartSrErrors& errors){
     SmartSrVerdict v;constexpr size_t n=kSmartSrCandidates.size();
     double best=-1e30;size_t at=n;
     for(size_t i=0;i+1<n;++i){
-        if(!(errors[i+1]<=0.02)||!std::isfinite(errors[i]))continue;  // the fit at the render height stays under 2%
-        const double rise=std::log10(std::max(errors[i],1e-7))-std::log10(std::max(errors[i+1],1e-7));
+        if(!(errors[i+1]<=0.02))continue;  // the fit at the render height stays under 2%
+        size_t below=i;while(below&&!std::isfinite(errors[below]))--below;  // not probed: smartSrProbeWidth found no width
+        if(!std::isfinite(errors[below]))continue;
+        const double rise=std::log10(std::max(errors[below],1e-7))-std::log10(std::max(errors[i+1],1e-7));
         if(rise>best){best=rise;at=i;}
     }
     if(at==n)return v;
@@ -379,7 +397,8 @@ inline SmartSrTarget smartSrVote(const SmartSrVerdict& v,SmartSrTarget current,S
                                  SmartSrTarget nearest={}){
     if(nearest.height&&(!v.spatial||v.height*2>=nearest.height*3))return nearest;
     for(const SmartSrTarget held:{current,known})
-        if(held.height&&v.fit==held.height&&v.scaler==held.scaler&&v.knee>=kSmartSrKeepKnee)return held;
+        if(held.height&&v.fit==held.height&&v.scaler==held.scaler&&v.knee>=kSmartSrKeepKnee)
+            return {held.height,held.scaler,held.limited&&!v.spatial};  // start rules met: the render has exactly this height
     if(v.spatial)return {v.height,v.scaler};
     return quiet?current:SmartSrTarget{};
 }
@@ -416,6 +435,20 @@ inline SmartSrKnots smartSrFindKnots(const float* bins,Extent source){
         if(uint64_t(source.width-w)*27<=uint64_t(source.width)*25)take(source.width-w,-strength);
     }
     return k;
+}
+// Pixel art enlarged by repeating samples (3 to 16 times): its columns step at every k-th one
+// only. steps[x]: squared steps from column x to the next. It looks like a smooth enlargement
+// from the mirrored width (three times: 1440 of 2160 lines, knee x7-12; six times: 1800,
+// x340-410), and undoing that spoils its pixels. Repeated twice it never met the start rules,
+// while a smooth 1080-line render has two thirds of its steps at every second column as well.
+inline bool smartSrPixelArt(const float* steps,uint32_t width){
+    const double total=std::accumulate(steps,steps+width,0.0);
+    for(uint32_t k=3;k<=16;++k){
+        if(width%k)continue;
+        double at=0.0;for(uint32_t x=k-1;x<width;x+=k)at+=steps[x];
+        if(total>0.0&&at>=0.9*total)return true;
+    }
+    return false;
 }
 // Strength needed to start. Up to half the source height sharp bilinear pictures have at
 // least 0.59 (10 bits), bicubic and Lanczos at most 0.52, 600 lines with native text on 5 %
@@ -486,6 +519,31 @@ struct SmartSrMovingVotes {
         uint32_t highest=0;
         for(size_t i=0;i<kHighest;++i)highest=std::max(highest,last[i].height);
         return {highest,SmartSrScaler::Bilinear,true};  // most frames have another height
+    }
+};
+// What smart SR does with the votes of one graph, probe after probe: the extent follows equal
+// votes, and moving ones under dynamic resolution. Votes for one height and scaler are equal
+// whether the render has exactly that height or one near it (limited): around a candidate
+// dynamic resolution gives both in turn. limited changes once three votes in a row say so.
+struct SmartSrVotes {
+    struct Action { bool act=false,moving=false; SmartSrTarget target{}; };
+    SmartSrMovingVotes moving{};
+    SmartSrTarget last{};
+    uint32_t streak=0,limitedVotes=0;    // limitedVotes: of the last three equal ones, newest in bit 0
+    std::optional<SmartSrTarget> done{}; // what this streak was acted on with
+    Action add(SmartSrTarget vote,SmartSrTarget current){
+        if(vote.height!=last.height||vote.scaler!=last.scaler){streak=limitedVotes=0;done.reset();}
+        ++streak;limitedVotes=((limitedVotes<<1)|uint32_t(vote.limited))&7u;last=vote;
+        moving.add(vote,current);
+        // After the height stopped moving its equal votes have to settle it again: the moving
+        // rule only knows bilinear and limited.
+        if(const SmartSrTarget m=vote.height?moving.height():SmartSrTarget{};m.height){done.reset();return {true,true,m};}
+        if(streak<smartSrVotesNeeded(vote,current))return {};
+        SmartSrTarget settled=vote;
+        settled.limited=limitedVotes==7u||(limitedVotes&&(!done||done->limited));
+        if(done&&*done==settled)return {};  // act, and log, once per settled verdict
+        done=settled;if(!vote.height)moving={};
+        return {true,false,settled};
     }
 };
 // Source row probed for row r (both probe shaders use the same formula).

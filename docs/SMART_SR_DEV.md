@@ -799,9 +799,9 @@ too low, or smart SR off, for about 3 % more of the time at most.
 
 **Descaling.** The inverse has 28 taps like the others (recovers an interior signal to 9e-6;
 noise gain 0.57 at 540 lines to 1.33 at 2016, below the bilinear inverse at every height). The
-capture has the halos cut off at black, where the inverse overshoots (up to 37 of 1023 codes),
-so the result is kept within the source samples around it, as for a height that is not the
-render's.
+capture has the halos cut off at black, where the inverse overshoots (up to 37 of 1023 codes).
+So the result is kept within the source samples around it, as for a height that is not the
+render's; above half the source only where halos were cut off (see the review of 2026-12-24).
 
 | Title screen, saved frame | before | now |
 | --- | --- | --- |
@@ -887,6 +887,65 @@ the smart SR switch ("智能超分上限").
 
 High bitrate costs more: on the same card quality 19 goes over 16.7 ms from 1440 lines on,
 so 1080 is the limit to pick there.
+
+## Review of the whole path (2026-12-24)
+
+Found by reading the code, by replaying the vote rules outside the app and on synthetic
+pictures. "Test" names the check that covers it now.
+
+| Fault | Now | Test |
+| --- | --- | --- |
+| Source widths with many tap phases (a captured window of 1283x757) wrote past the tap arrays and crashed | An axis with more than 32 phases is empty; `smartSrProbeWidth` probes the nearest width with few phases | unit, `smart-hdr` odd window |
+| 3840x1608 and similar: up to 2860 dispatches in one probe frame, for heights the descale cannot take | Without a height it can take there are no probes | unit |
+| After dynamic resolution the limit, or a wrong scaler, stayed for good | `SmartSrVotes`: equal votes settle the height again | unit |
+| A height whose exact and near votes alternate never started | They count as equal; `limited` changes after three votes in a row | unit |
+| The next source got the height of the one before for up to 30 s | `SmartSrMemory` belongs to one source name | `smart-hdr` kept |
+| A graph built after a pause of more than 30 s started over; the HDR10 white always did | The graph that ends hands both on | not tested |
+| A probe round every 45 frames, not every 30 | The interval counts frames; until the first verdict one round follows the other | `smart-hdr` kept |
+| HLG and scRGB inputs took the path made for PQ | They keep the ordinary SR, and the UI says so | not tested |
+| Pixel art drawn with whole blocks (3, 4, 5, 6, 8 times) was taken for a smooth enlargement from 1440-1800 lines | `smartSrPixelArt`: 90 % of the steps at every k-th column, k from 3. Pictures at hand have at most 69 % | unit, `smart-hdr` pixel art |
+
+**Quality.**
+
+- The weight of dark strokes took the least of each channel among the neighbours. Between two
+  saturated colours (blue on yellow, red on green) that is a near-black of neither side. It
+  now moves towards the darkest neighbour as a whole. Small on the GPU: samples darker than
+  either colour go from 2.1 to 0.7 % (SDR, blue on yellow) and 1.6 to 0.3 % (HDR10, red on
+  green), from 3.6 to 3.1 % on HDR10 blue on yellow. At quality 19 2.3 to 1.6 % (SDR), at 23 no
+  change (2.0 %). The rest comes from RTX Video SR and from colour with half the columns.
+  Test: `smart-hdr` rims.
+- Where the output is no whole multiple of the source (1440 lines to 4K) the console's light
+  was read beside the output pixel, so strokes gained weight on one side. On the
+  GPU the middle of a stroke moved by 0.27-0.41 output samples, now by at most 0.03 (quality 4) and
+  0.12 (19 and 23). Test: `smart-hdr` even.
+- Lanczos-2 pictures were kept within the source samples everywhere. That is only needed where
+  the console cut its halos off, at whatever level it did (HDR10 black arrives as code 64):
+  there three samples in a row are alike (`CutOff` in `SmartSrReduce.hlsl`). Up to
+  half the source the old rule stays, it costs nothing there. Simulated, a drawn page with
+  text, lines and grain, enlarged and rounded to 10 bits; error in codes / edge slope against
+  the render's:
+
+| Render | cut off at | everywhere | nowhere | next to cut-off halos |
+| --- | --- | --- | --- | --- |
+| 1440 | nothing | 3.43 / 97.3 % | 0.44 / 100.0 % | 0.49 / 100.0 % |
+| 1440 | black 64 | 4.84 / 95.3 % | 3.93 / 97.7 % | 3.68 / 97.7 % |
+| 1440 | 0 and white | 6.94 / 96.3 % | 3.28 / 99.3 % | 3.18 / 99.3 % |
+| 1620 | nothing | 6.43 / 96.2 % | 0.49 / 99.9 % | 0.56 / 99.9 % |
+| 1620 | black 64 | 7.24 / 94.2 % | 4.08 / 97.7 % | 3.95 / 97.6 % |
+| 1620 | 0 and white | 12.20 / 95.1 % | 3.47 / 99.3 % | 3.41 / 99.2 % |
+
+On the GPU a sharp 1440 picture is now as close to its render as the bilinear one (error 1.02 and
+1.01 of it, before 1.79 and 1.57; `smart-hdr` sharp). On four rebuilt HDR10 captures the output
+differs from that of the build before by 1.6 ten-bit codes on average at 1440 lines and by 0.2-0.3
+at 720 and 1080.
+
+Played live in HDR10 on 2026-12-24 (Switch 2, 4K output, quality 4): renders of 1080 lines
+(bilinear), 1440 and 720 lines (Lanczos-2) were recognised, without errors in the log. Not played
+with these changes: SDR, qualities 19 and 23, the aligned 2x scaler, and the faults of the table.
+
+**Limits that stay.** Only rows are probed: a picture enlarged in width alone is reduced in height
+as well. Native 4K text hides the render height of the game under it: in simulation one label on
+3 of the 96 rows was enough at 720, 1080 and 1440 lines.
 
 The sections below record the work on the 2.1.1 base (feature/smart-sr), where
 `VEYRA_TEST_SMART_SR_HEIGHT` was the test switch.

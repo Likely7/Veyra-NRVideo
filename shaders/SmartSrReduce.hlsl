@@ -8,6 +8,8 @@
 // Taps: pipeline/SmartSr.h smartSrInverseAxis.
 #include "SmartSrCoding.hlsli"
 
+static const float kSameLevel = 2.0 / 1023.0;
+
 Texture2D<float4> inputTex : register(t0);
 RWTexture2D<float4> outputTex : register(u0);
 
@@ -22,12 +24,43 @@ cbuffer SmartSrConstants : register(b0)
     uint period;        // ... per p source samples
     uint coding;        // bit 0: input is linear, code each tap; bit 1: decode the output to linear;
                         // bit 2: PQ (HDR10) instead of sRGB codes; bit 3: the source was not enlarged
-                        // from exactly this length (smartSrNearest) or its halos were cut off at black
-                        // (Lanczos-2), where the inverse rings: keep the result within the source
-                        // samples up to one render sample away; bit 4: aligned 2x, see HeldChroma
+                        // from exactly this length (smartSrNearest), where the inverse rings: keep
+                        // the result within the source samples up to one render sample away;
+                        // bit 4: aligned 2x, see HeldChroma; bit 5: as bit 3, but only where the
+                        // console cut its halos off (Lanczos-2), see CutOff
     uint legacyDirect;  // 1 forces legacy direct-load path (A/B benchmark switch)
     float4 taps[7];     // 28 taps over source samples centre-14 .. centre+13
 };
+
+// A Lanczos-2 halo cut off at the darkest or brightest level leaves a flat run beside the edge;
+// a whole one is lower or higher than the ground behind it. The level need not be 0: HDR10
+// black came from a Switch 2 as code 64 of 1023. Where three source samples in a row are at the
+// lowest (highest) level in reach, the result is kept above (below) it. Everywhere else the
+// inverse is exact: kept within the source samples there as well, a 1440-line render lost 3 %
+// of its edge slope.
+struct CutOff
+{
+    float4 low, high, atLow, atHigh, runLow, runHigh;
+    void Add(float4 value)
+    {
+        atLow = select(value <= low + kSameLevel, atLow + 1.0, 0.0);
+        atHigh = select(value >= high - kSameLevel, atHigh + 1.0, 0.0);
+        runLow = max(runLow, atLow);
+        runHigh = max(runHigh, atHigh);
+    }
+    float4 Keep(float4 sum)
+    {
+        sum = select(runLow > 2.5, max(sum, low), sum);
+        return select(runHigh > 2.5, min(sum, high), sum);
+    }
+};
+CutOff MakeCutOff(float4 low, float4 high)
+{
+    CutOff c = (CutOff)0;
+    c.low = low;
+    c.high = high;
+    return c;
+}
 
 // The aligned 2x scaler takes a 4:2:2 signal (a console switched to 1080p output): it filters
 // luma only, and holds each colour sample over two render columns. Colour lagged a render pixel
@@ -105,7 +138,7 @@ void main(uint3 id : SV_DispatchThreadID, uint3 gid : SV_GroupID, uint3 gtid : S
             const uint u = baseU + t;
             sum += w * float4(tileR[lineIdx][u], tileG[lineIdx][u], tileB[lineIdx][u], tileA[lineIdx][u]);
         }
-        if ((coding & 8u) != 0) {
+        if ((coding & 40u) != 0) {
             const uint reach = period / phaseCount;
             float4 low = 1e9, high = -1e9;
             for (uint n = 14u - reach; n <= 14u + reach; ++n) {
@@ -114,7 +147,16 @@ void main(uint3 id : SV_DispatchThreadID, uint3 gid : SV_GroupID, uint3 gtid : S
                 low = min(low, value);
                 high = max(high, value);
             }
-            sum = clamp(sum, low, high);
+            if ((coding & 8u) != 0) {
+                sum = clamp(sum, low, high);
+            } else {
+                CutOff cut = MakeCutOff(low, high);
+                for (uint m = 12u - reach; m <= 16u + reach; ++m) {
+                    const uint u = baseU + m;
+                    cut.Add(float4(tileR[lineIdx][u], tileG[lineIdx][u], tileB[lineIdx][u], tileA[lineIdx][u]));
+                }
+                sum = cut.Keep(sum);
+            }
         }
         if ((coding & 16u) != 0) {
             // Tap 13 is source sample 2 * o; 11 and 15 are the render samples beside it.
@@ -148,7 +190,7 @@ void main(uint3 id : SV_DispatchThreadID, uint3 gid : SV_GroupID, uint3 gtid : S
         }
         sum += taps[t >> 2][t & 3] * value;
     }
-    if ((coding & 8u) != 0) {
+    if ((coding & 40u) != 0) {
         const int reach = int(period / phaseCount);
         float4 low = 1e9, high = -1e9;
         for (int n = -reach; n <= reach; ++n) {
@@ -160,7 +202,20 @@ void main(uint3 id : SV_DispatchThreadID, uint3 gid : SV_GroupID, uint3 gtid : S
             low = min(low, value);
             high = max(high, value);
         }
-        sum = clamp(sum, low, high);
+        if ((coding & 8u) != 0) {
+            sum = clamp(sum, low, high);
+        } else {
+            CutOff cut = MakeCutOff(low, high);
+            for (int m = -reach - 2; m <= reach + 2; ++m) {
+                const int s = clamp(centre + m, 0, last);
+                float4 value = vertical != 0 ? inputTex[uint2(k, s)] : inputTex[uint2(s, k)];
+                if ((coding & 1u) != 0) {
+                    value.rgb = SmartSrEncode(value.rgb, domain);
+                }
+                cut.Add(value);
+            }
+            sum = cut.Keep(sum);
+        }
     }
     if ((coding & 16u) != 0) {
         float3 near[3];

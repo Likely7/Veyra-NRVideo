@@ -165,8 +165,17 @@ bool QmlPlayerBridge::smartSrRunning() const { return impl_->snapshot.running &&
 QString QmlPlayerBridge::smartSrStatus() const {
     const auto& s = impl_->snapshot;
     if (s.running && s.smartSrBlocked)
-        return tr("超分前有 NR、降噪、抗锯齿或美颜，智能超分未运行；移到超分之后即可。");
-    if (!s.running || !s.smartSrActive) return {};
+        return tr("超分前有 NR、降噪、抗锯齿或美颜，智能超分未运行；请关闭，或移到超分之后。");
+    if (!s.running) return {};
+    if (!s.smartSrActive) {
+        // Switched on, but the graph cannot run it.
+        const auto& a = s.applied;
+        const auto& plan = s.metrics.resolution;
+        if (!a.sr || !a.smartSr || a.dualSrEnabled || a.srOutput != pipeline::SrOutput::Target || !engine::smartSrVideoSr(a.videoSrQuality) ||
+            s.image || s.applying || !plan.output.valid() || plan.settingsRevision != a.revision) return {};
+        if (!smartSrRunsWith(a.videoSrQuality)) return tr("高码率和强锐化的智能超分需要 RTX Video SDK 1.8.3.0（与 1:1 AI 去模糊相同）");
+        return s.sourceHdr ? tr("智能超分不支持当前片源：仅限 SDR，以及以 HDR 输出的 HDR10。") : QString();
+    }
     if (s.smartSrWidth && s.smartSrHeight)
         return tr("检测到渲染分辨率 %1x%2，按此还原后超分").arg(s.smartSrWidth).arg(s.smartSrHeight);
     if (!s.smartSrSettled) return tr("正在检测渲染分辨率…");

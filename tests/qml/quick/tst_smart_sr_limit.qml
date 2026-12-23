@@ -46,6 +46,19 @@ Item {
             veyra.videoSrQuality = 13
             compare(limit.visible, false)
         }
+        // The 4K notice offers smart SR unless it is on and may run: with a shrink after SR it is
+        // only a switch that does nothing, and one click sets that right.
+        function test_one_click_unless_in_use() {
+            const button = child("sr-oneclick-smart")
+            veyra.srUnscaled4kNotice = true
+            compare(button.visible, true)
+            veyra.smartSr = true
+            compare(button.visible, false)
+            veyra.srOutput = 2
+            compare(button.visible, true)
+            veyra.srOutput = 0
+            veyra.srUnscaled4kNotice = false
+        }
         function test_choices() {
             veyra.smartSr = true
             const limit = child("smart-sr-limit")

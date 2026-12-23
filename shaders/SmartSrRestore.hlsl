@@ -14,10 +14,13 @@ static const float kCodes=proxyWhite>0?80.0/proxyWhite:1;                  // li
 float Luma(float3 c){return dot(c,float3(.2126,.7152,.0722));}
 // The console's light where SR drew the same thing. Compared half a pixel off, the weight below
 // went to the upper left side of every stroke and left a bright rim on the lower right.
-float ConsoleLight(int2 p){
-    float v=Luma(console[p].rgb);
-    if(aligned>0){const int2 q=max(p-1,0);v=(v+Luma(console[int2(q.x,p.y)].rgb)+Luma(console[int2(p.x,q.y)].rgb)+Luma(console[q].rgb))*.25;}
-    return v;
+// The same happened wherever the output is no whole multiple of the source (1440 lines to 4K)
+// and the sample was not taken at the output pixel's centre.
+float ConsoleLight(int2 o,float2 size,float2 outputSize){
+    const float2 pos=(float2(o)+.5)*size/outputSize-.5-(aligned>0?.5:0);
+    const int2 last=int2(size)-1,a=int2(floor(pos)),p=clamp(a,int2(0,0),last),q=clamp(a+1,int2(0,0),last);const float2 f=pos-a;
+    return lerp(lerp(Luma(console[p].rgb),Luma(console[int2(q.x,p.y)].rgb),f.x),
+                lerp(Luma(console[int2(p.x,q.y)].rgb),Luma(console[q].rgb),f.x),f.y);
 }
 float3 Decode(float3 c){return select(c<=.04045,c/12.92,pow((c+.055)/1.055,2.4));}
 float3 Encode(float3 c){const float3 a=abs(c);return sign(c)*select(a<=.0031308,a*12.92,1.055*pow(max(a,1e-9),1/2.4)-.055);}
@@ -72,7 +75,7 @@ float3 ColorAt(int n){return f16tof32(uint3(gColor[n].x&0xffff,gColor[n].x>>16,g
     for(i=index;i<cells;i+=threads){
         const int2 p=int2(i%kSpan,i/kSpan),c=p-(kReach-1),o=clamp(origin+p,int2(0,0),last);
         const float3 v=Restore(o,w,h,sw,sh);
-        gLight[i]=Pack(float2(Luma(v),ConsoleLight(o*int2(cw,ch)/int2(w,h))));
+        gLight[i]=Pack(float2(Luma(v),ConsoleLight(o,float2(cw,ch),float2(w,h))));
         if(all(c>=0)&&all(c<kColor))gColor[c.y*kColor+c.x]=uint2(Pack(v.rg),f32tof16(v.b));
     }
     GroupMemoryBarrierWithGroupSync();
@@ -107,8 +110,14 @@ float3 ColorAt(int n){return f16tof32(uint3(gColor[n].x&0xffff,gColor[n].x>>16,g
     float2 loss=0;for(k=-5;k<=5;++k)loss+=kBlur[abs(k)]*Unpack(gRow[(local.y+kReach+k)*kTile+local.x]);
     const float2 at=(float2(local)+.5)/kNode;const int2 node=int2(at);const float2 f=at-node;const int d=node.y*kNodes+node.x;
     const float dark=lerp(lerp(gDark[d],gDark[d+1],f.x),lerp(gDark[d+kNodes],gDark[d+kNodes+1],f.x),f.y);
+    // The darkest neighbour as a whole: the least of each channel is a colour of neither side,
+    // near-black between blue and yellow or red and green.
     const int n=(local.y+1)*kColor+local.x+1;const float3 c=ColorAt(n);
-    const float3 side=min(min(ColorAt(n-1),ColorAt(n+1)),min(ColorAt(n-kColor),ColorAt(n+kColor)));
-    const float3 corner=min(min(ColorAt(n-kColor-1),ColorAt(n-kColor+1)),min(ColorAt(n+kColor-1),ColorAt(n+kColor+1)));
-    outputTex[id]=float4(lerp(c,min(c,min(side,lerp(c,corner,.7))),saturate(loss.x/max(loss.y,1e-3))*dark),1);
+    float3 darkest=c;float least=Luma(c);
+    for(int y=-1;y<2;++y)for(int x=-1;x<2;++x){
+        const float3 v=x&&y?lerp(c,ColorAt(n+y*kColor+x),.7):ColorAt(n+y*kColor+x);
+        const float light=Luma(v);
+        if(light<least){least=light;darkest=v;}
+    }
+    outputTex[id]=float4(lerp(c,darkest,saturate(loss.x/max(loss.y,1e-3))*dark),1);
 }

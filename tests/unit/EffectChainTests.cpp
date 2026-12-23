@@ -2051,6 +2051,9 @@ static void testSmartSr(){
         for(size_t i=0;i<n;++i)upscaled[i]=i<at(1080)?0.1:1e-4*(1.0+double(i-at(1080)));
         upscaled[at(1152)]=6e-4;
         auto v=pipeline::smartSrDecide(upscaled);
+        // A height without a probe just below (4096x2160: 1584) does not hide the one above it.
+        auto gap=upscaled;gap[at(1080)-1]=std::numeric_limits<double>::quiet_NaN();
+        check(pipeline::smartSrDecide(gap).spatial&&pipeline::smartSrDecide(gap).height==1080,"smart SR: an unmeasured height below the render's does not hide it");
         check(v.height==1080&&v.spatial&&v.knee>100&&v.notch>2,"smart SR: a bilinear 1080p upscale settles at 1080");
         std::array<double,n> native{};
         for(size_t i=0;i<n;++i)native[i]=0.05*std::pow(0.85,double(i));
@@ -2195,6 +2198,62 @@ static void testSmartSr(){
         check(pipeline::smartSrVote(weak,aligned)==aligned&&!pipeline::smartSrVote(weak,bilinear).height&&!pipeline::smartSrVote(weak,{}).height,
               "smart SR: a weak aligned fit holds the aligned scaler only");
         check(pipeline::smartSrVotesNeeded(aligned,bilinear)==pipeline::kSmartSrProbeStreak,"smart SR: the scaler changes like a height does");
+    }
+    {
+        // Probe after probe, as EnhanceGraph::collectSmartSrProbe does it.
+        using pipeline::SmartSrTarget;using pipeline::SmartSrVerdict;using pipeline::SmartSrScaler;
+        struct Play {
+            SmartSrTarget current{},known{};pipeline::SmartSrVotes votes{};uint32_t limit=0,changes=0;
+            void probe(const SmartSrVerdict& v,SmartSrTarget nearest={},uint32_t times=1){
+                for(uint32_t i=0;i<times;++i){
+                    const auto action=votes.add(pipeline::smartSrVote(v,current,known,false,nearest),current);
+                    if(!action.act)continue;
+                    const auto next=pipeline::smartSrWithin(action.target,limit);
+                    changes+=next!=current;current=next;if(current.height)known=current;
+                }
+            }
+        };
+        const auto at=[](uint32_t h,SmartSrScaler scaler=SmartSrScaler::Bilinear){return SmartSrVerdict{h,40.0,20.0,true,h,scaler};};
+        const SmartSrVerdict native{0,1.6,1.0,false,2016},dark{0,2.4,1.2,false,1080};
+        const SmartSrTarget near1080{1080,SmartSrScaler::Bilinear,true},exact1080{1080},sharp1440{1440,SmartSrScaler::Lanczos2};
+        Play settles;for(int i=0;i<4;++i){settles.probe(at(1080));settles.probe(at(1440,SmartSrScaler::Lanczos2));}
+        const bool followed=settles.current==SmartSrTarget{1440,SmartSrScaler::Bilinear,true};
+        settles.probe(at(1440,SmartSrScaler::Lanczos2),{},12);
+        check(followed&&settles.current==sharp1440,"smart SR: a height that stops moving gets its own scaler, without the limit against ringing");
+        Play exact;exact.probe(native,near1080,3);const bool limited=exact.current==near1080;exact.probe(at(1080),{},3);
+        check(limited&&exact.current==exact1080,"smart SR: a render that reaches the candidate's height exactly loses the limit");
+        exact.probe(dark,{},9);const bool held=exact.current==exact1080;exact.probe(native,near1080,3);exact.probe(dark,{},9);
+        check(held&&exact.current==near1080,"smart SR: an unclear picture keeps the limit as it is");
+        Play around;for(int i=0;i<20;++i){around.probe(at(1080));around.probe(native,near1080);}
+        check(around.current==near1080&&around.changes==1,"smart SR: heights around a candidate are found, and do not switch the limit back and forth");
+        Play stray;stray.probe(at(1080),{},3);for(int i=0;i<9;++i){stray.probe(native,near1080);stray.probe(at(1080),{},3);}
+        check(stray.current==exact1080&&stray.changes==1,"smart SR: one near vote changes nothing");
+        Play drops;drops.probe(at(1080),{},3);drops.probe(native,{},5);const bool kept=drops.current==exact1080;drops.probe(native,{},9);
+        check(kept&&!drops.current.height&&drops.changes==2,"smart SR: a native picture turns it off after six votes, once");
+        Play above;above.limit=1080;above.probe(at(1440),{},9);
+        check(!above.current.height&&!above.changes&&above.votes.done==SmartSrTarget{1440},"smart SR: a height above the limit settles as found");
+    }
+    {
+        using pipeline::SmartSrScaler;using pipeline::smartSrFits;using pipeline::smartSrProbeWidth;using pipeline::smartSrRenderExtent;using pipeline::Extent;
+        uint32_t kept=0,cinema=0,most=0;bool wide=true;
+        for(const uint32_t h:pipeline::kSmartSrCandidates){
+            const Extent uhd{3840,2160},scope{3840,1608};
+            const auto e=smartSrRenderExtent(uhd,h);kept+=smartSrFits(uhd,e)&&smartSrProbeWidth(3840,e.width)==e.width;
+            cinema+=smartSrFits(scope,smartSrRenderExtent(scope,h));
+            for(const Extent source:{Extent{4096,2160},Extent{3840,1600},Extent{3440,1440},Extent{2560,1080},Extent{1919,1079},Extent{1283,757}}){
+                const auto r=smartSrRenderExtent(source,h);const uint32_t w=r.valid()?smartSrProbeWidth(source.width,r.width):0;
+                // Every height a wide screen's descale can take has a width to probe.
+                if(r.valid()&&smartSrFits(source,r))wide=wide&&w==r.width;
+                for(const auto scaler:{SmartSrScaler::Bilinear,SmartSrScaler::Lanczos2})if(w)most=std::max(most,pipeline::smartSrInverseAxis(source.width,w,scaler).q);
+            }
+        }
+        std::vector<float> art(3840),smooth(3840);
+        for(uint32_t x=0;x<3840;++x){art[x]=x%3==2?1.0f+float(x%7):0.02f;smooth[x]=1.0f+float(x*37%11);}
+        check(pipeline::smartSrPixelArt(art.data(),3840)&&!pipeline::smartSrPixelArt(smooth.data(),3840)&&!pipeline::smartSrPixelArt(std::vector<float>(3840).data(),3840),
+              "smart SR: samples repeated three times are pixel art");
+        check(kept==pipeline::kSmartSrCandidates.size()&&!cinema&&wide&&most>pipeline::kSmartSrMaxPhases&&most<=pipeline::kSmartSrProbePhases,"smart SR: every height of a 16:9 source fits, others are probed in few phases");
+        check(pipeline::smartSrInverseAxis(1919,960,SmartSrScaler::Lanczos2).taps.empty()&&pipeline::smartSrInverseAxis(1283,914).taps.empty()&&
+              pipeline::smartSrInverseAxis(1283,914,SmartSrScaler::Lanczos2).taps.empty(),"smart SR: a window with an odd width has no taps to a height it cannot use");
     }
     {
         using pipeline::SmartSrCoding;using pipeline::smartSrCoding;
