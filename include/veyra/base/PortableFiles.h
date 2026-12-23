@@ -190,9 +190,10 @@ inline bool restoreInheritedDacl(const std::filesystem::path& dir) {
                                  nullptr, nullptr, &emptyDacl, nullptr) == ERROR_SUCCESS;
 }
 
-// Self-heal an active directory whose DACL was locked by an earlier QTemporaryDir
-// portable update (SE_DACL_PROTECTED without SYSTEM read access) when its parent
-// directory has inheritable ACEs granting SYSTEM read access.
+// Self-heal an active directory whose DACL lacks SYSTEM read access (either
+// directly SE_DACL_PROTECTED or moved out of a v2.2.6 QTemporaryDir stage
+// where tar created stage\app with SE_DACL_PROTECTED == 0 and owner-only
+// inherited ACEs) when its parent has inheritable ACEs granting SYSTEM read.
 inline bool repairProtectedDaclIfNeeded(const std::filesystem::path& dir) {
     const auto parent = dir.parent_path();
     if (parent.empty() || !plainPath(dir, true) || !plainPath(parent, true)) return false;
@@ -203,10 +204,7 @@ inline bool repairProtectedDaclIfNeeded(const std::filesystem::path& dir) {
         return false;
     struct SdGuard { PSECURITY_DESCRIPTOR sd; ~SdGuard() { if (sd) LocalFree(sd); } } dirGuard{dirSd};
 
-    SECURITY_DESCRIPTOR_CONTROL control = 0;
-    DWORD revision = 0;
-    if (!GetSecurityDescriptorControl(dirSd, &control, &revision)) return false;
-    if (!(control & SE_DACL_PROTECTED) || daclGrantsSystemRead(dirDacl)) return false;
+    if (daclGrantsSystemRead(dirDacl)) return false;
 
     return restoreInheritedDacl(dir);
 }

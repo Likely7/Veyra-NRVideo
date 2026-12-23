@@ -10,6 +10,7 @@
 #include <windows.h>
 
 #include <algorithm>
+#include <atomic>
 #include <cstdint>
 #include <cwctype>
 #include <filesystem>
@@ -402,9 +403,20 @@ inline const DrsApi& drsApi() {
     return *instance;
 }
 
-inline std::mutex& drsPowerProfileMutex() {
+} // namespace detail
+
+// Shared process-lifetime mutex serializing all NVAPI DRS sessions across
+// NvidiaPowerProfile and NvidiaVrrProfile so concurrent VRR toggles and
+// VRR repair/restore calls never open overlapping DRS sessions (#707).
+inline std::mutex& nvidiaDrsMutex() {
     static auto* const mutex = new std::mutex;
     return *mutex;
+}
+
+namespace detail {
+
+inline std::mutex& drsPowerProfileMutex() {
+    return veyra::base::nvidiaDrsMutex();
 }
 
 inline void checkDrs(int code) {
@@ -630,14 +642,21 @@ inline NvidiaPowerProfileResult inspectNvidiaPowerProfile(const std::wstring& ex
 // PREFERRED_PSTATE = PREFER_MAX and a matching VRR_APP_OVERRIDE policy (#707):
 // Fixed Refresh while Veyra VRR is off (preventing unwanted windowed G-SYNC on
 // G-Sync Compatible panels) and cleared when VRR or NvidiaVrrProfile is active.
-inline NvidiaPowerProfileResult ensureNvidiaPreferMaxPowerProfile(const std::wstring& executablePath,
-                                                                  bool wantVrr = false) noexcept {
+inline NvidiaPowerProfileResult ensureNvidiaPreferMaxPowerProfile(
+    const std::wstring& executablePath,
+    bool wantVrr = false,
+    const std::atomic<uint64_t>* generation = nullptr,
+    uint64_t expectedGeneration = 0) noexcept {
     NvidiaPowerProfileResult result;
     if (detail::nvidiaPowerProfileDisabledByEnv()) {
         result.status = NvidiaPowerProfileStatus::DisabledByEnv;
         return result;
     }
-    const std::lock_guard lock(detail::drsPowerProfileMutex());
+    const std::lock_guard lock(nvidiaDrsMutex());
+    if (generation && generation->load(std::memory_order_acquire) != expectedGeneration) {
+        result.status = NvidiaPowerProfileStatus::AlreadyConfigured;
+        return result;
+    }
     try {
         NvidiaPowerProfilePlan plan;
         {

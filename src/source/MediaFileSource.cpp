@@ -1067,8 +1067,10 @@ bool MediaFileSource::open(const SourceOpenDesc& desc)
         // bottom edge that keeps the video processor's background line out of the
         // picture (#47, #362).
         const bool tvStream=media::networkMediaInput(desc.path)||demuxer_.formatName().find("mpegts")!=std::string::npos;
+        const bool hasH264Sps=params->codec_id==AV_CODEC_ID_H264&&params->extradata&&params->extradata_size>=8;
+        const bool h264MayBeInterlaced=hasH264Sps?allowsInterlacedPictures(*params):true;
         const bool interlaced=(params->field_order!=AV_FIELD_UNKNOWN&&params->field_order!=AV_FIELD_PROGRESSIVE)||
-            (deinterlaceEnabled_&&((params->field_order==AV_FIELD_UNKNOWN&&params->codec_id==AV_CODEC_ID_H264)||
+            (deinterlaceEnabled_&&((params->field_order==AV_FIELD_UNKNOWN&&params->codec_id==AV_CODEC_ID_H264&&h264MayBeInterlaced)||
                 (tvStream&&allowsInterlacedPictures(*params))));
         if (params->codec_id == AV_CODEC_ID_HEVC||interlaced) {
             decoderOpen = openD3D11Decoder(params, interlaced);

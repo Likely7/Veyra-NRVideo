@@ -608,21 +608,30 @@ void QmlPlayerBridge::setVariableRefresh(bool value) {
     applyPresentation();
     // Keep the isolated NVIDIA DRS profile's Monitor Technology override aligned
     // with Veyra's VRR switch (#707) on a background thread so UI stays non-blocking.
-    if (primaryGpuVendor() == 0x10de) {
-        const auto selfPath = QCoreApplication::applicationFilePath().toStdWString();
-        auto result = std::make_shared<base::NvidiaPowerProfileResult>();
-        auto* worker = QThread::create([selfPath, value, result] {
-            *result = base::ensureNvidiaPreferMaxPowerProfile(selfPath, value);
-        });
-        connect(worker, &QThread::finished, this, [this, result] {
+    // Rely on NVAPI availability directly (not primaryGpuVendor()) so hybrid/Optimus
+    // systems stay in sync, and use a monotonic generation so rapid toggles are latest-wins.
+    const auto genPtr = impl_->vrrDrsSyncGen;
+    const uint64_t myGen = genPtr->fetch_add(1, std::memory_order_acq_rel) + 1;
+    const auto selfPath = QCoreApplication::applicationFilePath().toStdWString();
+    auto result = std::make_shared<base::NvidiaPowerProfileResult>();
+    auto skipped = std::make_shared<bool>(false);
+    auto* worker = QThread::create([selfPath, value, genPtr, myGen, result, skipped] {
+        if (genPtr->load(std::memory_order_acquire) != myGen) {
+            *skipped = true;
+            return;
+        }
+        *result = base::ensureNvidiaPreferMaxPowerProfile(selfPath, value, genPtr.get(), myGen);
+    });
+    connect(worker, &QThread::finished, this, [this, genPtr, myGen, result, skipped] {
+        if (*skipped || genPtr->load(std::memory_order_acquire) != myGen) return;
+        if (result->status != base::NvidiaPowerProfileStatus::Unavailable)
             log::info("gpu-power-profile", base::formatNvidiaPowerProfileDiagnostic(*result));
-            if (result->changed && result->status == base::NvidiaPowerProfileStatus::Applied) {
-                emit notice(tr("已同步 NVIDIA 驱动刷新率配置，重启 Veyra 后生效"), false);
-            }
-        });
-        connect(worker, &QThread::finished, worker, &QObject::deleteLater);
-        worker->start();
-    }
+        if (result->changed && result->status == base::NvidiaPowerProfileStatus::Applied) {
+            emit notice(tr("已同步 NVIDIA 驱动刷新率配置，重启 Veyra 后生效"), false);
+        }
+    });
+    connect(worker, &QThread::finished, worker, &QObject::deleteLater);
+    worker->start();
 }
 int QmlPlayerBridge::vrrState() const { return impl_->vrrState; }
 int QmlPlayerBridge::displayHdr() const { return impl_->displayHdr; }

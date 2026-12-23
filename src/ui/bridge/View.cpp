@@ -592,7 +592,9 @@ bool QmlPlayerBridge::rememberSource(const QString& kind, const QString& label, 
     impl_->lastSourceMemoryKind = kind;
     if (kindChanged && !impl_->restoringSourcePreset && impl_->prefBool("sourcePresetMemory", false)) {
         const auto savedMap = impl_->prefs.value(QStringLiteral("sourcePresets")).toMap();
-        const QString token = savedMap.value(kind).toString();
+        const QString presetKey = kind == QLatin1String("network") ? QStringLiteral("url") : kind;
+        QString token = savedMap.value(presetKey).toString();
+        if (token.isEmpty() && presetKey != kind) token = savedMap.value(kind).toString();
         if (!token.isEmpty()) {
             impl_->restoringSourcePreset = true;
             if (token.startsWith(QLatin1String("scenario:"))) {

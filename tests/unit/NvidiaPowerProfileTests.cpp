@@ -276,6 +276,17 @@ void helperAndEnvTests() {
     require(disabled.status == NvidiaPowerProfileStatus::DisabledByEnv && !disabled.changed,
             "VEYRA_NO_NVIDIA_POWER_PROFILE=1 must short-circuit with DisabledByEnv");
 
+    // Stale generation skips NVAPI DRS session completely (latest-wins rapid VRR toggle, #707)
+    {
+        std::atomic<uint64_t> gen{5};
+        const auto skipped = ensureNvidiaPreferMaxPowerProfile(
+            L"E:\\veyra\\app\\veyra_qml_ui.exe", true, &gen, 4);
+        require(skipped.status == NvidiaPowerProfileStatus::AlreadyConfigured && !skipped.changed,
+                "stale generation must short-circuit without touching NVIDIA DRS");
+        require(&nvidiaDrsMutex() == &detail::drsPowerProfileMutex(),
+                "power profile and shared DRS helper must use the same mutex instance");
+    }
+
     // Diagnostic formatting smoke test
     NvidiaPowerProfileResult sample;
     sample.status = NvidiaPowerProfileStatus::Applied;

@@ -424,8 +424,9 @@ Window {
     click(win, "playlist-pin");
     check(QTest::qWaitFor([&] {
         return win->property("pinned").toBool() && (win->flags() & Qt::WindowStaysOnTopHint) &&
+               ((win->flags() & Qt::WindowType_Mask) == Qt::Tool) &&
                win->transientParent() == owner && win->isVisible();
-    }), "pin enables WindowStaysOnTopHint and transientParent while remaining visible");
+    }), "pin enables WindowStaysOnTopHint, Qt::Tool, and transientParent while remaining visible");
 #ifdef _WIN32
     check((GetWindowLongPtrW(reinterpret_cast<HWND>(win->winId()), GWL_EXSTYLE) & WS_EX_TOPMOST) != 0,
           "pinned playlist HWND carries WS_EX_TOPMOST");
@@ -433,13 +434,19 @@ Window {
     click(win, "playlist-pin");
     check(QTest::qWaitFor([&] {
         return !win->property("pinned").toBool() && !(win->flags() & Qt::WindowStaysOnTopHint) &&
+               ((win->flags() & Qt::WindowType_Mask) == Qt::Window) &&
                win->transientParent() == nullptr && win->isVisible();
-    }), "unpin clears WindowStaysOnTopHint and transientParent while remaining visible");
+    }), "unpin switches to Qt::Window, clears WindowStaysOnTopHint and transientParent while remaining visible");
 #ifdef _WIN32
     check(GetWindow(reinterpret_cast<HWND>(win->winId()), GW_OWNER) == nullptr &&
           (GetWindowLongPtrW(reinterpret_cast<HWND>(win->winId()), GWL_EXSTYLE) & WS_EX_TOPMOST) == 0,
           "unpinned playlist HWND has no Win32 owner and clears WS_EX_TOPMOST");
 #endif
+    // Minimizing the owner hides the unpinned playlist and restoring brings it back (#569).
+    owner->showMinimized();
+    check(QTest::qWaitFor([&] { return !win->isVisible(); }), "minimizing owner hides unpinned playlist");
+    owner->showNormal();
+    check(QTest::qWaitFor([&] { return win->isVisible(); }), "restoring owner restores unpinned playlist");
     check(warnings.isEmpty(), "no QML binding/import/runtime warnings");
     win->grabWindow().save(path + "/playlist.png");
     owner->close(); QTest::qWait(100);
@@ -471,8 +478,19 @@ Window {
                find(shell->contentItem(), "pro-playlist");
     }), "wide Professional transport is laid out");
     if (click(shell, "pro-playlist"))
-        check(shellPlaylist->isVisible() && shellPlaylist->transientParent() == nullptr,
-              "Professional button opens the unpinned playlist");
+        check(shellPlaylist->isVisible() && shellPlaylist->transientParent() == nullptr &&
+              ((shellPlaylist->flags() & Qt::WindowType_Mask) == Qt::Window),
+              "Professional button opens the unpinned Qt::Window playlist");
+    // When unpinned and buried behind shell, first toggle brings it forward instead of hiding (#569).
+    shell->requestActivate();
+    check(QTest::qWaitFor([&] { return shell->isActive() && !shellPlaylist->isActive(); }),
+          "activating shell moves focus away from unpinned playlist");
+    QTest::keyClick(shell, Qt::Key_P, Qt::ControlModifier);
+    check(QTest::qWaitFor([&] { return shellPlaylist->isVisible() && shellPlaylist->isActive(); }),
+          "Ctrl+P while unpinned playlist is buried brings it forward instead of hiding");
+    QTest::keyClick(shellPlaylist, Qt::Key_P, Qt::ControlModifier);
+    check(QTest::qWaitFor([&] { return !shellPlaylist->isVisible(); }),
+          "second Ctrl+P while active closes the playlist");
     activate();
     QTest::keyClick(shell, Qt::Key_P, Qt::ControlModifier);
     check(QTest::qWaitFor([&] { return shellPlaylist->isVisible(); }), "default Ctrl+P opens the playlist");

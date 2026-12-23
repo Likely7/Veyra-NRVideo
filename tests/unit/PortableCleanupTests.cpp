@@ -322,6 +322,30 @@ int main() {
                   "repairProtectedDaclIfNeeded refuses when parent has no inheritable SYSTEM read ACE");
             check(veyra::portable::readSmallFile(customChild / L"keep.txt") == "still-readable",
                   "child remains readable and its DACL was not wiped on custom non-inheriting parent");
+            // Case C: actual v2.2.6 QTemporaryDir stage\app state: stage has
+            // SE_DACL_PROTECTED with owner-only inheritable ACEs; tar creates stage\app
+            // with SE_DACL_PROTECTED == 0 and inherited owner-only ACEs (no SYSTEM read),
+            // and MoveFileExW moves app out preserving that DACL verbatim.
+            const fs::path v226Stage = base / L"acl-v226-stage";
+            const fs::path v226StageApp = v226Stage / L"app";
+            const fs::path v226Installed = inheritParent / L"app-v226";
+            fs::create_directories(v226Stage);
+            check(setProtectedDacl(v226Stage, userSid.data(), false),
+                  "configured owner-only protected v2.2.6 stage directory");
+            fs::create_directories(v226StageApp);
+            writeFile(v226StageApp / L"probe.txt", "v226");
+            check(MoveFileExW(v226StageApp.c_str(), v226Installed.c_str(), 0) != 0,
+                  "moved stage\\app into install root via MoveFileExW");
+            check(inspectDacl(v226Installed, prot, sysRead) && !prot && !sysRead,
+                  "moved v2.2.6 app has SE_DACL_PROTECTED == 0 and lacks SYSTEM read");
+            check(veyra::portable::repairProtectedDaclIfNeeded(v226Installed),
+                  "repairProtectedDaclIfNeeded heals moved v2.2.6 app without SE_DACL_PROTECTED");
+            check(inspectDacl(v226Installed, prot, sysRead) && !prot && sysRead,
+                  "healed v2.2.6 app restores SYSTEM read inheritance");
+            check(veyra::portable::readSmallFile(v226Installed / L"probe.txt") == "v226",
+                  "healed v2.2.6 app preserves payload readability");
+            veyra::portable::restoreInheritedDacl(v226Stage);
+
             // Restore parent DACL so remove_all cleans up cleanly.
             veyra::portable::restoreInheritedDacl(customParent);
             veyra::portable::restoreInheritedDacl(customChild);

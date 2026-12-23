@@ -1,4 +1,5 @@
 #include "veyra/gfx/NvidiaVrrProfile.h"
+#include "veyra/base/NvidiaPowerProfile.h"
 #include <windows.h>
 #include <algorithm>
 #include <cwctype>
@@ -99,10 +100,9 @@ struct Api {
     }
 };
 const Api& api() { static const auto* const instance = new Api; return *instance; }
-// All our check/repair/restore calls serialize, without touching the render loop.
-// Match the pinned driver's process lifetime. A worker may still be finishing
-// during application shutdown; do not destroy its mutex in CRT teardown.
-std::mutex& operations() { static auto* const mutex = new std::mutex; return *mutex; }
+// Share one process-lifetime DRS mutex with NvidiaPowerProfile so concurrent
+// VRR toggles and VRR repair/restore calls never open overlapping DRS sessions.
+std::mutex& operations() { return veyra::base::nvidiaDrsMutex(); }
 class Session {
     const Api& api_ = api();
 public:

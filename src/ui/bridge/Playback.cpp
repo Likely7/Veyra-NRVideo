@@ -548,7 +548,7 @@ void QmlPlayerBridge::bringToFront() {
     // Veyra 是后台进程，所以第一次调用会被拒绝（任务栏闪烁）。
     // 依次尝试：直接调用 -> 挂到前台线程 -> TOPMOST 切换强制改 Z 序。
     for (QWindow* w : QGuiApplication::topLevelWindows()) {
-        if (!w->isVisible() || w->flags().testFlag(Qt::Tool)) continue;
+        if (!w->isVisible() || w->flags().testFlag(Qt::Tool) || w->objectName() == QLatin1String("playlistWindow")) continue;
         const auto hwnd = reinterpret_cast<HWND>(w->winId());
         if (hwnd == nullptr) continue;
 

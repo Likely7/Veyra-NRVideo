@@ -726,7 +726,7 @@ VPage {
     readonly property real metersBaseHeight: veyra.networkActive && videoColumnWidth >= 850 ? 230 : 176
     readonly property real rawExpandedMetersHeight: Math.max(
         metersBaseHeight,
-        (showMeters && stageGrid.implicitHeight > 0) ? Math.ceil(stageGrid.implicitHeight + 66) : metersBaseHeight)
+        stageGrid.implicitHeight > 0 ? Math.ceil(stageGrid.implicitHeight + 66) : metersBaseHeight)
     // Hysteretic expanded meters height + show/hide gate (#548): prevents
     // transient stage-row changes or boundary layout feedback from oscillating
     // the video viewport height (e.g. 482 <-> 446 px) and triggering swapchain resizes.
@@ -735,7 +735,7 @@ VPage {
         id: metersShrinkTimer
         interval: 600
         onTriggered: {
-            if (root.showMeters && root.rawExpandedMetersHeight < root.stableExpandedMetersHeight)
+            if (root.rawExpandedMetersHeight < root.stableExpandedMetersHeight)
                 root.stableExpandedMetersHeight = root.rawExpandedMetersHeight
             root.updateShowMetersStable()
         }
@@ -745,7 +745,7 @@ VPage {
         if (immediate || raw >= stableExpandedMetersHeight) {
             metersShrinkTimer.stop()
             if (stableExpandedMetersHeight !== raw) stableExpandedMetersHeight = raw
-        } else if (showMeters) {
+        } else {
             metersShrinkTimer.restart()
         }
     }

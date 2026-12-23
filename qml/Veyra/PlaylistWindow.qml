@@ -27,11 +27,17 @@ Window {
     signal importM3uUrl(string address)
     signal refreshM3uSource(string sourceId)
     signal removeM3uSource(string sourceId)
-    // Only bind Win32 owner (transientParent) while pinned so an unpinned playlist can
-    // naturally drop behind the main window when the user clicks back on the video (#569).
+    // Only bind Win32 owner (transientParent) and Qt.Tool while pinned so an unpinned
+    // playlist can drop behind the main window and stays reachable via Alt-Tab / Taskbar (#569).
     transientParent: pinned ? owner : null
-    flags: Qt.Tool | Qt.FramelessWindowHint | (pinned ? Qt.WindowStaysOnTopHint : 0)
+    flags: (pinned ? (Qt.Tool | Qt.WindowStaysOnTopHint) : Qt.Window) | Qt.FramelessWindowHint
     onPinnedChanged: if (visible) Qt.callLater(function() { if (visible) { show(); raise() } })
+    property bool restoreAfterOwnerMinimize: false
+    // Tracks whether this window was focused more recently than owner, so clicking
+    // a floating toolbar (FullscreenBar) while the playlist is in front still hides it,
+    // while clicking/pressing Ctrl+P after returning to owner raises a buried playlist (#569).
+    property bool wasFocusedOverOwner: false
+    onActiveChanged: if (active) wasFocusedOverOwner = true
     color: "transparent"
     width: Math.max(minimumWidth, Math.min(1600, savedWidth))
     height: Math.max(minimumHeight, Math.min(1400, savedHeight))
@@ -128,6 +134,7 @@ Window {
         win.importM3uUrl(trimmed)
     }
     function open() {
+        restoreAfterOwnerMinimize = false
         if (!positioned) {
             const s = owner.screen
             const right = s ? s.virtualX + s.width : owner.x + owner.width
@@ -138,7 +145,13 @@ Window {
         }
         show(); raise(); requestActivate()
     }
-    function toggle() { if (visible) hide(); else open() }
+    function toggle() {
+        if (!visible) { open(); return }
+        // When unpinned and buried behind the main window, first click/shortcut brings
+        // the playlist forward instead of silently hiding a buried window (#569).
+        if (!pinned && !active && !wasFocusedOverOwner) { raise(); requestActivate(); return }
+        hide()
+    }
     function removeSelected() {
         const row = playlist.indexOfPath(selectedPath)
         if (row >= 0) playlist.remove(row)
@@ -162,6 +175,7 @@ Window {
         hide()
     }
     onVisibleChanged: if (!visible) {
+        wasFocusedOverOwner = false
         flushPendingSizeSave()
         finishDrag(false)
         clearHistoryConfirm.close()
@@ -174,7 +188,25 @@ Window {
     }
     Connections {
         target: win.owner
-        function onClosing(event) { win.hide() }
+        function onActiveChanged() {
+            if (win.owner && win.owner.active) win.wasFocusedOverOwner = false
+        }
+        function onClosing(event) {
+            win.restoreAfterOwnerMinimize = false
+            win.hide()
+        }
+        function onVisibilityChanged() {
+            if (!win.owner) return
+            if (win.owner.visibility === Window.Minimized) {
+                if (!win.pinned && win.visible) {
+                    win.restoreAfterOwnerMinimize = true
+                    win.hide()
+                }
+            } else if (win.restoreAfterOwnerMinimize) {
+                win.restoreAfterOwnerMinimize = false
+                if (!win.visible && win.owner.visible) win.show()
+            }
+        }
     }
     Timer { id: errorTimer; interval: 6000; onTriggered: win.failure = "" }
     function matchesShortcut(event, seq) {

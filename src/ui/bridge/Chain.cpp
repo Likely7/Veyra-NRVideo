@@ -832,6 +832,28 @@ int QmlPlayerBridge::addEffect(const QString& type, bool residualStack) {
             return addEffect(row.value("id").toString()+QStringLiteral("-fg"));
         }
     }
+    // Mirror effectCatalog(): when adding SR and the current videoSrQuality is
+    // unavailable (e.g. RTX VSR on a non-RTX card), fall back to an available SR backend (#637).
+    if (type == QLatin1String("sr") && !effectAvailability(type).value("available").toBool()) {
+        const auto caps = effectCapabilities();
+        const auto srRuns = [&](uint32_t quality) {
+            return caps.value("sr" + QString::number(quality)).toMap().value("available").toBool();
+        };
+        const engine::VideoSrAvailability srAvailable{
+            srRuns(engine::kDefaultVideoSrQuality), srRuns(engine::kVideoSrFsr),
+            srRuns(engine::kVideoSrNis), srRuns(engine::kVideoSrAmf10),
+            srRuns(engine::kVideoSrXess), srRuns(engine::kVideoSrFsr4), srRuns(0)};
+        const auto gpu = effectGpu();
+        const uint32_t savedSr = settings().videoSrQuality;
+        const uint32_t nextSr = engine::restoredVideoSrQuality(savedSr, false, srAvailable, gpu.vendor, gpu.rtx);
+        if (nextSr != savedSr && srRuns(nextSr)) {
+            auto next = settings();
+            next.videoSrQuality = nextSr;
+            if (impl_->chain.mode == engine::ChainMode::Node) impl_->draftGlobals.videoSrQuality = nextSr;
+            impl_->commit(std::move(next));
+            emit settingsChanged();
+        }
+    }
     const auto cap = effectAvailability(type);
     if (!cap.value("available").toBool()) {
         if (type == QLatin1String("rife-fg") && effectCapabilities().value(QStringLiteral("rife")).toMap().value("downloadable").toBool()) {
