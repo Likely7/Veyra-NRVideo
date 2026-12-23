@@ -9,9 +9,13 @@ DialogLayer {
     key: "network"
     glyph: "cast"
     title: qsTr("播放地址")
-    sub: qsTr("直接打开 HTTP、HTTPS、RTSP、RTP、UDP 视频流或 IPTV M3U/M3U8 播放列表")
-    dialogWidth: 640
+    sub: qsTr("支持 B站 / YouTube / Twitch 链接直连增强播放，以及 HTTP、HTTPS、RTSP、RTP、UDP 流和 M3U 频道表")
+    dialogWidth: 660
     enterTriggersPrimary: true
+    readonly property var detectedOnline: typeof veyra.classifyOnlineUrl === "function"
+        ? veyra.classifyOnlineUrl(networkAddress.text)
+        : ({ supported: false })
+    readonly property var onlineState: veyra.onlineStreamState || ({})
     onOpened: Qt.callLater(() => {
         if (networkDialog.shown) networkAddress.focusEditor()
     })
@@ -24,18 +28,91 @@ DialogLayer {
         id: networkAddress
         objectName: "network-address"
         Layout.fillWidth: true
-        placeholder: "https://… / rtsp://… / rtp://… / udp://… / *.m3u8"
+        placeholder: "https://www.bilibili.com/video/BV… / https://youtu.be/… / https://twitch.tv/… / rtsp://…"
+    }
+    Rectangle {
+        id: onlineDetectBanner
+        objectName: "network-online-banner"
+        visible: networkDialog.detectedOnline && networkDialog.detectedOnline.supported === true
+        Layout.fillWidth: true
+        implicitHeight: bannerRow.implicitHeight + 16
+        radius: 10
+        color: Theme.tint(Theme.light ? 0.06 : 0.08)
+        border.width: 1
+        border.color: Theme.accent
+        RowLayout {
+            id: bannerRow
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.verticalCenter: parent.verticalCenter
+            anchors.margins: 10
+            spacing: 8
+            VTag {
+                objectName: "network-online-platform-tag"
+                kind: "acc"
+                text: (networkDialog.detectedOnline && networkDialog.detectedOnline.platformLabel) || ""
+            }
+            Text {
+                Layout.fillWidth: true
+                text: (networkDialog.detectedOnline && networkDialog.detectedOnline.hint) || ""
+                wrapMode: Text.Wrap
+                color: Theme.t1
+                font.family: Theme.fontUi
+                font.pixelSize: 12
+            }
+        }
+    }
+    RowLayout {
+        objectName: "network-online-resolving"
+        visible: !!(networkDialog.onlineState && networkDialog.onlineState.resolving)
+        Layout.fillWidth: true
+        spacing: 8
+        VSpinner { visible: true }
+        Text {
+            Layout.fillWidth: true
+            text: (networkDialog.onlineState && networkDialog.onlineState.resolveStatus) || qsTr("正在解析在线视频…")
+            color: Theme.t2
+            font.family: Theme.fontUi
+            font.pixelSize: 12
+            elide: Text.ElideRight
+        }
+        VButton {
+            objectName: "network-online-cancel"
+            ghost: true
+            text: qsTr("取消解析")
+            onClicked: if (typeof veyra.cancelOnlineResolve === "function") veyra.cancelOnlineResolve()
+        }
     }
     RowLayout {
         Layout.fillWidth: true
-        spacing: 10
+        spacing: 8
         Text {
             Layout.fillWidth: true
-            text: qsTr("支持直接媒体流与 M3U / M3U8 频道列表（自动区分 HLS 直播流与 IPTV 频道表）。RTP 和 UDP 的 MPEG-TS 地址需要包含端口。")
+            text: qsTr("支持 B站/YouTube/Twitch 直连增强，也支持直接媒体流与 M3U 频道表。RTP 和 UDP 地址需要包含端口。")
             wrapMode: Text.Wrap
             color: Theme.t3
             font.family: Theme.fontUi
             font.pixelSize: 12
+        }
+        VButton {
+            objectName: "network-bili-login"
+            ghost: true
+            text: qsTr("B站扫码登录")
+            iconName: "scan"
+            onClicked: {
+                dialogHost.close()
+                if (typeof veyra.openOnlineSettings === "function") veyra.openOnlineSettings()
+            }
+        }
+        VButton {
+            objectName: "network-online-tools"
+            ghost: true
+            text: qsTr("在线解析组件")
+            iconName: "globe"
+            onClicked: {
+                dialogHost.close()
+                if (typeof veyra.openOnlineSettings === "function") veyra.openOnlineSettings()
+            }
         }
         VButton {
             objectName: "network-import-m3u"

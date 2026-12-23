@@ -13,10 +13,12 @@ public:
     struct FrameOverlays {
         std::shared_ptr<const GpuOverlayImage> subtitles;
         std::shared_ptr<const GpuOverlayImage> gameSubHud;
+        std::shared_ptr<const GpuOverlayImage> danmakuChat;
 
-        bool empty() const noexcept { return !subtitles && !gameSubHud; }
+        bool empty() const noexcept { return !subtitles && !gameSubHud && !danmakuChat; }
         uint64_t subtitleSerial() const noexcept { return subtitles ? subtitles->serial : 0; }
         uint64_t gameSubSerial() const noexcept { return gameSubHud ? gameSubHud->serial : 0; }
+        uint64_t danmakuSerial() const noexcept { return danmakuChat ? danmakuChat->serial : 0; }
     };
 
     static FrameOverlays capture(const OverlayStack* stack);
@@ -36,11 +38,10 @@ public:
     void discardUploads();
 
 private:
-    static constexpr UINT kLayerCount = 2;
+    static constexpr UINT kLayerCount = 3;
     static constexpr UINT kDescriptorRingSlots = 32;
-    // Per command slot: [0,1] layer0 normal, [2,3] layer1 normal,
-    //                   [4,5] layer0 uiTarget, [6,7] layer1 uiTarget.
-    static constexpr UINT kDescriptorsPerSlot = 8;
+    // Per command slot: [0..5] layers 0..2 normal, [6..11] layers 0..2 uiTarget.
+    static constexpr UINT kDescriptorsPerSlot = kLayerCount * 4u;
 
     struct LayerState {
         Microsoft::WRL::ComPtr<ID3D12Resource> texture;

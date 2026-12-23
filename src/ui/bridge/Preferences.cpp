@@ -413,9 +413,13 @@ bool QmlPlayerBridge::setPreference(const QString& key, const QVariant& value) {
         {"vfgFlowResolution", {540, 1080}},
         {"vfgHighFlowResolution", {384, 540}},
         {"vsrStrength", {0, 100}},
-        {"nisSharpness", {0, 100}}};
+        {"nisSharpness", {0, 100}},
+        // Danmaku & Live Chat overlay controls (Layer 2 post-VFG).
+        {"danmakuOpacity", {20, 100}},
+        {"danmakuArea", {25, 100}},
+        {"danmakuSpeed", {70, 150}}};
     static const QStringList flags{"gameSubEnabled", "recordHevc", "recordCfr", "recordAudio", "recordGameSubHud", "virtualCameraSubtitles", "recordMic", "recordMicTrack", "replayEnabled", "subtitleEnabled", "subtitleBackground", "subtitleFit",
-                                   "subtitleSecondLanguage", "audioForceStereo", "captureAudioMonitor", "captureHdmiPassthrough", "holdCompare",
+                                   "subtitleSecondLanguage", "danmakuEnabled", "audioForceStereo", "captureAudioMonitor", "captureHdmiPassthrough", "holdCompare",
                                    "magewellLowLatency", "blackmagicNativeCapture", "captureShowAllFrameRates", "cinePillHidden", "exportStopsPlayback", "obsGameCapture", "autoResume", "startFullscreen", "fullscreenMemoryProtection", "prewarmEnhancement", "prewarmNgxCore", "processAtDisplaySize", "hdrFgCompatibility", "computeOnMonitorGpu", "deinterlace", "networkAutoReconnect",
                                    // 设置 → 外观 → 启动动画 / 剔除遮罩（2.1.9）
                                    "introAnimation", "exclusionOverlay", "fullscreenFrameStats",
@@ -544,6 +548,16 @@ bool QmlPlayerBridge::setPreference(const QString& key, const QVariant& value) {
         static const QStringList sizes{"1280x800", "1600x1000", "1920x1200", "last"};
         if (!sizes.contains(v)) return false;
         stored = v;
+    } else if (key == QLatin1String("onlineYtAuthMode")) {
+        const QString v = value.toString();
+        if (v != QLatin1String("anonymous") && v != QLatin1String("firefox") && v != QLatin1String("cookies_file")) return false;
+        stored = v;
+    } else if (key == QLatin1String("onlineYtCookiesPath") || key == QLatin1String("onlineYtExtractorArgs") ||
+               key == QLatin1String("onlineYtDlpPath") || key == QLatin1String("onlineDenoPath") ||
+               key == QLatin1String("onlineStreamlinkPath")) {
+        const QString v = value.toString().trimmed();
+        if (v.size() > 1024) return false;
+        stored = v;
     } else {
         return false;
     }
@@ -562,6 +576,16 @@ bool QmlPlayerBridge::setPreference(const QString& key, const QVariant& value) {
     return true;
 }
 void QmlPlayerBridge::applyPreference(const QString& key) {
+    if (key == QLatin1String("danmakuEnabled") || key == QLatin1String("danmakuOpacity") ||
+        key == QLatin1String("danmakuArea") || key == QLatin1String("danmakuSpeed")) {
+        syncDanmakuConfig();
+        return;
+    }
+    if (key == QLatin1String("onlineYtDlpPath") || key == QLatin1String("onlineDenoPath") ||
+        key == QLatin1String("onlineStreamlinkPath")) {
+        refreshOnlineResolverTools();
+        return;
+    }
     if (key == QLatin1String("gameSubEnabled")) {
         const bool enabled = impl_->prefBool("gameSubEnabled", false);
         if (enabled) impl_->gameSubHudSourceChecked = false;

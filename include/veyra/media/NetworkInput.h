@@ -77,6 +77,18 @@ inline void networkMediaOptions(AVDictionary** options){
     av_dict_set(options,"rw_timeout","15000000",0);av_dict_set(options,"timeout","15000000",0);
     av_dict_set(options,"rtsp_transport","tcp",0);
 }
+// Shared HTTP(S) transport reconnect options used by both DemuxSession and the
+// separate DASH AudioPipeline so transient CDN drops and 429/5xx bursts recover
+// inside FFmpeg's HTTP layer before outer reconnect logic takes over.
+inline void networkHttpReconnectOptions(AVDictionary** options){
+    av_dict_set(options,"reconnect","1",0);
+    av_dict_set(options,"reconnect_streamed","1",0);
+    av_dict_set(options,"reconnect_on_network_error","1",0);
+    av_dict_set(options,"reconnect_on_http_error","429,5xx",0);
+    av_dict_set(options,"reconnect_delay_max","2",0);
+    av_dict_set(options,"seg_max_retry","3",0);
+    av_dict_set(options,"multiple_requests","1",0);
+}
 // The protocols FFmpeg may open for a network source, nested playlists, keys and
 // redirects included: those of its own scheme family, never file: or other local
 // protocols a remote HLS/DASH manifest could name.

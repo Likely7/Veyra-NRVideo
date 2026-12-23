@@ -43,7 +43,7 @@ bool AudioPipeline::open(const std::wstring& path,const std::atomic<bool>* cance
     // this one has to do the same. Starting a second thread over a live one is what
     // surfaced as "bad allocation" when a DASH source re-opened its audio address.
     if(thread_.joinable())return false;
-    damagedSkipCount_=0;readFailureRun_=0;
+    damagedSkipCount_=0;readFailureRun_=0;readFailureSince_={};authExpired_.store(false);
     // 上一次播放的缓冲状态不能残留到这一次，否则新音轨一上来就被判成「要暂停」。
     // The previous playback's buffering state must not leak into this one, or the new
     // track starts out judged as "should pause".
@@ -70,6 +70,7 @@ bool AudioPipeline::open(const std::wstring& path,const std::atomic<bool>* cance
         // The DASH audio address is a separate CDN request and needs the same
         // Referer/UA the video one carries; the shared helper spells them.
         media::networkMediaHeaders(&options,requestHeaders,userAgent);
+        if(media::httpMediaInput(path))media::networkHttpReconnectOptions(&options);
     }
     inputInterrupt_.armConnect();
     const int opened=avformat_open_input(&fmt_,narrow.c_str(),nullptr,&options);
@@ -314,52 +315,60 @@ void AudioPipeline::readerLoop()
                 continue;
             }
             if(networkTarget_||session_){
-                // 卡在损坏数据上：av_read_frame 有时不推进文件位置，原地重试就永远
-                // 返回同一个 AVERROR_INVALIDDATA（实测连续 5800 次、29 秒没有声音）。
-                // 累计到阈值就请求解码线程往前跳 3 秒，越过这段。
-                // Stuck on damaged data: av_read_frame sometimes does not advance the
-                // file position, so retrying in place returns the same AVERROR_INVALIDDATA
-                // forever (measured: 5800 attempts, 29 s of silence). Past a threshold, ask
-                // the decode thread to jump 3 s ahead and skip the stretch.
-                // 这里**不再发起 seek**。曾经试过「跳过损坏段继续读」，但自动 seek 会
-                // 向服务器请求一个可能不存在的位置，网络超时要几十秒，而 seek 跑在读-ahead
-                // 线程上、十秒冻结上限管不到它 —— 现场 2026-10-25 因此把整个引擎卡死
-                // 28 秒（engine-hang），界面停止响应，连收藏夹都加载不出来。
-                // 现在读不过去就直接关闭这条音轨：视频静音继续播，绝不阻塞任何线程。
-                // No seek here any more. Skipping the damaged stretch was tried, but an
-                // automatic seek asks the server for a position that may not exist, and the
-                // network timeout takes tens of seconds. The seek runs on the read-ahead
-                // thread, where the ten-second freeze cap cannot reach it - on 2026-10-25
-                // that hung the whole engine for 28 seconds (engine-hang), left the UI
-                // unresponsive and even stopped the favourites list from loading.
-                // A track that cannot be read is now just closed: video keeps playing
-                // silently and no thread is blocked.
-                if(++readFailureRun_>=40){
-                    readFailureRun_=0;
-                    const double last=lastGoodReadMs_.load();
-                    const double total=fmt_&&fmt_->duration!=AV_NOPTS_VALUE?double(fmt_->duration)/1000.0:-1.0;
+                // Signed CDN URL expiry (HTTP 401/403/410): close the track immediately so
+                // EngineController's buffering gate can invoke the refresh callback and reopen
+                // with a freshly signed audio URL instead of retrying a dead URL.
+                if(read==AVERROR_HTTP_FORBIDDEN||read==AVERROR_HTTP_UNAUTHORIZED||read==AVERROR_HTTP_OTHER_4XX){
                     log::warn("audio", std::format(
-                        "audio unreadable at {:.0f} ms of {:.0f} ms; closing the track",
-                        last, total));
+                        "audio read hit HTTP expiry code={} at {:.0f} ms; requesting URL refresh",
+                        read, lastGoodReadMs_.load()));
+                    authExpired_.store(true);
+                    readFailureRun_=0;
+                    readFailureSince_={};
                     readerEof_=true;
                     readRetrying_=false;
                     readRetryingSince_={};
                     continue;
                 }
-                // 限流：每 5ms 重试一次，全打出来就是每秒 200 条日志。
-                // Throttled: this retries every 5 ms, so logging each attempt would be
-                // 200 lines a second.
-                if (++damagedAudioRuns_ <= 8 || damagedAudioRuns_ % 200 == 0)
-                    log::warn("audio",std::format("read-ahead failed code={} (attempt {}); retrying",
-                                                  read, damagedAudioRuns_));
-                lock.unlock();
-                std::this_thread::sleep_for(std::chrono::milliseconds(5));
-                lock.lock();
+                // Sustained backoff recovery up to 30 s (matching DemuxSession) so temporary
+                // CDN/Wi-Fi hiccups do not permanently kill a separate DASH audio track after
+                // 200 ms, while respecting readerStop_ and seek (readerPaused_) immediately.
+                const auto now=std::chrono::steady_clock::now();
+                if(readFailureSince_==std::chrono::steady_clock::time_point{})readFailureSince_=now;
+                ++readFailureRun_;
+                static const int64_t kRetryBudgetMs=[]{
+                    wchar_t v[32]{};
+                    return GetEnvironmentVariableW(L"VEYRA_TEST_AUDIO_RETRY_BUDGET_MS",v,32)
+                        ? std::max<int64_t>(200, _wtoi64(v)) : 30000ll;
+                }();
+                const auto elapsedMs=std::chrono::duration_cast<std::chrono::milliseconds>(now-readFailureSince_).count();
+                if(elapsedMs>=kRetryBudgetMs){
+                    readFailureRun_=0;
+                    readFailureSince_={};
+                    const double last=lastGoodReadMs_.load();
+                    const double total=fmt_&&fmt_->duration!=AV_NOPTS_VALUE?double(fmt_->duration)/1000.0:-1.0;
+                    log::warn("audio", std::format(
+                        "audio unreadable for {} ms at {:.0f} ms of {:.0f} ms; closing the track",
+                        elapsedMs, last, total));
+                    readerEof_=true;
+                    readRetrying_=false;
+                    readRetryingSince_={};
+                    continue;
+                }
+                if (++damagedAudioRuns_ <= 8 || damagedAudioRuns_ % 50 == 0)
+                    log::warn("audio",std::format("read-ahead failed code={} (attempt {}, elapsed {} ms); retrying",
+                                                  read, damagedAudioRuns_, elapsedMs));
+                const int backoffMs = readFailureRun_ <= 2 ? 50
+                                    : readFailureRun_ <= 6 ? 100
+                                    : readFailureRun_ <= 14 ? 250 : 500;
+                readerCv_.wait_for(lock, std::chrono::milliseconds(backoffMs),
+                                   [&]{ return readerStop_ || readerPaused_; });
                 continue;
             }
             readerEof_=true;continue;
         }
         readFailureRun_=0;
+        readFailureSince_={};
         if(scratch->stream_index!=streamIndex_){av_packet_unref(scratch);continue;}
         AVPacket* queued=av_packet_alloc();
         if(!queued){av_packet_unref(scratch);readerEof_=true;continue;}
@@ -375,7 +384,7 @@ void AudioPipeline::readerLoop()
 void AudioPipeline::startReader()
 {
     if(directReadForTest_||!fmt_||reader_.joinable())return;
-    {std::lock_guard lock(readerMutex_);readerStop_=readerPaused_=readerBusy_=readerEof_=false;}
+    {std::lock_guard lock(readerMutex_);readerStop_=readerPaused_=readerBusy_=readerEof_=false;readFailureRun_=0;readFailureSince_={};}
     queueMode_=true;
     reader_=std::thread(&AudioPipeline::readerLoop,this);
 }
@@ -388,7 +397,7 @@ void AudioPipeline::pauseReader()
     readerPaused_=true;readerCv_.notify_all();
     readerCv_.wait(lock,[&]{return !readerBusy_;});
     for(auto*& packet:queuedPackets_)av_packet_free(&packet);
-    queuedPackets_.clear();queuedMs_=0;queuedBytes_=0;readerEof_=false;
+    queuedPackets_.clear();queuedMs_=0;queuedBytes_=0;readerEof_=false;readFailureRun_=0;readFailureSince_={};
 }
 
 void AudioPipeline::resumeReader()

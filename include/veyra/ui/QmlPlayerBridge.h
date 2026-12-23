@@ -35,6 +35,8 @@
 #include "veyra/engine/EffectChain.h"
 #include "veyra/engine/ExportJobManager.h"
 #include "veyra/engine/EnhancementSettings.h"
+#include "veyra/media/NetworkSettings.h"
+#include "veyra/media/OnlineStream.h"
 #include "veyra/ui/PlayerUiFacade.h"
 
 class QQmlEngine;
@@ -546,6 +548,11 @@ class QmlPlayerBridge : public QObject {
     // Effective FG tier/multiplier when auto step-down or VFG auto-regulate is active.
     Q_PROPERTY(QString fgEffectiveBadge READ fgEffectiveBadge NOTIFY perfChanged)
     Q_PROPERTY(QString fgEffectiveDetail READ fgEffectiveDetail NOTIFY perfChanged)
+    // --- online streaming (Bilibili / YouTube / Twitch direct playback) -----
+    Q_PROPERTY(QVariantMap onlineStreamState READ onlineStreamState NOTIFY onlineStreamChanged)
+    Q_PROPERTY(QVariantMap bilibiliAuth READ bilibiliAuth NOTIFY onlineAuthChanged)
+    Q_PROPERTY(QVariantMap onlineResolverTools READ onlineResolverTools NOTIFY onlineToolsChanged)
+    Q_PROPERTY(bool danmakuEnabled READ danmakuEnabled WRITE setDanmakuEnabled NOTIFY preferencesChanged)
     Q_PROPERTY(bool fgOverBudget READ fgOverBudget NOTIFY perfChanged)
     Q_PROPERTY(QString fgDowngradeLabel READ fgDowngradeLabel NOTIFY perfChanged)
     Q_PROPERTY(QVariantList scenarioPresets READ scenarioPresets NOTIFY effectCapabilitiesChanged)
@@ -1684,6 +1691,31 @@ public:
     Q_INVOKABLE void openFileDialog();
     Q_INVOKABLE void openNetworkDialog();
     Q_INVOKABLE bool openNetworkAddress(const QString& address);
+    // Online streaming (Bilibili / YouTube / Twitch) direct-URL playback & controls.
+    QVariantMap onlineStreamState() const;
+    QVariantMap bilibiliAuth() const;
+    QVariantMap onlineResolverTools() const;
+    bool danmakuEnabled() const;
+    void setDanmakuEnabled(bool enabled);
+    Q_INVOKABLE QVariantMap classifyOnlineUrl(const QString& url) const;
+    Q_INVOKABLE void cancelOnlineResolve();
+    Q_INVOKABLE bool selectOnlineQuality(int index);
+    Q_INVOKABLE void startBilibiliQrLogin();
+    Q_INVOKABLE void cancelBilibiliQrLogin();
+    Q_INVOKABLE void logoutBilibili();
+    Q_INVOKABLE void refreshOnlineResolverTools();
+    Q_INVOKABLE void installOnlineResolverTools();
+    Q_INVOKABLE void cancelOnlineResolverInstall();
+    Q_INVOKABLE void chooseOnlineToolPath(const QString& toolId);
+    Q_INVOKABLE void clearOnlineToolPath(const QString& toolId);
+    Q_INVOKABLE void openOnlineSettings();
+    // Direct entrypoint used by online resolvers and E2E tests to launch a resolved stream
+    // (separate DASH audio, site headers, 403 refresh callback, post-refresh external subtitles).
+    bool openResolvedOnlineStream(const media::OnlineStreamResult& result,
+                                  double startPositionSec = -1.0,
+                                  std::shared_ptr<media::StreamRefreshCallback> customRefresh = {});
+    // Pushes live or test danmaku items directly into Layer 2 post-VFG overlay.
+    void pushDanmakuItem(const media::DanmakuItem& item);
     // Custom (Chrome bridge): pull the player window to the foreground. The
     // browser extension calls this before every /play so a click always shows
     // the picture, even when Veyra was behind the browser.
@@ -1847,6 +1879,9 @@ signals:
 
     void playlistRequested();
     void m3uStateChanged();
+    void onlineStreamChanged();
+    void onlineAuthChanged();
+    void onlineToolsChanged();
     void nodeAnchorsChanged();
     void ps5Changed();
     void gamepadButtonMapChanged();
@@ -1963,6 +1998,13 @@ private:
     void resumeSource(const QVariantMap& last, bool startupFullscreen);
     void openPath(const QString& path, bool startupFullscreen);
     void openDirectPath(const QString& path, bool startupFullscreen);
+    bool openOnlineStreamUrl(const media::ClassifiedOnlineUrl& classified, bool startupFullscreen);
+    void setupOnlineStream();
+    void teardownOnlineStream();
+    void stopOnlineStreamSession(bool keepStreamState = false);
+    void tickOnlineStream();
+    void syncDanmakuConfig();
+    void queueResolvedSubtitles(const QStringList& localPaths);
     bool importM3uFileInternal(const QString& path, bool autoPlayFirst, bool startupFullscreen);
     bool importM3uUrlInternal(const QString& address, bool autoPlayFirst, bool fallbackDirectStream, bool startupFullscreen);
     void resumeCaptureSession(bool startupFullscreen);

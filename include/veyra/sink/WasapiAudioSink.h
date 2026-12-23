@@ -168,6 +168,8 @@ public:
     // yet. The engine freezes the media clock on it so the picture waits for the sound;
     // without that the picture runs ahead and the sound comes back seconds behind.
     bool retryingRead() const { return readRetrying_.load(); }
+    // True when a separately-opened DASH audio track hit HTTP 401/403/410 (signed URL expired).
+    bool authExpired() const { return authExpired_.load(); }
     // Fault injection is consumed by the audio owner; never release COM on a caller thread.
     void requestEndpointLossForTest(){endpointLossForTest_=true;}
 
@@ -232,6 +234,8 @@ private:
     // Consecutive read failures on the read-ahead thread; at the threshold it asks for the
     // damaged stretch to be skipped (see skipDamagedToMs_).
     unsigned readFailureRun_ = 0;
+    std::chrono::steady_clock::time_point readFailureSince_{};
+    std::atomic<bool> authExpired_{false};
     // 已经跳过损坏段几次。必须封顶：跳到音频末尾之后，seek 会"成功"但一字节都读不到，
     // 于是又累计失败再跳同一个位置 —— 现场 2026-10-25 就是这样无限循环
     // （日志里 58 次 "skipping to 33272 ms"），画面被反复冻住。

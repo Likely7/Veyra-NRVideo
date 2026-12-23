@@ -4,10 +4,24 @@
 // so the engine snapshot, the UI bridge and the tests can include it freely.
 #include <algorithm>
 #include <cstdint>
+#include <functional>
+#include <memory>
+#include <optional>
 #include <string>
 #include <string_view>
 
 namespace veyra::media {
+
+// Freshly re-signed CDN playback endpoints returned by a StreamRefreshCallback when
+// an active online stream's signed URL expires (HTTP 403/401/410) mid-playback.
+struct RefreshedStreamUrls {
+    std::wstring videoUrl;
+    std::wstring audioUrl;        // optional separate DASH audio URL
+    std::wstring requestHeaders;  // CRLF-separated "Name: value" pairs (no User-Agent)
+    std::wstring userAgent;
+};
+
+using StreamRefreshCallback = std::function<std::optional<RefreshedStreamUrls>(int avErrorCode, int64_t currentPositionUs)>;
 
 enum class NetworkBufferLevel : uint8_t { Auto = 0, Off, Small, Medium, Large };
 // What to do with pictures the decoder flags as damaged (network packet loss).
@@ -30,6 +44,9 @@ struct NetworkSettings {
     // has a dedicated option for it: a User-Agent inside the header block is sent
     // twice and the CDN rejects the request.
     std::wstring userAgent;
+    // Optional online-stream URL refresh hook invoked when a signed CDN URL expires
+    // (HTTP 403/401/410) or reconnects fail repeatedly. Excluded from operator==.
+    std::shared_ptr<StreamRefreshCallback> refreshCallback;
     bool operator==(const NetworkSettings& other) const {
         return level == other.level && startupPrebufferSeconds == other.startupPrebufferSeconds
             && autoReconnect == other.autoReconnect && timeshiftSeconds == other.timeshiftSeconds && corrupt == other.corrupt;

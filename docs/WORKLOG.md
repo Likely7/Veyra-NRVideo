@@ -1,5 +1,14 @@
 # 当前工作日志
 
+## 2026-12-23　B站 / YouTube / Twitch 直连增强播放与后置弹幕
+
+- 隔离分支 `feat/online-stream-direct-20261223`（基线 `370bce11`，工作树 `worktrees/feat-online-stream-20261223`，构建 `build/feat-online-stream-20261223`，脚本 `tmp/feat-online-stream-20261223`，日志 `logs/feat-online-stream-20261223`），未合 `main`、未推送、未触碰 `DisplayLockedPacing` / `PresentSink` 节奏数学及 VFG 核心着色器。仅提供直连实时增强播放，不含视频下载、DRM 绕过、Chrome/Edge ABE `v20` 绕过及社交信息流页面；浏览器扩展不含 `cookies` 权限。
+- **Layer 1 播放底层与双 URL DASH 加固**：`FFmpegVideoDecoder.cpp` 将 D3D12VA 表面尺寸判定由 `==` 放宽为 `>=` 以保持 1080p→1088 VP9/AV1 零拷贝解码；`NetworkInput.h` 抽离 `networkHttpReconnectOptions` 复用于 `DemuxSession` 与 `AudioPipeline`；`WasapiAudioSink.cpp` 音频读循环放宽断网退避恢复至 30 s 并记录 HTTP 403/401/4xx 过期状态；`DemuxSession` / `EngineController` 接入 `StreamRefreshCallback`（含 `pb->error` 检查）实现签名 CDN 403 自动续期并无缝切换音视频新地址；`Playback.cpp` 严格清理非 DASH `audioPath`、历史记录与重播保留规范页面地址，解析字幕在 `refreshSubtitles()` 后加载。
+- **Layer 2 多平台解析与管理**：新增 `OnlineStream` 与 `BilibiliStream`（B站 BV/av/ep/ss/b23/直播、YouTube watch/youtu.be/shorts/live、Twitch 直播/VOD/Clip 分类，拒绝非 HTTP(S) 与 `userInfo`，全量清洗 CRLF 头）。B站采用原生 C++/Qt 轻量实现（网页官方扫码登录 + 内置二维码编码器 + DPAPI `online-auth.v1.json` 加密持久化 + WBI 签名 + `fnval=4048` DASH 且优先 `upos` 节点 + 直播 playinfo + BCC→SRT 字幕 + Protobuf `seg.so` 弹幕 + 直播 TLS WebSocket zlib 弹幕）；YouTube / Twitch VOD 采用受管 `yt-dlp`（`--onedir`）+ `Deno`（`CREATE_NO_WINDOW` + `LocalWorkerJob` + `-- <url>`）；Twitch 直播采用受管 `Streamlink` 本地 HTTP 转发 + 只读 IRC 聊天。
+- **Layer 3 后置 D3D12 弹幕/聊天层**：在 `GpuOverlay` / `GpuOverlayPass` / `VideoPresenter` 新增 `OverlayStack::danmakuChat`（Layer 2，`kLayerCount=3`，`kDescriptorsPerSlot=12`），`DanmakuOverlay` 采用单条弹幕文字纹理缓存与紧凑画布在 VFG 之后合成，支持开关、不透明度、显示区域与速度调节。
+- **Layer 4 界面、浏览器扩展与 11 语翻译**：更新 `NetworkSourceDialog.qml`、`ProPage.qml`、`CineBar.qml`、`SettingsPage.qml`、`Main.qml`（自动平台识别、画质/HDR 切换、弹幕开关、B站扫码卡片、解析组件一键安装/更新与自定义路径、YouTube 可选匿名/Firefox/`cookies.txt`）；更新 `tools/chrome-extension/` MV3 扩展；`i18n/catalog.json` 补齐全部 156 条新增词条的 11 语翻译（共 5,144 条）。
+- **验证结果（RTX 5070 本机）**：`build.cmd veyra_qml_ui veyra_online_stream_tests veyra_gpu_overlay_tests veyra_ui_i18n_tests veyra_qml_quick_tests veyra_playlist_window_tests` 全部 0 错误；`veyra_online_stream_tests` **15/15** 通过；`veyra_gpu_overlay_tests` **109/109** 通过；`veyra_ui_i18n_tests` **0 失败**（5,144 条 × 11 语）；`python -B scripts/i18n/extract.py --check` 退出码 **0**（0 缺译、0 占位符问题）；`ctest -R veyra_live_timing` **1/1** 通过；`veyra_qml_quick_tests` **412 通过 / 0 失败 / 2 跳过**（含 `tst_online_stream_ui.qml` 4/4）；`veyra_playlist_window_tests` 标准模式 **72 断言 0 警告**；`--online-e2e` 真实本地 HTTP + D3D12 端到端测试 **15/15 通过**（无 Referer 拒 403、分离 DASH 音视频呈帧 ≥10、BCC→SRT 字幕、Layer 2 后置弹幕发布、历史留存规范页地址、seek 触发 `/v1/` 403 续期切 `/v2/` 无缝续播）。未测项：真实公网 B站/YouTube/Twitch 站点、实体手机扫码、GitHub 实网下载解压组件及 AMD/Intel 独显。
+
 ## 2026-12-18　同步 2.2.6 中英文 README
 
 - 从 `nrvideo/main` 的 `c1f37dad` 单独提交 `README.md`、`README_CN.md`、`README_EN.md`，补充 2.2.5 字幕库沿用、自动修复、软件内与手动升级、首批 2.2.6 用户的备用补丁和首次下载分卷说明。执行 `git diff --check`、检查 2.2.5 中英文按钮名、公开下载地址、补丁 SHA-256、原安全提示、教程与两张二维码。

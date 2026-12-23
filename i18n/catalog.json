@@ -1149,6 +1149,20 @@
    "tr": "%1 × %2 · %3 kare yayımlandı · %4 atlandı"
   },
   {
+   "zh": "%1 下载失败",
+   "src": "src/ui/bridge/OnlineStream.cpp",
+   "zh-TW": "%1 下載失敗",
+   "en": "Failed to download %1",
+   "ja": "%1 のダウンロードに失敗しました",
+   "ko": "%1 다운로드에 실패했습니다",
+   "es": "Error al descargar %1",
+   "fr": "Échec du téléchargement de %1",
+   "de": "Download von %1 fehlgeschlagen",
+   "pt-BR": "Falha ao baixar %1",
+   "ru": "Не удалось скачать %1",
+   "tr": "%1 indirilemedi"
+  },
+  {
    "zh": "%1 关闭",
    "src": "qml/FullscreenTimingPanel.qml",
    "zh-TW": "%1 關閉",
@@ -1315,6 +1329,20 @@
    "pt-BR": "%1 itens",
    "ru": "%1 Пункты",
    "tr": "%1 öğe"
+  },
+  {
+   "zh": "%1（校验失败）",
+   "src": "src/ui/bridge/OnlineStream.cpp",
+   "zh-TW": "%1（校驗失敗）",
+   "en": "%1 (verification failed)",
+   "ja": "%1（検証に失敗）",
+   "ko": "%1 (검증 실패)",
+   "es": "%1 (verificación fallida)",
+   "fr": "%1 (échec de la vérification)",
+   "de": "%1 (Prüfung fehlgeschlagen)",
+   "pt-BR": "%1 (falha na verificação)",
+   "ru": "%1 (ошибка проверки)",
+   "tr": "%1 (doğrulama başarısız)"
   },
   {
    "zh": "%1，主键 %2，备用键 %3",
@@ -1597,6 +1625,20 @@
    "tr": "1.00, orijinal renk tonunu ve doygunluğu tamamen korur"
   },
   {
+   "zh": "1/4 屏",
+   "src": "qml/SettingsPage.qml",
+   "zh-TW": "1/4 屏",
+   "en": "1/4 screen",
+   "ja": "画面の 1/4",
+   "ko": "화면 1/4",
+   "es": "1/4 de pantalla",
+   "fr": "1/4 d'écran",
+   "de": "1/4 Bildschirm",
+   "pt-BR": "1/4 da tela",
+   "ru": "1/4 экрана",
+   "tr": "1/4 ekran"
+  },
+  {
    "zh": "10 位 4:2:0 · 这四种里，采集原生 HDR10 要选 P010。",
    "src": "qml/OnboardingGuide.qml",
    "zh-TW": "10 位元 4:2:0 · 這四種格式中，擷取原生 HDR10 要選 P010。",
@@ -1651,6 +1693,48 @@
    "pt-BR": "HDR 10-bit (prioriza Y210/P210 4:2:2). Define cor como HDR · PQ para evitar imagem acinzentada",
    "ru": "10-бит HDR (приоритет Y210/P210 4:2:2). Сразу задаёт HDR · PQ, чтобы картинка не была серой",
    "tr": "10-bit HDR (Y210/P210 4:2:2 tercih edilir). Soluk görüntüyü önlemek için rengi doğrudan HDR · PQ olarak ayarlar"
+  },
+  {
+   "zh": "1080P 高清",
+   "src": "src/media/BilibiliStream.cpp",
+   "zh-TW": "1080P 高清",
+   "en": "1080p HD",
+   "ja": "1080P HD",
+   "ko": "1080P HD",
+   "es": "1080p HD",
+   "fr": "1080p HD",
+   "de": "1080p HD",
+   "pt-BR": "1080p HD",
+   "ru": "1080p HD",
+   "tr": "1080p HD"
+  },
+  {
+   "zh": "1080P+ 高码率",
+   "src": "src/media/BilibiliStream.cpp",
+   "zh-TW": "1080P+ 高位元率",
+   "en": "1080p+ High Bitrate",
+   "ja": "1080P+ 高ビットレート",
+   "ko": "1080P+ 고비트레이트",
+   "es": "1080p+ Alto bitrate",
+   "fr": "1080p+ Haut débit",
+   "de": "1080p+ Hohe Bitrate",
+   "pt-BR": "1080p+ Alta taxa de bits",
+   "ru": "1080p+ высокий битрейт",
+   "tr": "1080p+ Yüksek Bit Hızı"
+  },
+  {
+   "zh": "1080P60 高帧率",
+   "src": "src/media/BilibiliStream.cpp",
+   "zh-TW": "1080P60 高幀率",
+   "en": "1080p60 High FPS",
+   "ja": "1080P60 高フレームレート",
+   "ko": "1080P60 고프레임",
+   "es": "1080p60 Altos FPS",
+   "fr": "1080p60 Haute fréquence",
+   "de": "1080p60 Hohe Bildrate",
+   "pt-BR": "1080p60 Alto FPS",
+   "ru": "1080p60 высокий FPS",
+   "tr": "1080p60 Yüksek FPS"
   },
   {
    "zh": "1080p · 默认",
@@ -1975,6 +2059,20 @@
    "tr": "30 sn"
   },
   {
+   "zh": "360P 流畅",
+   "src": "src/media/BilibiliStream.cpp",
+   "zh-TW": "360P 流暢",
+   "en": "360p Smooth",
+   "ja": "360P 標準",
+   "ko": "360P 일반",
+   "es": "360p Fluido",
+   "fr": "360p Fluide",
+   "de": "360p Flüssig",
+   "pt-BR": "360p Fluido",
+   "ru": "360p плавное",
+   "tr": "360p Akıcı"
+  },
+  {
    "zh": "384p（极速）",
    "src": "qml/NodePage.qml",
    "zh-TW": "384p（極速）",
@@ -2045,6 +2143,20 @@
    "tr": "448p (GPU tasarrufu)"
   },
   {
+   "zh": "480P 清晰",
+   "src": "src/media/BilibiliStream.cpp",
+   "zh-TW": "480P 清晰",
+   "en": "480p SD",
+   "ja": "480P SD",
+   "ko": "480P SD",
+   "es": "480p SD",
+   "fr": "480p SD",
+   "de": "480p SD",
+   "pt-BR": "480p SD",
+   "ru": "480p SD",
+   "tr": "480p SD"
+  },
+  {
    "zh": "480p（节能 · 实验）",
    "src": "qml/NodePage.qml",
    "zh-TW": "480p（節能 · 實驗）",
@@ -2085,6 +2197,20 @@
    "pt-BR": "Raio escala automaticamente em 4K",
    "ru": "Радиус автоматически масштабируется в 4K",
    "tr": "Yarıçap 4K'da otomatik ölçeklenir"
+  },
+  {
+   "zh": "4K 超清",
+   "src": "src/media/BilibiliStream.cpp",
+   "zh-TW": "4K 超清",
+   "en": "4K UHD",
+   "ja": "4K 超高画質",
+   "ko": "4K UHD",
+   "es": "4K UHD",
+   "fr": "4K UHD",
+   "de": "4K UHD",
+   "pt-BR": "4K UHD",
+   "ru": "4K UHD",
+   "tr": "4K UHD"
   },
   {
    "zh": "4K 超采",
@@ -2255,6 +2381,20 @@
    "tr": "60→30 (Akıllı uyum)"
   },
   {
+   "zh": "720P 高清",
+   "src": "src/media/BilibiliStream.cpp",
+   "zh-TW": "720P 高清",
+   "en": "720p HD",
+   "ja": "720P HD",
+   "ko": "720P HD",
+   "es": "720p HD",
+   "fr": "720p HD",
+   "de": "720p HD",
+   "pt-BR": "720p HD",
+   "ru": "720p HD",
+   "tr": "720p HD"
+  },
+  {
    "zh": "720p（高清节能）",
    "src": "qml/NodePage.qml",
    "zh-TW": "720p（高畫質節能）",
@@ -2365,6 +2505,20 @@
    "pt-BR": "864p (Recomendado)",
    "ru": "864p (Рекомендуется)",
    "tr": "864p (Önerilen)"
+  },
+  {
+   "zh": "8K 超高清",
+   "src": "src/media/BilibiliStream.cpp",
+   "zh-TW": "8K 超高清",
+   "en": "8K UHD",
+   "ja": "8K 超高画質",
+   "ko": "8K UHD",
+   "es": "8K UHD",
+   "fr": "8K UHD",
+   "de": "8K UHD",
+   "pt-BR": "8K UHD",
+   "ru": "8K UHD",
+   "tr": "8K UHD"
   },
   {
    "zh": "9 项防失真 · 时域稳定",
@@ -2843,6 +2997,48 @@
    "tr": "B · Performans"
   },
   {
+   "zh": "B 站二维码接口返回异常",
+   "src": "src/media/BilibiliStream.cpp",
+   "zh-TW": "B 站二維碼接口返回異常",
+   "en": "Unexpected response from Bilibili QR login API",
+   "ja": "Bilibili の QR コード API から異常な応答が返されました",
+   "ko": "Bilibili QR 로그인 API 응답이 비정상입니다",
+   "es": "Respuesta inesperada de la API de código QR de Bilibili",
+   "fr": "Réponse inattendue de l'API QR de Bilibili",
+   "de": "Unerwartete Antwort der Bilibili-QR-API",
+   "pt-BR": "Resposta inesperada da API de QR Code do Bilibili",
+   "ru": "Некорректный ответ API QR-входа Bilibili",
+   "tr": "Bilibili QR kod API'sinden beklenmeyen yanıt"
+  },
+  {
+   "zh": "B 站扫码登录成功",
+   "src": "src/media/BilibiliStream.cpp",
+   "zh-TW": "B 站掃碼登入成功",
+   "en": "Signed in to Bilibili via QR code",
+   "ja": "Bilibili の QR ログインに成功しました",
+   "ko": "Bilibili QR 로그인 성공",
+   "es": "Inicio de sesión en Bilibili mediante QR completado",
+   "fr": "Connexion à Bilibili par code QR réussie",
+   "de": "Bilibili-Anmeldung per QR-Code erfolgreich",
+   "pt-BR": "Login no Bilibili via QR Code concluído",
+   "ru": "Вход в Bilibili по QR-коду выполнен",
+   "tr": "Bilibili QR kod girişi başarılı"
+  },
+  {
+   "zh": "B 站接口返回错误 (%1)",
+   "src": "src/media/BilibiliStream.cpp",
+   "zh-TW": "B 站接口返回錯誤 (%1)",
+   "en": "Bilibili API error (%1)",
+   "ja": "Bilibili API エラー (%1)",
+   "ko": "Bilibili API 오류 (%1)",
+   "es": "Error de la API de Bilibili (%1)",
+   "fr": "Erreur de l'API Bilibili (%1)",
+   "de": "Bilibili-API-Fehler (%1)",
+   "pt-BR": "Erro na API do Bilibili (%1)",
+   "ru": "Ошибка API Bilibili (%1)",
+   "tr": "Bilibili API hatası (%1)"
+  },
+  {
    "zh": "BMD HDR 帧的 EOTF 不受支持；仅接受 SDR、PQ 或 HLG，拒绝猜测颜色传递",
    "src": "src/source/DeckLinkDriver.cpp",
    "zh-TW": "BMD HDR 影格的 EOTF 不受支援；僅接受 SDR、PQ 或 HLG，不猜測色彩傳遞",
@@ -3193,6 +3389,146 @@
    "tr": "Blackmagic yerel yakalama"
   },
   {
+   "zh": "B站官方网页扫码登录",
+   "src": "qml/SettingsPage.qml",
+   "zh-TW": "B站官方網頁掃碼登入",
+   "en": "Bilibili official web QR sign-in",
+   "ja": "Bilibili 公式 Web QR ログイン",
+   "ko": "Bilibili 공식 웹 QR 로그인",
+   "es": "Inicio de sesión web oficial con QR de Bilibili",
+   "fr": "Connexion QR Web officielle Bilibili",
+   "de": "Offizielle Bilibili-Web-QR-Anmeldung",
+   "pt-BR": "Login oficial via QR Code Web do Bilibili",
+   "ru": "Официальный веб-вход Bilibili по QR-коду",
+   "tr": "Bilibili resmi web QR girişi"
+  },
+  {
+   "zh": "B站扫码登录",
+   "src": "qml/NetworkSourceDialog.qml",
+   "zh-TW": "B站掃碼登入",
+   "en": "Bilibili QR Sign-in",
+   "ja": "Bilibili QR ログイン",
+   "ko": "Bilibili QR 로그인",
+   "es": "Iniciar sesión con QR (Bilibili)",
+   "fr": "Connexion QR Bilibili",
+   "de": "Bilibili QR-Login",
+   "pt-BR": "Login QR Bilibili",
+   "ru": "Вход в Bilibili по QR",
+   "tr": "Bilibili QR Girişi"
+  },
+  {
+   "zh": "B站扫码登录成功：%1",
+   "src": "src/ui/bridge/OnlineStream.cpp",
+   "zh-TW": "B站掃碼登入成功：%1",
+   "en": "Signed in to Bilibili: %1",
+   "ja": "Bilibili にログインしました：%1",
+   "ko": "Bilibili 로그인 성공: %1",
+   "es": "Sesión iniciada en Bilibili: %1",
+   "fr": "Connecté à Bilibili : %1",
+   "de": "Bei Bilibili angemeldet: %1",
+   "pt-BR": "Conectado ao Bilibili: %1",
+   "ru": "Выполнен вход в Bilibili: %1",
+   "tr": "Bilibili girişi başarılı: %1"
+  },
+  {
+   "zh": "B站番剧",
+   "src": "src/media/BilibiliStream.cpp",
+   "zh-TW": "B站番劇",
+   "en": "Bilibili Bangumi",
+   "ja": "Bilibili アニメ・番組",
+   "ko": "Bilibili 방영작",
+   "es": "Bilibili Bangumi",
+   "fr": "Bilibili Bangumi",
+   "de": "Bilibili Bangumi",
+   "pt-BR": "Bilibili Bangumi",
+   "ru": "Bilibili Bangumi",
+   "tr": "Bilibili Bangumi"
+  },
+  {
+   "zh": "B站直播",
+   "src": "src/media/OnlineStream.cpp",
+   "zh-TW": "B站直播",
+   "en": "Bilibili Live",
+   "ja": "Bilibili ライブ",
+   "ko": "Bilibili 라이브",
+   "es": "Bilibili en directo",
+   "fr": "Bilibili Live",
+   "de": "Bilibili Live",
+   "pt-BR": "Bilibili ao vivo",
+   "ru": "Bilibili Live",
+   "tr": "Bilibili Canlı"
+  },
+  {
+   "zh": "B站直播 #%1",
+   "src": "src/media/BilibiliStream.cpp",
+   "zh-TW": "B站直播 #%1",
+   "en": "Bilibili Live #%1",
+   "ja": "Bilibili ライブ #%1",
+   "ko": "Bilibili 라이브 #%1",
+   "es": "Bilibili en directo #%1",
+   "fr": "Bilibili Live #%1",
+   "de": "Bilibili Live #%1",
+   "pt-BR": "Bilibili ao vivo #%1",
+   "ru": "Bilibili Live #%1",
+   "tr": "Bilibili Canlı #%1"
+  },
+  {
+   "zh": "B站短链",
+   "src": "src/media/OnlineStream.cpp",
+   "zh-TW": "B站短鏈",
+   "en": "Bilibili Short Link",
+   "ja": "Bilibili 短縮リンク",
+   "ko": "Bilibili 단축 링크",
+   "es": "Enlace corto de Bilibili",
+   "fr": "Lien court Bilibili",
+   "de": "Bilibili-Kurzlink",
+   "pt-BR": "Link curto do Bilibili",
+   "ru": "Короткая ссылка Bilibili",
+   "tr": "Bilibili Kısa Bağlantı"
+  },
+  {
+   "zh": "B站视频",
+   "src": "src/media/OnlineStream.cpp",
+   "zh-TW": "B站影片",
+   "en": "Bilibili Video",
+   "ja": "Bilibili 動画",
+   "ko": "Bilibili 동영상",
+   "es": "Vídeo de Bilibili",
+   "fr": "Vidéo Bilibili",
+   "de": "Bilibili-Video",
+   "pt-BR": "Vídeo do Bilibili",
+   "ru": "Видео Bilibili",
+   "tr": "Bilibili Videosu"
+  },
+  {
+   "zh": "B站视频解析失败",
+   "src": "src/ui/bridge/OnlineStream.cpp",
+   "zh-TW": "B站影片解析失敗",
+   "en": "Failed to resolve Bilibili video",
+   "ja": "Bilibili 動画の解析に失敗しました",
+   "ko": "Bilibili 동영상 분석에 실패했습니다",
+   "es": "No se pudo resolver el vídeo de Bilibili",
+   "fr": "Échec de la résolution de la vidéo Bilibili",
+   "de": "Bilibili-Video konnte nicht aufgelöst werden",
+   "pt-BR": "Falha ao resolver vídeo do Bilibili",
+   "ru": "Не удалось получить поток видео Bilibili",
+   "tr": "Bilibili videosu çözümlenemedi"
+  },
+  {
+   "zh": "B站（Bilibili）扫码登录",
+   "src": "qml/SettingsPage.qml",
+   "zh-TW": "B站（Bilibili）掃碼登入",
+   "en": "Bilibili QR Code Sign-in",
+   "ja": "Bilibili QR コードログイン",
+   "ko": "Bilibili QR 코드 로그인",
+   "es": "Inicio de sesión QR de Bilibili",
+   "fr": "Connexion par code QR Bilibili",
+   "de": "Bilibili-QR-Code-Anmeldung",
+   "pt-BR": "Login por QR Code do Bilibili",
+   "ru": "Вход в Bilibili по QR-коду",
+   "tr": "Bilibili QR Kod Girişi"
+  },
+  {
    "zh": "CBR/VBR 需要指定码率",
    "src": "src/ui/QmlPlayerBridge_p.h",
    "zh-TW": "CBR/VBR 需要指定位元率",
@@ -3261,6 +3597,34 @@
    "pt-BR": "CQ mantém a qualidade constante; o tamanho do arquivo segue o quão complexa a imagem é.",
    "ru": "CQ сохраняет неизменное качество; размер файла следует за сложностью изображения.",
    "tr": "CQ kaliteyi sabit tutar; dosya boyutu görüntünün karmaşıklığına göre değişir."
+  },
+  {
+   "zh": "Cookies 文件",
+   "src": "qml/SettingsPage.qml",
+   "zh-TW": "Cookies 檔案",
+   "en": "Cookies file",
+   "ja": "Cookies ファイル",
+   "ko": "Cookies 파일",
+   "es": "Archivo de cookies",
+   "fr": "Fichier de cookies",
+   "de": "Cookies-Datei",
+   "pt-BR": "Arquivo de cookies",
+   "ru": "Файл cookies",
+   "tr": "Çerez dosyası"
+  },
+  {
+   "zh": "Cookies 文件 (*.txt);;所有文件 (*.*)",
+   "src": "src/ui/bridge/OnlineStream.cpp",
+   "zh-TW": "Cookies 檔案 (*.txt);;所有檔案 (*.*)",
+   "en": "Cookies files (*.txt);;All files (*.*)",
+   "ja": "Cookies ファイル (*.txt);;すべてのファイル (*.*)",
+   "ko": "Cookies 파일 (*.txt);;모든 파일 (*.*)",
+   "es": "Archivos de cookies (*.txt);;Todos los archivos (*.*)",
+   "fr": "Fichiers de cookies (*.txt);;Tous les fichiers (*.*)",
+   "de": "Cookies-Dateien (*.txt);;Alle Dateien (*.*)",
+   "pt-BR": "Arquivos de cookies (*.txt);;Todos os arquivos (*.*)",
+   "ru": "Файлы cookies (*.txt);;Все файлы (*.*)",
+   "tr": "Çerez dosyaları (*.txt);;Tüm dosyalar (*.*)"
   },
   {
    "zh": "Ctrl+Alt+Shift+S 隐藏",
@@ -4479,6 +4843,20 @@
    "pt-BR": "Converte automaticamente quadros HDR com mapeamento de tons BT.2390 para PNG, facilitando o compartilhamento; quadros SDR continuam em PNG.",
    "ru": "Автоматически преобразует HDR-кадры через BT.2390 в PNG для удобного просмотра и отправки; SDR-кадры по-прежнему сохраняются в PNG.",
    "tr": "HDR kareler kolay paylaşım ve görüntüleme için BT.2390 ile otomatik ton eşlenip PNG olarak kaydedilir; SDR kareler yine PNG olarak kaydedilir."
+  },
+  {
+   "zh": "HDR 真彩",
+   "src": "src/media/BilibiliStream.cpp",
+   "zh-TW": "HDR 真彩",
+   "en": "HDR True Color",
+   "ja": "HDR トゥルーカラー",
+   "ko": "HDR 트루 컬러",
+   "es": "HDR Color Real",
+   "fr": "HDR Couleurs vraies",
+   "de": "HDR True Color",
+   "pt-BR": "HDR Cor Real",
+   "ru": "HDR True Color",
+   "tr": "HDR Gerçek Renk"
   },
   {
    "zh": "HDR 补帧闪黑兼容",
@@ -7393,6 +7771,20 @@
    "tr": "STRM dosyası boş veya geçerli bir medya URL'si içermiyor"
   },
   {
+   "zh": "Streamlink 中继提前退出，频道可能已下播",
+   "src": "src/ui/bridge/OnlineStream.cpp",
+   "zh-TW": "Streamlink 中繼提前退出，頻道可能已下播",
+   "en": "Streamlink relay exited early; the channel may be offline",
+   "ja": "Streamlink 中継が早期終了しました。チャンネルがオフラインの可能性があります",
+   "ko": "Streamlink 릴레이가 조기 종료되었습니다. 채널이 오프라인일 수 있습니다",
+   "es": "El relé de Streamlink finalizó antes de tiempo; el canal podría estar desconectado",
+   "fr": "Le relais Streamlink s'est arrêté prématurément ; la chaîne est peut-être hors ligne",
+   "de": "Streamlink-Relay wurde vorzeitig beendet; der Kanal ist möglicherweise offline",
+   "pt-BR": "O relay do Streamlink encerrou cedo; o canal pode estar offline",
+   "ru": "Ретранслятор Streamlink завершился раньше времени; возможно, канал офлайн",
+   "tr": "Streamlink aktarımı erken sonlandı; kanal çevrimdışı olabilir"
+  },
+  {
    "zh": "Sunshine 主机",
    "src": "qml/CineBar.qml",
    "zh-TW": "Sunshine 主機",
@@ -7433,6 +7825,62 @@
    "pt-BR": "Usuário TURN",
    "ru": "Имя пользователя TURN",
    "tr": "TURN kullanıcı adı"
+  },
+  {
+   "zh": "Twitch 剪辑",
+   "src": "src/media/OnlineStream.cpp",
+   "zh-TW": "Twitch 剪輯",
+   "en": "Twitch Clip",
+   "ja": "Twitch クリップ",
+   "ko": "Twitch 클립",
+   "es": "Clip de Twitch",
+   "fr": "Clip Twitch",
+   "de": "Twitch-Clip",
+   "pt-BR": "Clipe da Twitch",
+   "ru": "Клип Twitch",
+   "tr": "Twitch Klibi"
+  },
+  {
+   "zh": "Twitch 回放",
+   "src": "src/media/OnlineStream.cpp",
+   "zh-TW": "Twitch 回放",
+   "en": "Twitch VOD",
+   "ja": "Twitch アーカイブ",
+   "ko": "Twitch 다시보기",
+   "es": "VOD de Twitch",
+   "fr": "VOD Twitch",
+   "de": "Twitch-VOD",
+   "pt-BR": "VOD da Twitch",
+   "ru": "Запись Twitch",
+   "tr": "Twitch VOD"
+  },
+  {
+   "zh": "Twitch 直播",
+   "src": "src/media/OnlineStream.cpp",
+   "zh-TW": "Twitch 直播",
+   "en": "Twitch Live",
+   "ja": "Twitch ライブ",
+   "ko": "Twitch 라이브",
+   "es": "Twitch en directo",
+   "fr": "Twitch Live",
+   "de": "Twitch Live",
+   "pt-BR": "Twitch ao vivo",
+   "ru": "Twitch Live",
+   "tr": "Twitch Canlı"
+  },
+  {
+   "zh": "Twitch 直播解析超时，请检查网络连接",
+   "src": "src/ui/bridge/OnlineStream.cpp",
+   "zh-TW": "Twitch 直播解析超時，請檢查網路連接",
+   "en": "Timed out resolving Twitch live stream; check your network connection",
+   "ja": "Twitch ライブの解析がタイムアウトしました。ネットワーク接続を確認してください",
+   "ko": "Twitch 라이브 분석 시간이 초과되었습니다. 네트워크 연결을 확인하세요",
+   "es": "Se agotó el tiempo al resolver la emisión de Twitch; comprueba tu conexión",
+   "fr": "Délai dépassé lors de la résolution du flux Twitch ; vérifiez votre connexion",
+   "de": "Zeitüberschreitung beim Auflösen des Twitch-Streams; Netzwerkverbindung prüfen",
+   "pt-BR": "Tempo esgotado ao resolver a transmissão da Twitch; verifique sua conexão",
+   "ru": "Превышено время ожидания анализа трансляции Twitch; проверьте сеть",
+   "tr": "Twitch canlı yayını çözümlenirken zaman aşımı oluştu; ağ bağlantısını kontrol edin"
   },
   {
    "zh": "V1 原版",
@@ -9269,6 +9717,48 @@
    "tr": "XeSS varsayılan olarak sıfır hareket kullanır; FSR yine kendi optik akışını hesaplar"
   },
   {
+   "zh": "YouTube / Twitch 解析组件",
+   "src": "qml/SettingsPage.qml",
+   "zh-TW": "YouTube / Twitch 解析組件",
+   "en": "YouTube / Twitch Resolver Components",
+   "ja": "YouTube / Twitch 解析コンポーネント",
+   "ko": "YouTube / Twitch 분석 구성 요소",
+   "es": "Componentes de resolución de YouTube / Twitch",
+   "fr": "Composants de résolution YouTube / Twitch",
+   "de": "YouTube-/Twitch-Resolver-Komponenten",
+   "pt-BR": "Componentes de resolução YouTube / Twitch",
+   "ru": "Компоненты разбора YouTube / Twitch",
+   "tr": "YouTube / Twitch Çözümleyici Bileşenleri"
+  },
+  {
+   "zh": "YouTube 直播",
+   "src": "src/media/OnlineStream.cpp",
+   "zh-TW": "YouTube 直播",
+   "en": "YouTube Live",
+   "ja": "YouTube ライブ",
+   "ko": "YouTube 라이브",
+   "es": "YouTube en directo",
+   "fr": "YouTube Live",
+   "de": "YouTube Live",
+   "pt-BR": "YouTube ao vivo",
+   "ru": "YouTube Live",
+   "tr": "YouTube Canlı"
+  },
+  {
+   "zh": "YouTube 身份验证（可选）",
+   "src": "qml/SettingsPage.qml",
+   "zh-TW": "YouTube 身份驗證（可選）",
+   "en": "YouTube Authentication (Optional)",
+   "ja": "YouTube 認証（任意）",
+   "ko": "YouTube 인증(선택 사항)",
+   "es": "Autenticación de YouTube (opcional)",
+   "fr": "Authentification YouTube (facultative)",
+   "de": "YouTube-Authentifizierung (optional)",
+   "pt-BR": "Autenticação do YouTube (opcional)",
+   "ru": "Аутентификация YouTube (необязательно)",
+   "tr": "YouTube Kimlik Doğrulaması (İsteğe Bağlı)"
+  },
+  {
    "zh": "Z / X 微调 50 ms，Shift 为 1 s；正值 = 字幕推后",
    "src": "qml/SubtitleSettingsDialog.qml",
    "zh-TW": "Z / X 微調 50 ms，Shift 為 1 s；正值 = 字幕推後",
@@ -9309,6 +9799,34 @@
    "pt-BR": "[Nativo] {} · {}",
    "ru": "[родной] {} · {}",
    "tr": "[Yerel] {} · {}"
+  },
+  {
+   "zh": "yt-dlp 解析失败（退出码 %1）",
+   "src": "src/ui/bridge/OnlineStream.cpp",
+   "zh-TW": "yt-dlp 解析失敗（退出碼 %1）",
+   "en": "yt-dlp failed to resolve (exit code %1)",
+   "ja": "yt-dlp の解析に失敗しました（終了コード %1）",
+   "ko": "yt-dlp 분석 실패 (종료 코드 %1)",
+   "es": "Error de yt-dlp al resolver (código de salida %1)",
+   "fr": "Échec de yt-dlp (code de sortie %1)",
+   "de": "yt-dlp-Auflösung fehlgeschlagen (Exit-Code %1)",
+   "pt-BR": "Falha no yt-dlp (código de saída %1)",
+   "ru": "Ошибка разбора yt-dlp (код выхода %1)",
+   "tr": "yt-dlp çözümlemesi başarısız oldu (çıkış kodu %1)"
+  },
+  {
+   "zh": "yt-dlp 解析失败：%1",
+   "src": "src/ui/bridge/OnlineStream.cpp",
+   "zh-TW": "yt-dlp 解析失敗：%1",
+   "en": "yt-dlp failed: %1",
+   "ja": "yt-dlp の解析に失敗：%1",
+   "ko": "yt-dlp 분석 실패: %1",
+   "es": "Error de yt-dlp: %1",
+   "fr": "Échec de yt-dlp : %1",
+   "de": "yt-dlp fehlgeschlagen: %1",
+   "pt-BR": "Falha no yt-dlp: %1",
+   "ru": "Ошибка yt-dlp: %1",
+   "tr": "yt-dlp başarısız: %1"
   },
   {
    "zh": "{} {}X 补帧初始化失败，未替换后端或降低倍率；请查看任务诊断日志",
@@ -9575,6 +10093,34 @@
    "pt-BR": "Diagnóstico de travamentos em um clique, prioridade de GPU, escala de exibição e FPS em tela cheia. Os padrões servem para a maioria dos PCs.",
    "ru": "Диагностика фризов в один клик, приоритет GPU, масштабирование вывода и FPS на весь экран. Настройки по умолчанию подходят для большинства ПК.",
    "tr": "Tek tıkla takılma tanılaması, GPU zamanlama önceliği, sunum ölçekleme ve tam ekran FPS göstergesi. Varsayılanlar çoğu PC için uygundur."
+  },
+  {
+   "zh": "一键安装 / 更新组件",
+   "src": "qml/SettingsPage.qml",
+   "zh-TW": "一鍵安裝 / 更新組件",
+   "en": "One-click install / update components",
+   "ja": "コンポーネントをワンクリックでインストール / 更新",
+   "ko": "원클릭 구성 요소 설치 / 업데이트",
+   "es": "Instalar / actualizar componentes en un clic",
+   "fr": "Installer / mettre à jour en un clic",
+   "de": "Komponenten mit einem Klick installieren / aktualisieren",
+   "pt-BR": "Instalar / atualizar componentes com um clique",
+   "ru": "Установить / обновить компоненты в один клик",
+   "tr": "Bileşenleri tek tıkla kur / güncelle"
+  },
+  {
+   "zh": "一键安装组件",
+   "src": "qml/SettingsPage.qml",
+   "zh-TW": "一鍵安裝組件",
+   "en": "Install Components",
+   "ja": "コンポーネントをインストール",
+   "ko": "구성 요소 설치",
+   "es": "Instalar componentes",
+   "fr": "Installer les composants",
+   "de": "Komponenten installieren",
+   "pt-BR": "Instalar componentes",
+   "ru": "Установить компоненты",
+   "tr": "Bileşenleri Kur"
   },
   {
    "zh": "一键开启智能超分",
@@ -12559,6 +13105,20 @@
    "tr": "İkinci geçiş ölçeği"
   },
   {
+   "zh": "二维码已过期，请重新生成",
+   "src": "src/media/BilibiliStream.cpp",
+   "zh-TW": "二維碼已過期，請重新生成",
+   "en": "QR code expired; please generate a new one",
+   "ja": "QR コードの有効期限が切れました。再生成してください",
+   "ko": "QR 코드가 만료되었습니다. 다시 생성해 주세요",
+   "es": "El código QR ha caducado; genera uno nuevo",
+   "fr": "Le code QR a expiré ; veuillez en générer un nouveau",
+   "de": "QR-Code abgelaufen; bitte neu erstellen",
+   "pt-BR": "QR Code expirado; gere um novo",
+   "ru": "Срок действия QR-кода истёк; создайте новый",
+   "tr": "QR kodun süresi doldu; lütfen yeniden oluşturun"
+  },
+  {
    "zh": "五段神经深度均衡器",
    "src": "qml/NrDepthEq.qml",
    "zh-TW": "五段神經深度均衡器",
@@ -13917,6 +14477,20 @@
    "tr": "Kaydet"
   },
   {
+   "zh": "保存 %1 失败",
+   "src": "src/ui/bridge/OnlineStream.cpp",
+   "zh-TW": "儲存 %1 失敗",
+   "en": "Failed to save %1",
+   "ja": "%1 の保存に失敗しました",
+   "ko": "%1 저장에 실패했습니다",
+   "es": "Error al guardar %1",
+   "fr": "Échec de l'enregistrement de %1",
+   "de": "Speichern von %1 fehlgeschlagen",
+   "pt-BR": "Falha ao salvar %1",
+   "ru": "Не удалось сохранить %1",
+   "tr": "%1 kaydedilemedi"
+  },
+  {
    "zh": "保存中…",
    "src": "qml/ProPage.qml",
    "zh-TW": "儲存中…",
@@ -15259,6 +15833,20 @@
    "pt-BR": "Todos os grupos (%1)",
    "ru": "Все группы (%1)",
    "tr": "Tüm gruplar (%1)"
+  },
+  {
+   "zh": "全部在线解析组件安装完成",
+   "src": "src/ui/bridge/OnlineStream.cpp",
+   "zh-TW": "全部在線解析組件安裝完成",
+   "en": "All online resolver components installed",
+   "ja": "すべてのオンライン解析コンポーネントをインストールしました",
+   "ko": "모든 온라인 분석 구성 요소 설치가 완료되었습니다",
+   "es": "Todos los componentes de resolución instalados",
+   "fr": "Tous les composants de résolution sont installés",
+   "de": "Alle Online-Resolver-Komponenten installiert",
+   "pt-BR": "Todos os componentes de resolução foram instalados",
+   "ru": "Все компоненты онлайн-разбора установлены",
+   "tr": "Tüm çevrimiçi çözümleyici bileşenleri kuruldu"
   },
   {
    "zh": "全部归零",
@@ -16858,6 +17446,20 @@
    "tr": "Liste moduna geri dönülsün mü?"
   },
   {
+   "zh": "切换在线清晰度 / HDR",
+   "src": "qml/CineBar.qml",
+   "zh-TW": "切換在線清晰度 / HDR",
+   "en": "Switch online quality / HDR",
+   "ja": "オンライン画質 / HDR を切り替え",
+   "ko": "온라인 화질 / HDR 전환",
+   "es": "Cambiar calidad en línea / HDR",
+   "fr": "Changer la qualité en ligne / HDR",
+   "de": "Online-Qualität / HDR wechseln",
+   "pt-BR": "Alternar qualidade online / HDR",
+   "ru": "Переключить качество / HDR",
+   "tr": "Çevrimiçi kalite / HDR değiştir"
+  },
+  {
    "zh": "切换引擎或分辨率会重建 NR 管线",
    "src": "qml/NrTuningWindow.qml",
    "zh-TW": "切換引擎或解析度會重建 NR 管線",
@@ -17894,6 +18496,20 @@
    "tr": "Alan yüksekliği"
   },
   {
+   "zh": "匿名（默认）",
+   "src": "qml/SettingsPage.qml",
+   "zh-TW": "匿名（預設）",
+   "en": "Anonymous (Default)",
+   "ja": "匿名（デフォルト）",
+   "ko": "익명(기본값)",
+   "es": "Anónimo (predeterminado)",
+   "fr": "Anonyme (par défaut)",
+   "de": "Anonym (Standard)",
+   "pt-BR": "Anônimo (padrão)",
+   "ru": "Анонимно (по умолчанию)",
+   "tr": "Anonim (Varsayılan)"
+  },
+  {
    "zh": "十字键 上",
    "src": "qml/ControllerMethodPage.qml",
    "zh-TW": "十字鍵 上",
@@ -17962,6 +18578,20 @@
    "pt-BR": "Meia resolução",
    "ru": "Половинное разрешение",
    "tr": "Yarım çözünürlük"
+  },
+  {
+   "zh": "半屏",
+   "src": "qml/SettingsPage.qml",
+   "zh-TW": "半屏",
+   "en": "Half screen",
+   "ja": "半画面",
+   "ko": "반 화면",
+   "es": "Media pantalla",
+   "fr": "Demi-écran",
+   "de": "Halber Bildschirm",
+   "pt-BR": "Meia tela",
+   "ru": "Половина экрана",
+   "tr": "Yarım ekran"
   },
   {
    "zh": "半油门／刹车",
@@ -18690,6 +19320,20 @@
    "pt-BR": "Imagem original · Preparando aprimoramentos",
    "ru": "Исходное изображение · Подготовка улучшений",
    "tr": "Özgün görüntü · İyileştirmeler hazırlanıyor"
+  },
+  {
+   "zh": "原画（最佳画质）",
+   "src": "src/ui/bridge/OnlineStream.cpp",
+   "zh-TW": "原畫（最佳畫質）",
+   "en": "Source (Best Quality)",
+   "ja": "ソース画質（最高画質）",
+   "ko": "원본 화질(최고 화질)",
+   "es": "Original (mejor calidad)",
+   "fr": "Source (meilleure qualité)",
+   "de": "Quelle (Beste Qualität)",
+   "pt-BR": "Original (melhor qualidade)",
+   "ru": "Исходное (лучшее качество)",
+   "tr": "Kaynak (En İyi Kalite)"
   },
   {
    "zh": "原色柔和",
@@ -19434,6 +20078,20 @@
    "tr": "Görüntü toplu işini iptal et"
   },
   {
+   "zh": "取消扫码",
+   "src": "qml/SettingsPage.qml",
+   "zh-TW": "取消掃碼",
+   "en": "Cancel QR Sign-in",
+   "ja": "QR ログインをキャンセル",
+   "ko": "QR 로그인 취소",
+   "es": "Cancelar inicio QR",
+   "fr": "Annuler le QR",
+   "de": "QR-Anmeldung abbrechen",
+   "pt-BR": "Cancelar QR Code",
+   "ru": "Отменить QR-вход",
+   "tr": "QR Girişini İptal Et"
+  },
+  {
    "zh": "取消操作",
    "src": "qml/PcSourceDialog.qml",
    "zh-TW": "取消操作",
@@ -19460,6 +20118,20 @@
    "pt-BR": "Desafixar janela",
    "ru": "Открепить поверх окон",
    "tr": "Sabitlemeyi Kaldır"
+  },
+  {
+   "zh": "取消解析",
+   "src": "qml/NetworkSourceDialog.qml",
+   "zh-TW": "取消解析",
+   "en": "Cancel",
+   "ja": "解析をキャンセル",
+   "ko": "분석 취소",
+   "es": "Cancelar",
+   "fr": "Annuler",
+   "de": "Abbrechen",
+   "pt-BR": "Cancelar",
+   "ru": "Отменить",
+   "tr": "İptal"
   },
   {
    "zh": "取消连接",
@@ -19994,6 +20666,20 @@
    "tr": "Daha sezgisel ayar için videonun hemen yanında canlı ton eğrisini ve parlak alan okumasını görün"
   },
   {
+   "zh": "可执行文件 (*.exe);;所有文件 (*.*)",
+   "src": "src/ui/bridge/OnlineStream.cpp",
+   "zh-TW": "可執行檔案 (*.exe);;所有檔案 (*.*)",
+   "en": "Executable files (*.exe);;All files (*.*)",
+   "ja": "実行ファイル (*.exe);;すべてのファイル (*.*)",
+   "ko": "실행 파일 (*.exe);;모든 파일 (*.*)",
+   "es": "Archivos ejecutables (*.exe);;Todos los archivos (*.*)",
+   "fr": "Fichiers exécutables (*.exe);;Tous les fichiers (*.*)",
+   "de": "Ausführbare Dateien (*.exe);;Alle Dateien (*.*)",
+   "pt-BR": "Arquivos executáveis (*.exe);;Todos os arquivos (*.*)",
+   "ru": "Исполняемые файлы (*.exe);;Все файлы (*.*)",
+   "tr": "Çalıştırılabilir dosyalar (*.exe);;Tüm dosyalar (*.*)"
+  },
+  {
    "zh": "可用",
    "src": "src/ui/bridge/FrameGeneration.cpp",
    "zh-TW": "可用",
@@ -20048,6 +20734,20 @@
    "pt-BR": "Opcional · Para cartões de captura com áudio direto silencioso",
    "ru": "Для карт захвата с бесшумным прямым звуком",
    "tr": "İsteğe bağlı · Sessiz doğrudan sesli yakalama kartları için"
+  },
+  {
+   "zh": "可选，透传给 yt-dlp 的 --extractor-args（例如自定义 PO Token）",
+   "src": "qml/SettingsPage.qml",
+   "zh-TW": "可選，透傳給 yt-dlp 的 --extractor-args（例如自定義 PO Token）",
+   "en": "Optional; forwarded to yt-dlp --extractor-args (e.g. custom PO Token)",
+   "ja": "任意：yt-dlp の --extractor-args にそのまま渡されます（例：カスタム PO Token）",
+   "ko": "선택 사항: yt-dlp의 --extractor-args로 전달됩니다(예: 사용자 지정 PO Token)",
+   "es": "Opcional; se pasa a --extractor-args de yt-dlp (p. ej. PO Token personalizado)",
+   "fr": "Facultatif ; transmis à --extractor-args de yt-dlp (ex. PO Token personnalisé)",
+   "de": "Optional; wird an yt-dlp --extractor-args übergeben (z. B. eigener PO-Token)",
+   "pt-BR": "Opcional; repassado ao --extractor-args do yt-dlp (ex.: PO Token personalizado)",
+   "ru": "Необязательно; передаётся в --extractor-args yt-dlp (например, свой PO Token)",
+   "tr": "İsteğe bağlı; yt-dlp --extractor-args parametresine aktarılır (örn. özel PO Token)"
   },
   {
    "zh": "右",
@@ -20636,6 +21336,20 @@
    "pt-BR": "Não",
    "ru": "Нет",
    "tr": "Hayır"
+  },
+  {
+   "zh": "启动 Streamlink 失败，请检查组件路径",
+   "src": "src/ui/bridge/OnlineStream.cpp",
+   "zh-TW": "啟動 Streamlink 失敗，請檢查組件路徑",
+   "en": "Failed to start Streamlink; check component path",
+   "ja": "Streamlink の起動に失敗しました。パスを確認してください",
+   "ko": "Streamlink 실행에 실패했습니다. 경로를 확인하세요",
+   "es": "No se pudo iniciar Streamlink; comprueba la ruta del componente",
+   "fr": "Impossible de démarrer Streamlink ; vérifiez le chemin du composant",
+   "de": "Streamlink konnte nicht gestartet werden; Komponentenpfad prüfen",
+   "pt-BR": "Falha ao iniciar o Streamlink; verifique o caminho do componente",
+   "ru": "Не удалось запустить Streamlink; проверьте путь к компоненту",
+   "tr": "Streamlink başlatılamadı; bileşen yolunu kontrol edin"
   },
   {
    "zh": "启动与窗口",
@@ -21898,6 +22612,90 @@
    "tr": "Çevrimiçi · bir oyun çalışıyor"
   },
   {
+   "zh": "在线清晰度",
+   "src": "qml/CineBar.qml",
+   "zh-TW": "在線清晰度",
+   "en": "Stream Quality",
+   "ja": "オンライン画質",
+   "ko": "온라인 화질",
+   "es": "Calidad de transmisión",
+   "fr": "Qualité du flux",
+   "de": "Stream-Qualität",
+   "pt-BR": "Qualidade do stream",
+   "ru": "Качество потока",
+   "tr": "Yayın Kalitesi"
+  },
+  {
+   "zh": "在线视频平台",
+   "src": "qml/SettingsPage.qml",
+   "zh-TW": "在線影片平台",
+   "en": "Online Platforms",
+   "ja": "オンライン動画",
+   "ko": "온라인 플랫폼",
+   "es": "Plataformas en línea",
+   "fr": "Plateformes en ligne",
+   "de": "Online-Plattformen",
+   "pt-BR": "Plataformas online",
+   "ru": "Онлайн-платформы",
+   "tr": "Çevrimiçi Platformlar"
+  },
+  {
+   "zh": "在线视频平台（B站 / YouTube / Twitch）",
+   "src": "qml/SettingsPage.qml",
+   "zh-TW": "在線影片平台（B站 / YouTube / Twitch）",
+   "en": "Online Platforms (Bilibili / YouTube / Twitch)",
+   "ja": "オンライン動画プラットフォーム（Bilibili / YouTube / Twitch）",
+   "ko": "온라인 동영상 플랫폼 (Bilibili / YouTube / Twitch)",
+   "es": "Plataformas en línea (Bilibili / YouTube / Twitch)",
+   "fr": "Plateformes en ligne (Bilibili / YouTube / Twitch)",
+   "de": "Online-Videoplattformen (Bilibili / YouTube / Twitch)",
+   "pt-BR": "Plataformas online (Bilibili / YouTube / Twitch)",
+   "ru": "Онлайн-платформы (Bilibili / YouTube / Twitch)",
+   "tr": "Çevrimiçi Platformlar (Bilibili / YouTube / Twitch)"
+  },
+  {
+   "zh": "在线视频解析超时（30 秒），请检查网络或代理设置",
+   "src": "src/ui/bridge/OnlineStream.cpp",
+   "zh-TW": "在線影片解析超時（30 秒），請檢查網路或代理設定",
+   "en": "Stream resolution timed out (30 s); check your network or proxy settings",
+   "ja": "オンライン動画の解析がタイムアウトしました（30 秒）。ネットワークやプロキシ設定を確認してください",
+   "ko": "온라인 동영상 분석 시간이 초과되었습니다(30초). 네트워크 또는 프록시 설정을 확인하세요",
+   "es": "Se agotó el tiempo de resolución (30 s); comprueba la red o el proxy",
+   "fr": "Délai de résolution dépassé (30 s) ; vérifiez le réseau ou le proxy",
+   "de": "Zeitüberschreitung bei der Auflösung (30 s); Netzwerk oder Proxy prüfen",
+   "pt-BR": "Tempo esgotado na resolução (30 s); verifique sua rede ou proxy",
+   "ru": "Превышено время анализа (30 с); проверьте сеть или настройки прокси",
+   "tr": "Çevrimiçi video çözümleme zaman aşımına uğradı (30 sn); ağı veya proxy'yi kontrol edin"
+  },
+  {
+   "zh": "在线解析组件",
+   "src": "qml/NetworkSourceDialog.qml",
+   "zh-TW": "在線解析組件",
+   "en": "Resolver Components",
+   "ja": "解析コンポーネント",
+   "ko": "분석 구성 요소",
+   "es": "Componentes de resolución",
+   "fr": "Composants de résolution",
+   "de": "Resolver-Komponenten",
+   "pt-BR": "Componentes de resolução",
+   "ru": "Компоненты разбора",
+   "tr": "Çözümleyici Bileşenleri"
+  },
+  {
+   "zh": "在线解析组件（yt-dlp + Deno + Streamlink）已安装就绪",
+   "src": "src/ui/bridge/OnlineStream.cpp",
+   "zh-TW": "在線解析組件（yt-dlp + Deno + Streamlink）已安裝就緒",
+   "en": "Online resolver components (yt-dlp + Deno + Streamlink) are ready",
+   "ja": "オンライン解析コンポーネント（yt-dlp + Deno + Streamlink）の準備が完了しました",
+   "ko": "온라인 분석 구성 요소(yt-dlp + Deno + Streamlink)가 준비되었습니다",
+   "es": "Los componentes (yt-dlp + Deno + Streamlink) están listos",
+   "fr": "Les composants (yt-dlp + Deno + Streamlink) sont prêts",
+   "de": "Online-Resolver-Komponenten (yt-dlp + Deno + Streamlink) sind bereit",
+   "pt-BR": "Componentes de resolução (yt-dlp + Deno + Streamlink) prontos",
+   "ru": "Компоненты разбора (yt-dlp + Deno + Streamlink) готовы к работе",
+   "tr": "Çevrimiçi çözümleyici bileşenleri (yt-dlp + Deno + Streamlink) hazır"
+  },
+  {
    "zh": "在网络内部偏移整体对比与风格曲线",
    "src": "qml/NrTuningWindow.qml",
    "zh-TW": "在網路內部偏移整體對比與風格曲線",
@@ -21924,6 +22722,20 @@
    "pt-BR": "Copie o ID da conta PSN do site para o campo de emparelhamento e, em seguida, digite o código de emparelhamento de 8 dígitos do console.",
    "ru": "Скопируйте идентификатор учетной записи PSN с веб-сайта в поле сопряжения, а затем введите 8-значный код сопряжения консоли.",
    "tr": "Web sitesindeki PSN Hesap Kimliğini eşleştirme alanına kopyalayın, sonra konsolun 8 haneli eşleştirme kodunu girin."
+  },
+  {
+   "zh": "在补帧与增强之后直接通过 D3D12 合成，不影响补帧 1% Low 且支持 HDR 线性混合。",
+   "src": "qml/SettingsPage.qml",
+   "zh-TW": "在補幀與增強之後直接通過 D3D12 合成，不影響補幀 1% Low 且支援 HDR 線性混合。",
+   "en": "Composited via D3D12 after enhancement and frame generation with zero 1% Low impact and HDR linear-light blending.",
+   "ja": "フレーム生成と高画質化の後段で D3D12 合成するため、1% Low に影響せず HDR リニア合成にも対応します。",
+   "ko": "프레임 생성 및 화질 향상 이후 D3D12로 직접 합성되어 1% Low에 영향을 주지 않으며 HDR 선형 블렌딩을 지원합니다.",
+   "es": "Se compone por D3D12 tras la mejora y generación de fotogramas, sin afectar al 1% Low y con mezcla HDR lineal.",
+   "fr": "Composé en D3D12 après l'amélioration et la génération d'images, sans impact sur le 1% Low et compatible HDR linéaire.",
+   "de": "Wird nach Verbesserung und Frame Generation per D3D12 gerendert — ohne Einfluss auf 1% Low und mit linearem HDR-Blending.",
+   "pt-BR": "Composto via D3D12 após o aprimoramento e geração de quadros, sem afetar o 1% Low e com mistura HDR linear.",
+   "ru": "Выводится через D3D12 после улучшения и генерации кадров без влияния на 1% Low и с линейным смешиванием HDR.",
+   "tr": "İyileştirme ve kare oluşturma sonrası D3D12 ile birleştirilir; 1% Low değerini etkilemez ve HDR doğrusal karışımını destekler."
   },
   {
    "zh": "在视频上显示提交 FPS、上屏 FPS 和真实上屏 1% Low（允许撕裂或 XeSS 模式下上屏与 1% Low 显示 --）。全屏时按 %1 切换。",
@@ -23072,6 +23884,20 @@
    "pt-BR": "Grande",
    "ru": "Крупный",
    "tr": "Büyük"
+  },
+  {
+   "zh": "大会员",
+   "src": "qml/SettingsPage.qml",
+   "zh-TW": "大會員",
+   "en": "VIP",
+   "ja": "大会員",
+   "ko": "VIP",
+   "es": "VIP",
+   "fr": "VIP",
+   "de": "VIP",
+   "pt-BR": "VIP",
+   "ru": "VIP",
+   "tr": "VIP"
   },
   {
    "zh": "大图分块增强 {}/{} · 每块独立上下文",
@@ -25804,6 +26630,20 @@
    "tr": "Kontrol edilmedi"
   },
   {
+   "zh": "尚未选择 Netscape 格式 cookies.txt 文件",
+   "src": "qml/SettingsPage.qml",
+   "zh-TW": "尚未選擇 Netscape 格式 cookies.txt 檔案",
+   "en": "No Netscape cookies.txt file selected",
+   "ja": "Netscape 形式の cookies.txt ファイルが選択されていません",
+   "ko": "Netscape 형식의 cookies.txt 파일이 선택되지 않았습니다",
+   "es": "No se ha seleccionado ningún archivo cookies.txt en formato Netscape",
+   "fr": "Aucun fichier cookies.txt au format Netscape sélectionné",
+   "de": "Keine Netscape-cookies.txt-Datei ausgewählt",
+   "pt-BR": "Nenhum arquivo cookies.txt no formato Netscape selecionado",
+   "ru": "Файл cookies.txt в формате Netscape не выбран",
+   "tr": "Netscape biçimli cookies.txt dosyası seçilmedi"
+  },
+  {
    "zh": "尚未配置窗口和全屏",
    "src": "src/ui/NvidiaVrrProfileController.cpp",
    "zh-TW": "尚未設定視窗和全螢幕",
@@ -26784,6 +27624,20 @@
    "tr": "Oynatma kaynağı değişti; kayıt kaydedildi"
   },
   {
+   "zh": "已切换画质：%1",
+   "src": "src/ui/bridge/OnlineStream.cpp",
+   "zh-TW": "已切換畫質：%1",
+   "en": "Switched quality: %1",
+   "ja": "画質を切り替えました：%1",
+   "ko": "화질 전환됨: %1",
+   "es": "Calidad cambiada: %1",
+   "fr": "Qualité modifiée : %1",
+   "de": "Qualität gewechselt: %1",
+   "pt-BR": "Qualidade alterada: %1",
+   "ru": "Качество переключено: %1",
+   "tr": "Kalite değiştirildi: %1"
+  },
+  {
    "zh": "已删除。",
    "src": "src/ui/MoonlightModel.cpp",
    "zh-TW": "已刪除。",
@@ -27006,6 +27860,34 @@
    "pt-BR": "Ligar cancelado",
    "ru": "Пробуждение отменено",
    "tr": "Uyandırma iptal edildi"
+  },
+  {
+   "zh": "已取消在线视频解析",
+   "src": "src/ui/bridge/OnlineStream.cpp",
+   "zh-TW": "已取消在線影片解析",
+   "en": "Online stream resolution canceled",
+   "ja": "オンライン動画の解析をキャンセルしました",
+   "ko": "온라인 동영상 분석이 취소되었습니다",
+   "es": "Resolución de vídeo en línea cancelada",
+   "fr": "Résolution vidéo en ligne annulée",
+   "de": "Online-Videoauflösung abgebrochen",
+   "pt-BR": "Resolução de vídeo online cancelada",
+   "ru": "Анализ онлайн-видео отменён",
+   "tr": "Çevrimiçi video çözümlemesi iptal edildi"
+  },
+  {
+   "zh": "已取消安装",
+   "src": "src/ui/bridge/OnlineStream.cpp",
+   "zh-TW": "已取消安裝",
+   "en": "Installation canceled",
+   "ja": "インストールをキャンセルしました",
+   "ko": "설치가 취소되었습니다",
+   "es": "Instalación cancelada",
+   "fr": "Installation annulée",
+   "de": "Installation abgebrochen",
+   "pt-BR": "Instalação cancelada",
+   "ru": "Установка отменена",
+   "tr": "Kurulum iptal edildi"
   },
   {
    "zh": "已取消摄像机组件的管理员授权",
@@ -27596,6 +28478,20 @@
    "tr": "Akıcı oynatma için kare oluşturma %1X değerine düşürüldü"
   },
   {
+   "zh": "已就绪",
+   "src": "qml/SettingsPage.qml",
+   "zh-TW": "已就緒",
+   "en": "Ready",
+   "ja": "準備完了",
+   "ko": "준비됨",
+   "es": "Listo",
+   "fr": "Prêt",
+   "de": "Bereit",
+   "pt-BR": "Pronto",
+   "ru": "Готово",
+   "tr": "Hazır"
+  },
+  {
    "zh": "已就绪 · %1",
    "src": "qml/SubtitleSettingsDialog.qml",
    "zh-TW": "已就緒 · %1",
@@ -27818,6 +28714,20 @@
    "pt-BR": "Calibração estática do giroscópio iniciada. Coloque o controle plano sobre a mesa por 1 segundo sem mover.",
    "ru": "Запущена статическая калибровка гироскопа. Положите геймпад ровно на стол и не двигайте 1 секунду.",
    "tr": "Sabit jiroskop kalibrasyonu başladı. Kumandayı masaya düz koyup 1 saniye kıpırdatmayın."
+  },
+  {
+   "zh": "已扫码，请在手机端确认登录",
+   "src": "src/media/BilibiliStream.cpp",
+   "zh-TW": "已掃碼，請在手機端確認登入",
+   "en": "QR scanned; confirm sign-in on your phone",
+   "ja": "スキャン済みです。スマートフォンでログインを確認してください",
+   "ko": "스캔되었습니다. 휴대폰에서 로그인을 확인해 주세요",
+   "es": "QR escaneado; confirma el inicio de sesión en tu teléfono",
+   "fr": "QR scanné ; confirmez la connexion sur votre téléphone",
+   "de": "QR gescannt; bitte Anmeldung auf dem Smartphone bestätigen",
+   "pt-BR": "QR escaneado; confirme o login no celular",
+   "ru": "QR-код отсканирован; подтвердите вход на телефоне",
+   "tr": "QR tarandı; girişi telefonunuzdan onaylayın"
   },
   {
    "zh": "已按片源自动选档：%1",
@@ -28268,6 +29178,20 @@
    "tr": "Oturum açıldı"
   },
   {
+   "zh": "已登录 B站账号：%1",
+   "src": "src/ui/bridge/OnlineStream.cpp",
+   "zh-TW": "已登入 B站帳號：%1",
+   "en": "Signed in as Bilibili user: %1",
+   "ja": "Bilibili アカウントでログイン中：%1",
+   "ko": "로그인된 Bilibili 계정: %1",
+   "es": "Sesión iniciada en Bilibili: %1",
+   "fr": "Connecté au compte Bilibili : %1",
+   "de": "Angemeldetes Bilibili-Konto: %1",
+   "pt-BR": "Conta Bilibili conectada: %1",
+   "ru": "Аккаунт Bilibili: %1",
+   "tr": "Giriş yapılan Bilibili hesabı: %1"
+  },
+  {
    "zh": "已登录 PSN",
    "src": "qml/Ps5SourceDialog.qml",
    "zh-TW": "已登入 PSN",
@@ -28700,6 +29624,20 @@
    "pt-BR": "Conectado, mas nenhuma imagem chegou dentro de 20 segundos. Verifique as configurações de saída e codificação da máquina.",
    "ru": "Подключен, но фотография не появилась в течение 20 секунд. Проверьте вывод дисплея хоста и настройки кодирования.",
    "tr": "Bağlanıldı ama 20 saniye içinde görüntü gelmedi. Sunucunun ekran çıkışını ve kodlama ayarlarını kontrol edin."
+  },
+  {
+   "zh": "已退出 B站账号登录",
+   "src": "src/ui/bridge/OnlineStream.cpp",
+   "zh-TW": "已退出 B站帳號登入",
+   "en": "Signed out of Bilibili",
+   "ja": "Bilibili アカウントからログアウトしました",
+   "ko": "Bilibili 계정에서 로그아웃했습니다",
+   "es": "Sesión cerrada en Bilibili",
+   "fr": "Déconnecté de Bilibili",
+   "de": "Von Bilibili abgemeldet",
+   "pt-BR": "Desconectado da conta Bilibili",
+   "ru": "Выход из аккаунта Bilibili выполнен",
+   "tr": "Bilibili hesabından çıkış yapıldı"
   },
   {
    "zh": "已退出 Xbox 手柄控制，正在连接完整串流。",
@@ -30158,6 +31096,76 @@
    "tr": "Zayıf"
   },
   {
+   "zh": "弹幕 / 实时聊天",
+   "src": "qml/CineBar.qml",
+   "zh-TW": "彈幕 / 即時聊天",
+   "en": "Danmaku / Live Chat",
+   "ja": "弾幕 / ライブチャット",
+   "ko": "탄막 / 실시간 채팅",
+   "es": "Danmaku / Chat en vivo",
+   "fr": "Danmaku / Chat en direct",
+   "de": "Danmaku / Live-Chat",
+   "pt-BR": "Danmaku / Chat ao vivo",
+   "ru": "Данмаку / Чат трансляции",
+   "tr": "Danmaku / Canlı Sohbet"
+  },
+  {
+   "zh": "弹幕 / 实时聊天：关（点击开启）",
+   "src": "qml/CineBar.qml",
+   "zh-TW": "彈幕 / 即時聊天：關（點擊開啟）",
+   "en": "Danmaku / Live Chat: Off (click to enable)",
+   "ja": "弾幕 / ライブチャット：オフ（クリックしてオン）",
+   "ko": "탄막 / 실시간 채팅: 꺼짐(클릭하여 켜기)",
+   "es": "Danmaku / Chat en vivo: desactivado (clic para activar)",
+   "fr": "Danmaku / Chat en direct : désactivé (cliquer pour activer)",
+   "de": "Danmaku / Live-Chat: Aus (zum Aktivieren klicken)",
+   "pt-BR": "Danmaku / Chat ao vivo: desativado (clique para ativar)",
+   "ru": "Данмаку / Чат: выкл. (нажмите, чтобы включить)",
+   "tr": "Danmaku / Canlı Sohbet: Kapalı (açmak için tıklayın)"
+  },
+  {
+   "zh": "弹幕 / 实时聊天：开（点击关闭）",
+   "src": "qml/CineBar.qml",
+   "zh-TW": "彈幕 / 即時聊天：開（點擊關閉）",
+   "en": "Danmaku / Live Chat: On (click to disable)",
+   "ja": "弾幕 / ライブチャット：オン（クリックしてオフ）",
+   "ko": "탄막 / 실시간 채팅: 켜짐(클릭하여 끄기)",
+   "es": "Danmaku / Chat en vivo: activado (clic para desactivar)",
+   "fr": "Danmaku / Chat en direct : activé (cliquer pour désactiver)",
+   "de": "Danmaku / Live-Chat: Ein (zum Deaktivieren klicken)",
+   "pt-BR": "Danmaku / Chat ao vivo: ativado (clique para desativar)",
+   "ru": "Данмаку / Чат: вкл. (нажмите, чтобы выключить)",
+   "tr": "Danmaku / Canlı Sohbet: Açık (kapatmak için tıklayın)"
+  },
+  {
+   "zh": "弹幕不透明度",
+   "src": "qml/SettingsPage.qml",
+   "zh-TW": "彈幕不透明度",
+   "en": "Danmaku opacity",
+   "ja": "弾幕の不透明度",
+   "ko": "탄막 불투명도",
+   "es": "Opacidad del danmaku",
+   "fr": "Opacité du danmaku",
+   "de": "Danmaku-Deckkraft",
+   "pt-BR": "Opacidade do danmaku",
+   "ru": "Непрозрачность данмаку",
+   "tr": "Danmaku opaklığı"
+  },
+  {
+   "zh": "弹幕与实时聊天（后置 VFG 渲染）",
+   "src": "qml/SettingsPage.qml",
+   "zh-TW": "彈幕與即時聊天（後置 VFG 渲染）",
+   "en": "Danmaku & Live Chat (Post-VFG Overlay)",
+   "ja": "弾幕・ライブチャット（VFG 後段描画）",
+   "ko": "탄막 및 실시간 채팅 (VFG 후단 렌더링)",
+   "es": "Danmaku y chat en vivo (renderizado tras VFG)",
+   "fr": "Danmaku et chat en direct (superposition post-VFG)",
+   "de": "Danmaku & Live-Chat (Post-VFG-Overlay)",
+   "pt-BR": "Danmaku e chat ao vivo (pós-VFG)",
+   "ru": "Данмаку и чат (наложение после VFG)",
+   "tr": "Danmaku ve Canlı Sohbet (VFG Sonrası)"
+  },
+  {
    "zh": "强",
    "src": "qml/ProDisplayPanel.qml",
    "zh-TW": "強",
@@ -31082,6 +32090,20 @@
    "tr": "Mevcut kare boyutu {}×{} kaydedilemiyor"
   },
   {
+   "zh": "当前直播间未开播",
+   "src": "src/media/BilibiliStream.cpp",
+   "zh-TW": "當前直播間未開播",
+   "en": "This live room is currently offline",
+   "ja": "このライブ配信は現在オフラインです",
+   "ko": "현재 방송 중이 아닙니다",
+   "es": "Esta sala en directo está desconectada",
+   "fr": "Ce salon en direct est actuellement hors ligne",
+   "de": "Dieser Live-Raum ist derzeit offline",
+   "pt-BR": "Esta sala ao vivo está offline no momento",
+   "ru": "Эта трансляция сейчас не в эфире",
+   "tr": "Bu canlı yayın odası şu anda çevrimdışı"
+  },
+  {
    "zh": "当前硬件或包不支持所选效果，请查看组件页",
    "src": "src/ui/QmlPlayerBridge_p.h",
    "zh-TW": "目前硬體或套件不支援所選效果，請查看元件頁",
@@ -31192,6 +32214,20 @@
    "pt-BR": "Ajuste atual",
    "ru": "Текущий тюнинг",
    "tr": "Mevcut Ayar"
+  },
+  {
+   "zh": "当前账号：%1",
+   "src": "qml/SettingsPage.qml",
+   "zh-TW": "當前帳號：%1",
+   "en": "Signed in: %1",
+   "ja": "現在のアカウント：%1",
+   "ko": "현재 계정: %1",
+   "es": "Cuenta actual: %1",
+   "fr": "Compte actuel : %1",
+   "de": "Aktuelles Konto: %1",
+   "pt-BR": "Conta atual: %1",
+   "ru": "Текущий аккаунт: %1",
+   "tr": "Mevcut hesap: %1"
   },
   {
    "zh": "当前软件包未包含去隔行组件",
@@ -33603,6 +34639,20 @@
    "tr": "Klasörde göster"
   },
   {
+   "zh": "打开手机哔哩哔哩 App 扫一扫确认登录。凭据仅保存在本机用户目录，不会上传第三方服务器。",
+   "src": "qml/SettingsPage.qml",
+   "zh-TW": "開啟手機嗶哩嗶哩 App 掃一掃確認登入。憑據僅儲存在本機使用者目錄，不會上傳第三方伺服器。",
+   "en": "Scan with the Bilibili mobile app to confirm. Credentials stay encrypted locally and are never uploaded.",
+   "ja": "スマートフォンの Bilibili アプリでスキャンして承認してください。認証情報はローカルにのみ暗号化保存され、外部へ送信されません。",
+   "ko": "모바일 Bilibili 앱으로 스캔하여 로그인을 확인하세요. 자격 증명은 로컬 사용자 폴더에만 암호화되어 저장되며 외부로 전송되지 않습니다.",
+   "es": "Escanea con la app móvil de Bilibili para confirmar. Las credenciales se cifran localmente y nunca se suben.",
+   "fr": "Scannez avec l'application mobile Bilibili pour confirmer. Les identifiants restent chiffrés localement et ne sont jamais envoyés.",
+   "de": "Mit der Bilibili-App scannen und bestätigen. Zugangsdaten bleiben lokal verschlüsselt und werden nie hochgeladen.",
+   "pt-BR": "Escaneie com o app Bilibili no celular para confirmar. As credenciais ficam criptografadas localmente e nunca são enviadas.",
+   "ru": "Отсканируйте код в мобильном приложении Bilibili. Учётные данные хранятся зашифрованными локально и никуда не передаются.",
+   "tr": "Onaylamak için Bilibili mobil uygulamasıyla tarayın. Kimlik bilgileri yalnızca yerel olarak şifrelenerek saklanır."
+  },
+  {
    "zh": "打开报告",
    "src": "qml/PerfDiagnosticsDialog.qml",
    "zh-TW": "開啟報告",
@@ -33937,6 +34987,20 @@
    "pt-BR": "Estendido",
    "ru": "Расширенный",
    "tr": "Genişletilmiş"
+  },
+  {
+   "zh": "扫码登录",
+   "src": "qml/SettingsPage.qml",
+   "zh-TW": "掃碼登入",
+   "en": "QR Sign-in",
+   "ja": "QR ログイン",
+   "ko": "QR 로그인",
+   "es": "Iniciar con QR",
+   "fr": "Connexion QR",
+   "de": "QR-Anmeldung",
+   "pt-BR": "Entrar com QR",
+   "ru": "Вход по QR",
+   "tr": "QR ile Giriş"
   },
   {
    "zh": "批量处理图片…",
@@ -34427,6 +35491,20 @@
    "pt-BR": "Rebaixou continuamente: este PC não roda esta configuração por completo; encerrado antes",
    "ru": "Постоянное понижение: этот ПК не тянет вариант полностью, тест завершён раньше",
    "tr": "Sürekli kademe düşürüldü: Bu bilgisayar bu ayarı tam kapasiteyle çalıştıramıyor; erken sonlandırıldı"
+  },
+  {
+   "zh": "指定路径…",
+   "src": "qml/SettingsPage.qml",
+   "zh-TW": "指定路徑…",
+   "en": "Browse…",
+   "ja": "パスを指定…",
+   "ko": "경로 지정…",
+   "es": "Examinar…",
+   "fr": "Parcourir…",
+   "de": "Pfad wählen…",
+   "pt-BR": "Escolher…",
+   "ru": "Указать путь…",
+   "tr": "Yol seç…"
   },
   {
    "zh": "指纹库",
@@ -35045,6 +36123,20 @@
    "tr": "Orijinal ince yapıların ne kadarının doğrudan geçeceğini kontrol eder"
   },
   {
+   "zh": "控制滚动弹幕最多占用的屏幕高度比例",
+   "src": "qml/SettingsPage.qml",
+   "zh-TW": "控制捲動彈幕最多占用的螢幕高度比例",
+   "en": "Maximum vertical screen area used by scrolling danmaku",
+   "ja": "流れる弾幕が占有できる画面高さの上限",
+   "ko": "스크롤 탄막이 차지할 수 있는 최대 화면 높이 비율",
+   "es": "Altura máxima de pantalla ocupada por el danmaku desplazable",
+   "fr": "Hauteur maximale de l'écran utilisée par les commentaires défilants",
+   "de": "Maximaler Bildschirmanteil für laufendes Danmaku",
+   "pt-BR": "Altura máxima da tela ocupada pelo danmaku",
+   "ru": "Максимальная доля высоты экрана для бегущего данмаку",
+   "tr": "Kayan danmakunun kullanabileceği en fazla ekran yüksekliği"
+  },
+  {
    "zh": "控制神经网络解码输出的整体色彩与反差力度",
    "src": "qml/NrTuningWindow.qml",
    "zh-TW": "控制神經網路解碼輸出的整體色彩與反差力度",
@@ -35647,6 +36739,20 @@
    "tr": "Oynat"
   },
   {
+   "zh": "播放 %1 需要 yt-dlp 解析组件，请前往「设置 → 在线视频平台」一键安装",
+   "src": "src/ui/bridge/OnlineStream.cpp",
+   "zh-TW": "播放 %1 需要 yt-dlp 解析組件，請前往「設定 → 在線影片平台」一鍵安裝",
+   "en": "Playing %1 requires yt-dlp; install it with one click in Settings → Online Platforms",
+   "ja": "%1 の再生には yt-dlp コンポーネントが必要です。「設定 → オンライン動画」からワンクリックでインストールしてください",
+   "ko": "%1 재생에는 yt-dlp 구성 요소가 필요합니다. 「설정 → 온라인 플랫폼」에서 원클릭으로 설치하세요",
+   "es": "Reproducir %1 requiere yt-dlp; instálalo en Configuración → Plataformas en línea",
+   "fr": "La lecture de %1 nécessite yt-dlp ; installez-le dans Paramètres → Plateformes en ligne",
+   "de": "Für %1 wird yt-dlp benötigt; unter Einstellungen → Online-Plattformen installieren",
+   "pt-BR": "Reproduzir %1 requer o yt-dlp; instale em Configurações → Plataformas online",
+   "ru": "Для воспроизведения %1 требуется yt-dlp; установите его в «Настройки → Онлайн-платформы»",
+   "tr": "%1 oynatmak için yt-dlp gerekir; Ayarlar → Çevrimiçi Platformlar bölümünden tek tıkla kurun"
+  },
+  {
    "zh": "播放 / 暂停",
    "src": "qml/SettingsPage.qml",
    "zh-TW": "播放 / 暫停",
@@ -35673,6 +36779,20 @@
    "pt-BR": "Reproduzir / pausar (ao reproduzir um ficheiro)",
    "ru": "Play / pause (при воспроизведении файла)",
    "tr": "Oynat / duraklat (dosya oynatırken)"
+  },
+  {
+   "zh": "播放 Twitch 直播需要 Streamlink 组件，请前往「设置 → 在线视频平台」一键安装",
+   "src": "src/ui/bridge/OnlineStream.cpp",
+   "zh-TW": "播放 Twitch 直播需要 Streamlink 組件，請前往「設定 → 在線影片平台」一鍵安裝",
+   "en": "Playing Twitch Live requires Streamlink; install it in Settings → Online Platforms",
+   "ja": "Twitch ライブの再生には Streamlink が必要です。「設定 → オンライン動画」からワンクリックでインストールしてください",
+   "ko": "Twitch 라이브 재생에는 Streamlink가 필요합니다. 「설정 → 온라인 플랫폼」에서 설치하세요",
+   "es": "Ver Twitch en directo requiere Streamlink; instálalo en Configuración → Plataformas en línea",
+   "fr": "Twitch Live nécessite Streamlink ; installez-le dans Paramètres → Plateformes en ligne",
+   "de": "Für Twitch Live wird Streamlink benötigt; unter Einstellungen → Online-Plattformen installieren",
+   "pt-BR": "Assistir à Twitch ao vivo requer o Streamlink; instale em Configurações → Plataformas online",
+   "ru": "Для Twitch Live требуется Streamlink; установите его в «Настройки → Онлайн-платформы»",
+   "tr": "Twitch Canlı için Streamlink gerekir; Ayarlar → Çevrimiçi Platformlar bölümünden kurun"
   },
   {
    "zh": "播放与解码",
@@ -36025,6 +37145,90 @@
    "tr": "Alipay"
   },
   {
+   "zh": "支持 B站 / YouTube / Twitch 链接直连增强播放，以及 HTTP、HTTPS、RTSP、RTP、UDP 流和 M3U 频道表",
+   "src": "qml/NetworkSourceDialog.qml",
+   "zh-TW": "支援 B站 / YouTube / Twitch 連結直連增強播放，以及 HTTP、HTTPS、RTSP、RTP、UDP 流和 M3U 頻道表",
+   "en": "Play Bilibili / YouTube / Twitch links directly with real-time enhancement, plus HTTP, HTTPS, RTSP, RTP, UDP, and M3U playlists",
+   "ja": "Bilibili / YouTube / Twitch の URL 直結リアルタイム高画質再生、および HTTP / HTTPS / RTSP / RTP / UDP・M3U リストに対応",
+   "ko": "Bilibili / YouTube / Twitch 링크 직접 실시간 향상 재생 및 HTTP, HTTPS, RTSP, RTP, UDP, M3U 목록 지원",
+   "es": "Reproduce enlaces de Bilibili / YouTube / Twitch directamente con mejora en tiempo real, además de HTTP, HTTPS, RTSP, RTP, UDP y listas M3U",
+   "fr": "Lisez directement les liens Bilibili / YouTube / Twitch avec amélioration temps réel, ainsi que HTTP, HTTPS, RTSP, RTP, UDP et listes M3U",
+   "de": "Bilibili-, YouTube- und Twitch-Links direkt mit Echtzeit-Verbesserung sowie HTTP-, HTTPS-, RTSP-, RTP-, UDP-Streams und M3U-Listen öffnen",
+   "pt-BR": "Reproduza links do Bilibili / YouTube / Twitch com aprimoramento em tempo real, além de fluxos HTTP, HTTPS, RTSP, RTP, UDP e listas M3U",
+   "ru": "Прямое воспроизведение ссылок Bilibili / YouTube / Twitch с улучшением в реальном времени, а также потоки HTTP, HTTPS, RTSP, RTP, UDP и списки M3U",
+   "tr": "Bilibili / YouTube / Twitch bağlantılarını gerçek zamanlı iyileştirmeyle doğrudan oynatın; ayrıca HTTP, HTTPS, RTSP, RTP, UDP ve M3U desteklenir"
+  },
+  {
+   "zh": "支持 B站/YouTube/Twitch 直连增强，也支持直接媒体流与 M3U 频道表。RTP 和 UDP 地址需要包含端口。",
+   "src": "qml/NetworkSourceDialog.qml",
+   "zh-TW": "支援 B站/YouTube/Twitch 直連增強，也支援直接媒體流與 M3U 頻道表。RTP 和 UDP 地址需要包含端口。",
+   "en": "Supports direct Bilibili/YouTube/Twitch enhancement, direct media streams, and M3U lists. RTP and UDP addresses require a port.",
+   "ja": "Bilibili / YouTube / Twitch 直結再生、直接ストリーム、M3U リストに対応しています。RTP / UDP にはポート番号が必要です。",
+   "ko": "Bilibili/YouTube/Twitch 직접 향상 재생, 직접 스트림 및 M3U 목록을 지원합니다. RTP 및 UDP 주소에는 포트가 필요합니다.",
+   "es": "Admite Bilibili/YouTube/Twitch directo, transmisiones directas y listas M3U. Las direcciones RTP y UDP requieren puerto.",
+   "fr": "Prend en charge Bilibili/YouTube/Twitch, les flux directs et les listes M3U. Les adresses RTP et UDP nécessitent un port.",
+   "de": "Unterstützt Bilibili/YouTube/Twitch direkt sowie Medienstreams und M3U-Listen. RTP- und UDP-Adressen erfordern einen Port.",
+   "pt-BR": "Compatível com Bilibili/YouTube/Twitch, streams diretos e listas M3U. Endereços RTP e UDP exigem porta.",
+   "ru": "Поддерживаются Bilibili/YouTube/Twitch, прямые потоки и списки M3U. Для RTP и UDP требуется порт.",
+   "tr": "Bilibili/YouTube/Twitch doğrudan iyileştirme, medya akışları ve M3U listeleri desteklenir. RTP ve UDP için port gerekir."
+  },
+  {
+   "zh": "支持低延迟直连增强播放 · 将通过 Streamlink 接入并显示实时聊天",
+   "src": "src/ui/bridge/OnlineStream.cpp",
+   "zh-TW": "支援低延遲直連增強播放 · 將通過 Streamlink 接入並顯示即時聊天",
+   "en": "Direct low-latency enhancement supported · Connects via Streamlink with live chat overlay",
+   "ja": "低遅延の直結高画質再生に対応 · Streamlink 経由で接続しライブチャットを表示します",
+   "ko": "저지연 직접 향상 재생 지원 · Streamlink로 연결하며 실시간 채팅을 표시합니다",
+   "es": "Mejora directa de baja latencia · Se conecta por Streamlink con chat en vivo",
+   "fr": "Amélioration directe faible latence · Connexion via Streamlink avec chat en direct",
+   "de": "Direkte Low-Latency-Verbesserung · Verbindet über Streamlink mit Live-Chat-Overlay",
+   "pt-BR": "Aprimoramento direto de baixa latência · Conecta via Streamlink com chat ao vivo",
+   "ru": "Поддерживается прямое воспроизведение с низкой задержкой через Streamlink и живой чат",
+   "tr": "Düşük gecikmeli doğrudan iyileştirme · Streamlink ile bağlanır ve canlı sohbet gösterir"
+  },
+  {
+   "zh": "支持原生直连增强播放 · 已登录 B站，自动选择高画质与弹幕/字幕",
+   "src": "src/ui/bridge/OnlineStream.cpp",
+   "zh-TW": "支援原生直連增強播放 · 已登入 B站，自動選擇高畫質與彈幕/字幕",
+   "en": "Native direct enhancement ready · Bilibili signed in, auto-selecting high quality, danmaku & subtitles",
+   "ja": "ネイティブ直結再生に対応 · Bilibili ログイン済み（高画質・弾幕・字幕を自動取得）",
+   "ko": "네이티브 직접 향상 재생 지원 · Bilibili 로그인됨, 고화질·탄막·자막 자동 선택",
+   "es": "Mejora directa nativa lista · Sesión en Bilibili activa, seleccionando alta calidad, danmaku y subtítulos",
+   "fr": "Amélioration directe native prête · Connecté à Bilibili, sélection auto haute qualité, danmaku et sous-titres",
+   "de": "Native Direktverbesserung bereit · Bei Bilibili angemeldet, hohe Qualität, Danmaku & Untertitel aktiv",
+   "pt-BR": "Aprimoramento nativo pronto · Conectado ao Bilibili, selecionando alta qualidade, danmaku e legendas",
+   "ru": "Нативное прямое воспроизведение готово · Вход в Bilibili выполнен, выбраны высокое качество, данмаку и субтитры",
+   "tr": "Yerel doğrudan iyileştirme hazır · Bilibili oturumu açık, yüksek kalite, danmaku ve altyazılar seçilecek"
+  },
+  {
+   "zh": "支持原生直连增强播放 · 未登录仅提供 480P，扫码登录可解锁 1080P/4K/HDR",
+   "src": "src/ui/bridge/OnlineStream.cpp",
+   "zh-TW": "支援原生直連增強播放 · 未登入僅提供 480P，掃碼登入可解鎖 1080P/4K/HDR",
+   "en": "Native direct enhancement supported · Guest capped at 480p; QR sign-in unlocks 1080p/4K/HDR",
+   "ja": "ネイティブ直結再生に対応 · 未ログイン時は 480P 制限。QR ログインで 1080P/4K/HDR を解放",
+   "ko": "네이티브 직접 향상 재생 지원 · 비로그인 시 480P 제한, QR 로그인으로 1080P/4K/HDR 잠금 해제",
+   "es": "Mejora directa nativa · Invitado limitado a 480p; inicia sesión con QR para 1080p/4K/HDR",
+   "fr": "Amélioration directe native · Invité limité à 480p ; connexion QR pour 1080p/4K/HDR",
+   "de": "Native Direktverbesserung · Gast auf 480p begrenzt; QR-Login schaltet 1080p/4K/HDR frei",
+   "pt-BR": "Aprimoramento nativo · Visitante limitado a 480p; login por QR libera 1080p/4K/HDR",
+   "ru": "Нативное прямое воспроизведение · Без входа доступно до 480p; QR-вход открывает 1080p/4K/HDR",
+   "tr": "Yerel doğrudan iyileştirme · Misafir 480p ile sınırlıdır; QR girişi 1080p/4K/HDR açar"
+  },
+  {
+   "zh": "支持原生直连增强播放 · 自动获取原画直播流与实时弹幕",
+   "src": "src/ui/bridge/OnlineStream.cpp",
+   "zh-TW": "支援原生直連增強播放 · 自動獲取原畫直播流與即時彈幕",
+   "en": "Native direct enhancement supported · Auto-fetching source live stream & real-time danmaku",
+   "ja": "ネイティブ直結再生に対応 · ソース画質ライブ配信とリアルタイム弾幕を自動取得",
+   "ko": "네이티브 직접 향상 재생 지원 · 원본 화질 라이브 스트림과 실시간 탄막 자동 수신",
+   "es": "Mejora directa nativa · Obteniendo transmisión original y danmaku en tiempo real",
+   "fr": "Amélioration directe native · Flux source et danmaku en temps réel automatiques",
+   "de": "Native Direktverbesserung · Lädt Quell-Livestream und Echtzeit-Danmaku automatisch",
+   "pt-BR": "Aprimoramento nativo · Obtendo transmissão original e danmaku em tempo real",
+   "ru": "Нативное прямое воспроизведение · Исходный прямой поток и данмаку в реальном времени",
+   "tr": "Yerel doğrudan iyileştirme · Kaynak canlı yayın ve gerçek zamanlı danmaku otomatik alınır"
+  },
+  {
    "zh": "支持本地视频与采集卡主机画面实时翻译，免切窗口",
    "src": "qml/SettingsPage.qml",
    "zh-TW": "支援本機影片與採集卡主機畫面即時翻譯，免切視窗",
@@ -36039,18 +37243,32 @@
    "tr": "Pencere değiştirmeden yerel videoları ve yakalama kartı konsol ekranlarını canlı çevirir"
   },
   {
-   "zh": "支持直接媒体流与 M3U / M3U8 频道列表（自动区分 HLS 直播流与 IPTV 频道表）。RTP 和 UDP 的 MPEG-TS 地址需要包含端口。",
-   "src": "qml/NetworkSourceDialog.qml",
-   "zh-TW": "支援直接媒體流與 M3U / M3U8 頻道列表（自動區分 HLS 直播流與 IPTV 頻道表）。RTP 和 UDP 的 MPEG-TS 地址需要包含端口。",
-   "en": "Supports direct media streams and M3U / M3U8 playlists (auto-detects HLS streams vs. IPTV channel lists). RTP and UDP MPEG-TS URLs require a port.",
-   "ja": "直接メディアストリームおよび M3U / M3U8 チャンネルリストに対応（HLS ストリームと IPTV リストを自動判別）。RTP / UDP の MPEG-TS アドレスにはポート指定が必要です。",
-   "ko": "직접 미디어 스트림 및 M3U / M3U8 채널 목록을 지원합니다(HLS 스트림과 IPTV 목록 자동 구분). RTP 및 UDP MPEG-TS 주소에는 포트가 필요합니다.",
-   "es": "Admite flujos directos y listas M3U / M3U8 (distingue automáticamente HLS de listas IPTV). Las direcciones RTP y UDP MPEG-TS requieren puerto.",
-   "fr": "Prend en charge les flux directs et les listes M3U / M3U8 (distingue automatiquement HLS et listes IPTV). Les adresses MPEG-TS RTP et UDP nécessitent un port.",
-   "de": "Unterstützt direkte Medienstreams sowie M3U / M3U8-Listen (unterscheidet automatisch HLS-Streams und IPTV-Kanallisten). RTP- und UDP-MPEG-TS-Adressen erfordern einen Port.",
-   "pt-BR": "Suporta fluxos diretos e listas M3U / M3U8 (diferencia automaticamente HLS e listas IPTV). Endereços MPEG-TS RTP e UDP precisam incluir a porta.",
-   "ru": "Поддерживаются прямые потоки и плейлисты M3U / M3U8 (автоопределение HLS и списков каналов IPTV). Для RTP и UDP MPEG-TS необходимо указать порт.",
-   "tr": "Doğrudan medya akışlarını ve M3U / M3U8 kanal listelerini destekler (HLS akışı ile IPTV listesini otomatik ayırt eder). RTP ve UDP MPEG-TS adresleri port içermelidir."
+   "zh": "支持直连增强播放 · 将通过 yt-dlp + Deno 解析 4K/HDR 与字幕",
+   "src": "src/ui/bridge/OnlineStream.cpp",
+   "zh-TW": "支援直連增強播放 · 將通過 yt-dlp + Deno 解析 4K/HDR 與字幕",
+   "en": "Direct enhancement ready · Resolving 4K/HDR and subtitles via yt-dlp + Deno",
+   "ja": "直結再生に対応 · yt-dlp + Deno で 4K/HDR と字幕を解析します",
+   "ko": "직접 향상 재생 지원 · yt-dlp + Deno로 4K/HDR 및 자막을 분석합니다",
+   "es": "Mejora directa lista · Resolviendo 4K/HDR y subtítulos con yt-dlp + Deno",
+   "fr": "Amélioration directe prête · Résolution 4K/HDR et sous-titres via yt-dlp + Deno",
+   "de": "Direktverbesserung bereit · Löst 4K/HDR und Untertitel über yt-dlp + Deno auf",
+   "pt-BR": "Aprimoramento direto pronto · Resolvendo 4K/HDR e legendas via yt-dlp + Deno",
+   "ru": "Прямое воспроизведение готово · Разбор 4K/HDR и субтитров через yt-dlp + Deno",
+   "tr": "Doğrudan iyileştirme hazır · yt-dlp + Deno ile 4K/HDR ve altyazılar çözümlenecek"
+  },
+  {
+   "zh": "支持直连增强播放 · 将通过 yt-dlp 解析高画质点播流",
+   "src": "src/ui/bridge/OnlineStream.cpp",
+   "zh-TW": "支援直連增強播放 · 將通過 yt-dlp 解析高畫質點播流",
+   "en": "Direct enhancement ready · Resolving high-quality VOD stream via yt-dlp",
+   "ja": "直結再生に対応 · yt-dlp で高画質 VOD ストリームを解析します",
+   "ko": "직접 향상 재생 지원 · yt-dlp로 고화질 VOD 스트림을 분석합니다",
+   "es": "Mejora directa lista · Resolviendo VOD en alta calidad con yt-dlp",
+   "fr": "Amélioration directe prête · Résolution du flux VOD haute qualité via yt-dlp",
+   "de": "Direktverbesserung bereit · Löst hochwertigen VOD-Stream über yt-dlp auf",
+   "pt-BR": "Aprimoramento direto pronto · Resolvendo VOD em alta qualidade via yt-dlp",
+   "ru": "Прямое воспроизведение готово · Разбор VOD высокого качества через yt-dlp",
+   "tr": "Doğrudan iyileştirme hazır · yt-dlp ile yüksek kaliteli VOD çözümlenecek"
   },
   {
    "zh": "收 ",
@@ -37215,6 +38433,20 @@
    "tr": "Mevcut ayarlarınız önce kaydedilemediği için test başlatılmadı"
   },
   {
+   "zh": "无法写入临时文件：%1",
+   "src": "src/ui/bridge/OnlineStream.cpp",
+   "zh-TW": "無法寫入臨時檔案：%1",
+   "en": "Cannot write temporary file: %1",
+   "ja": "一時ファイルに書き込めません：%1",
+   "ko": "임시 파일을 쓸 수 없습니다: %1",
+   "es": "No se puede escribir el archivo temporal: %1",
+   "fr": "Impossible d'écrire le fichier temporaire : %1",
+   "de": "Temporäre Datei konnte nicht geschrieben werden: %1",
+   "pt-BR": "Não foi possível gravar o arquivo temporário: %1",
+   "ru": "Не удалось записать временный файл: %1",
+   "tr": "Geçici dosya yazılamıyor: %1"
+  },
+  {
    "zh": "无法写入内容亮度元数据（MaxCLL/MaxFALL）",
    "src": "src/engine/VideoExportJob.cpp",
    "zh-TW": "無法寫入內容亮度元資料（MaxCLL/MaxFALL）",
@@ -37339,6 +38571,20 @@
    "pt-BR": "Não foi possível alocar o contexto de mídia",
    "ru": "Не удалось выделить медиаконтекст",
    "tr": "Medya bağlamı ayrılamadı"
+  },
+  {
+   "zh": "无法分配本地端口用于 Twitch 低延迟中继",
+   "src": "src/ui/bridge/OnlineStream.cpp",
+   "zh-TW": "無法分配本地端口用於 Twitch 低延遲中繼",
+   "en": "Failed to allocate local port for Twitch low-latency relay",
+   "ja": "Twitch 低遅延中継用のローカルポートを割り当てられませんでした",
+   "ko": "Twitch 저지연 릴레이용 로컬 포트를 할당할 수 없습니다",
+   "es": "No se pudo asignar un puerto local para el relé de Twitch",
+   "fr": "Impossible d'allouer un port local pour le relais Twitch",
+   "de": "Lokaler Port für das Twitch-Low-Latency-Relay konnte nicht reserviert werden",
+   "pt-BR": "Não foi possível alocar porta local para o relay da Twitch",
+   "ru": "Не удалось выделить локальный порт для ретранслятора Twitch",
+   "tr": "Twitch düşük gecikmeli aktarım için yerel bağlantı noktası ayrılamadı"
   },
   {
    "zh": "无法分配配对存档，请重试。",
@@ -37733,6 +38979,20 @@
    "tr": "PS5’e uyandırma isteği gönderilemedi. Ağı kontrol edip yeniden deneyin."
   },
   {
+   "zh": "无法启动 Streamlink 组件，请检查路径配置",
+   "src": "src/ui/bridge/OnlineStream.cpp",
+   "zh-TW": "無法啟動 Streamlink 組件，請檢查路徑設定",
+   "en": "Cannot launch Streamlink; check path configuration",
+   "ja": "Streamlink コンポーネントを起動できません。パス設定を確認してください",
+   "ko": "Streamlink 구성 요소를 시작할 수 없습니다. 경로 설정을 확인하세요",
+   "es": "No se puede iniciar Streamlink; revisa la ruta configurada",
+   "fr": "Impossible de lancer Streamlink ; vérifiez la configuration du chemin",
+   "de": "Streamlink kann nicht gestartet werden; Pfadkonfiguration prüfen",
+   "pt-BR": "Não foi possível iniciar o Streamlink; verifique o caminho",
+   "ru": "Не удалось запустить Streamlink; проверьте путь в настройках",
+   "tr": "Streamlink başlatılamıyor; yol yapılandırmasını kontrol edin"
+  },
+  {
    "zh": "无法启动 Windows 字幕读取器",
    "src": "src/ui/LiveTranslation.cpp",
    "zh-TW": "無法啟動 Windows 字幕讀取器",
@@ -37773,6 +39033,20 @@
    "pt-BR": "Não foi possível iniciar a ferramenta de arquivo Windows",
    "ru": "Не удалось запустить архивный инструмент Windows",
    "tr": "Windows arşiv aracı başlatılamadı"
+  },
+  {
+   "zh": "无法启动 yt-dlp 组件，请检查路径配置",
+   "src": "src/ui/bridge/OnlineStream.cpp",
+   "zh-TW": "無法啟動 yt-dlp 組件，請檢查路徑設定",
+   "en": "Cannot launch yt-dlp; check path configuration",
+   "ja": "yt-dlp コンポーネントを起動できません。パス設定を確認してください",
+   "ko": "yt-dlp 구성 요소를 시작할 수 없습니다. 경로 설정을 확인하세요",
+   "es": "No se puede iniciar yt-dlp; revisa la ruta configurada",
+   "fr": "Impossible de lancer yt-dlp ; vérifiez la configuration du chemin",
+   "de": "yt-dlp kann nicht gestartet werden; Pfadkonfiguration prüfen",
+   "pt-BR": "Não foi possível iniciar o yt-dlp; verifique o caminho",
+   "ru": "Не удалось запустить yt-dlp; проверьте путь в настройках",
+   "tr": "yt-dlp başlatılamıyor; yol yapılandırmasını kontrol edin"
   },
   {
    "zh": "无法启动导出进程",
@@ -37913,6 +39187,20 @@
    "pt-BR": "Não foi possível enviar o áudio ao processo de legendas de rádio e podcast.",
    "ru": "Не удалось передать звук процессу субтитров радио и подкастов.",
    "tr": "Ses, radyo/podcast altyazı işlemine gönderilemedi."
+  },
+  {
+   "zh": "无法展开 b23.tv 短链，请直接粘贴完整 B 站链接",
+   "src": "src/media/BilibiliStream.cpp",
+   "zh-TW": "無法展開 b23.tv 短鏈，請直接貼上完整 B 站連結",
+   "en": "Failed to expand b23.tv short link; paste the full Bilibili URL instead",
+   "ja": "b23.tv 短縮リンクを展開できませんでした。完全な Bilibili URL を貼り付けてください",
+   "ko": "b23.tv 단축 링크를 펼칠 수 없습니다. 전체 Bilibili 주소를 붙여 넣어 주세요",
+   "es": "No se pudo expandir el enlace b23.tv; pega la URL completa de Bilibili",
+   "fr": "Impossible de développer le lien b23.tv ; collez l'URL Bilibili complète",
+   "de": "b23.tv-Kurzlink konnte nicht aufgelöst werden; bitte vollständige Bilibili-URL einfügen",
+   "pt-BR": "Não foi possível expandir o link b23.tv; cole a URL completa do Bilibili",
+   "ru": "Не удалось раскрыть короткую ссылку b23.tv; вставьте полный адрес Bilibili",
+   "tr": "b23.tv kısa bağlantısı açılamadı; lütfen tam Bilibili bağlantısını yapıştırın"
   },
   {
    "zh": "无法应用 HUD 全效果剔除",
@@ -39273,6 +40561,20 @@
    "tr": "Ekran değiştirilirken boşaltılamadı"
   },
   {
+   "zh": "显示区域",
+   "src": "qml/SettingsPage.qml",
+   "zh-TW": "顯示區域",
+   "en": "Display area",
+   "ja": "表示エリア",
+   "ko": "표시 영역",
+   "es": "Área de visualización",
+   "fr": "Zone d'affichage",
+   "de": "Anzeigebereich",
+   "pt-BR": "Área de exibição",
+   "ru": "Область отображения",
+   "tr": "Görüntüleme alanı"
+  },
+  {
    "zh": "显示区域红框",
    "src": "qml/MaskEditor.qml",
    "zh-TW": "顯示區域紅框",
@@ -39453,6 +40755,20 @@
    "pt-BR": "Pico da tela",
    "ru": "Пик экрана",
    "tr": "Ekran tepe değeri"
+  },
+  {
+   "zh": "显示弹幕与实时聊天",
+   "src": "qml/SettingsPage.qml",
+   "zh-TW": "顯示彈幕與即時聊天",
+   "en": "Show danmaku & live chat",
+   "ja": "弾幕とライブチャットを表示",
+   "ko": "탄막 및 실시간 채팅 표시",
+   "es": "Mostrar danmaku y chat en vivo",
+   "fr": "Afficher le danmaku et le chat en direct",
+   "de": "Danmaku & Live-Chat anzeigen",
+   "pt-BR": "Mostrar danmaku e chat ao vivo",
+   "ru": "Показывать данмаку и живой чат",
+   "tr": "Danmaku ve canlı sohbeti göster"
   },
   {
    "zh": "显示播放条",
@@ -40337,6 +41653,20 @@
    "tr": "Bileşenleri güncelle"
   },
   {
+   "zh": "最佳画质 (best)",
+   "src": "src/media/OnlineStream.cpp",
+   "zh-TW": "最佳畫質 (best)",
+   "en": "Best Quality (best)",
+   "ja": "最高画質 (best)",
+   "ko": "최고 화질 (best)",
+   "es": "Mejor calidad (best)",
+   "fr": "Meilleure qualité (best)",
+   "de": "Beste Qualität (best)",
+   "pt-BR": "Melhor qualidade (best)",
+   "ru": "Лучшее качество (best)",
+   "tr": "En İyi Kalite (best)"
+  },
+  {
    "zh": "最后看帧率和耗时",
    "src": "qml/OnboardingGuide.qml",
    "zh-TW": "最後查看幀率和耗時",
@@ -40771,6 +42101,62 @@
    "tr": "Etkin değil: "
   },
   {
+   "zh": "未安装",
+   "src": "qml/SettingsPage.qml",
+   "zh-TW": "未安裝",
+   "en": "Not installed",
+   "ja": "未インストール",
+   "ko": "미설치",
+   "es": "No instalado",
+   "fr": "Non installé",
+   "de": "Nicht installiert",
+   "pt-BR": "Não instalado",
+   "ru": "Не установлено",
+   "tr": "Kurulu değil"
+  },
+  {
+   "zh": "未安装 · yt-dlp 解析 YouTube 签名所需的 JS 运行时",
+   "src": "qml/SettingsPage.qml",
+   "zh-TW": "未安裝 · yt-dlp 解析 YouTube 簽名所需的 JS 執行時",
+   "en": "Not installed · JS runtime used by yt-dlp for YouTube signatures",
+   "ja": "未インストール · yt-dlp の YouTube 署名解析に必要な JS ランタイム",
+   "ko": "미설치 · yt-dlp의 YouTube 서명 분석에 필요한 JS 런타임",
+   "es": "No instalado · Entorno JS requerido por yt-dlp para firmas de YouTube",
+   "fr": "Non installé · Moteur JS requis par yt-dlp pour les signatures YouTube",
+   "de": "Nicht installiert · JS-Laufzeitumgebung für yt-dlp-YouTube-Signaturen",
+   "pt-BR": "Não instalado · Runtime JS usado pelo yt-dlp para assinaturas do YouTube",
+   "ru": "Не установлено · JS-среда, необходимая yt-dlp для подписей YouTube",
+   "tr": "Kurulu değil · yt-dlp'nin YouTube imzaları için kullandığı JS çalışma zamanı"
+  },
+  {
+   "zh": "未安装 · 用于 Twitch 低延迟直播中继播放",
+   "src": "qml/SettingsPage.qml",
+   "zh-TW": "未安裝 · 用於 Twitch 低延遲直播中繼播放",
+   "en": "Not installed · Used for Twitch low-latency live relay playback",
+   "ja": "未インストール · Twitch 低遅延ライブ中継再生に使用",
+   "ko": "미설치 · Twitch 저지연 라이브 릴레이 재생에 사용",
+   "es": "No instalado · Se usa para transmisión en directo de baja latencia en Twitch",
+   "fr": "Non installé · Utilisé pour le relais Twitch faible latence",
+   "de": "Nicht installiert · Für Twitch-Low-Latency-Live-Relay",
+   "pt-BR": "Não instalado · Usado para reprodução ao vivo de baixa latência na Twitch",
+   "ru": "Не установлено · Используется для ретрансляции Twitch Live с низкой задержкой",
+   "tr": "Kurulu değil · Twitch düşük gecikmeli canlı aktarımı için kullanılır"
+  },
+  {
+   "zh": "未安装 · 用于 YouTube / Twitch 点播与字幕解析",
+   "src": "qml/SettingsPage.qml",
+   "zh-TW": "未安裝 · 用於 YouTube / Twitch 點播與字幕解析",
+   "en": "Not installed · Used for YouTube / Twitch VOD and subtitle resolution",
+   "ja": "未インストール · YouTube / Twitch の VOD と字幕の解析に使用",
+   "ko": "미설치 · YouTube / Twitch VOD 및 자막 분석에 사용",
+   "es": "No instalado · Se usa para resolver VOD y subtítulos de YouTube / Twitch",
+   "fr": "Non installé · Utilisé pour la résolution VOD et sous-titres YouTube / Twitch",
+   "de": "Nicht installiert · Für YouTube-/Twitch-VOD- und Untertitel-Auflösung",
+   "pt-BR": "Não instalado · Usado para resolver VODs e legendas do YouTube / Twitch",
+   "ru": "Не установлено · Используется для разбора видео и субтитров YouTube / Twitch",
+   "tr": "Kurulu değil · YouTube / Twitch VOD ve altyazı çözümlemesi için kullanılır"
+  },
+  {
    "zh": "未安装增强显示包，请检查 GameSub/ui/Hud.qml",
    "src": "qml/VideoHudHost.qml",
    "zh-TW": "未安裝增強顯示套件，請檢查 GameSub/ui/Hud.qml",
@@ -40881,6 +42267,34 @@
    "pt-BR": "Nenhuma janela ou ecrã encontrado para capturar",
    "ru": "Не найдено ни окна, ни дисплея для захвата",
    "tr": "Yakalanacak pencere ya da ekran bulunamadı"
+  },
+  {
+   "zh": "未找到可播放的番剧剧集",
+   "src": "src/media/BilibiliStream.cpp",
+   "zh-TW": "未找到可播放的番劇劇集",
+   "en": "No playable bangumi episode found",
+   "ja": "再生可能なエピソードが見つかりませんでした",
+   "ko": "재생 가능한 에피소드를 찾을 수 없습니다",
+   "es": "No se encontró ningún episodio reproducible",
+   "fr": "Aucun épisode lisible trouvé",
+   "de": "Keine abspielbare Episode gefunden",
+   "pt-BR": "Nenhum episódio reproduzível encontrado",
+   "ru": "Не найдено доступных для воспроизведения серий",
+   "tr": "Oynatılabilir bölüm bulunamadı"
+  },
+  {
+   "zh": "未找到可播放的视频流格式",
+   "src": "src/media/OnlineStream.cpp",
+   "zh-TW": "未找到可播放的影片流格式",
+   "en": "No playable video stream format found",
+   "ja": "再生可能な動画ストリーム形式が見つかりませんでした",
+   "ko": "재생 가능한 동영상 스트림 형식을 찾을 수 없습니다",
+   "es": "No se encontró ningún formato de vídeo reproducible",
+   "fr": "Aucun format de flux vidéo lisible trouvé",
+   "de": "Kein abspielbares Videostream-Format gefunden",
+   "pt-BR": "Nenhum formato de stream de vídeo reproduzível encontrado",
+   "ru": "Не найден поддерживаемый формат видеопотока",
+   "tr": "Oynatılabilir video akış biçimi bulunamadı"
   },
   {
    "zh": "未找到字幕库文件；请检查 GameSub 目录",
@@ -41191,6 +42605,34 @@
    "tr": "Oturum açılmadı"
   },
   {
+   "zh": "未登录 B 站账号，当前最高仅提供 %1；在「设置 → 在线视频平台」扫码登录可解锁 1080P/4K/HDR",
+   "src": "src/media/BilibiliStream.cpp",
+   "zh-TW": "未登入 B 站帳號，當前最高僅提供 %1；在「設定 → 在線影片平台」掃碼登入可解鎖 1080P/4K/HDR",
+   "en": "Not signed in to Bilibili (capped at %1); scan QR in Settings → Online Platforms to unlock 1080p/4K/HDR",
+   "ja": "Bilibili 未ログインのため現在最大 %1 までです。「設定 → オンライン動画」で QR ログインすると 1080P/4K/HDR が利用できます",
+   "ko": "Bilibili 미로그인 상태로 현재 최대 %1까지만 제공됩니다. 「설정 → 온라인 플랫폼」에서 QR 로그인하면 1080P/4K/HDR이 해제됩니다",
+   "es": "Sin sesión en Bilibili (máximo %1); inicia sesión con QR en Configuración → Plataformas en línea para 1080p/4K/HDR",
+   "fr": "Non connecté à Bilibili (limité à %1) ; connectez-vous par QR dans Paramètres → Plateformes en ligne pour 1080p/4K/HDR",
+   "de": "Nicht bei Bilibili angemeldet (maximal %1); per QR-Login unter Einstellungen → Online-Plattformen 1080p/4K/HDR freischalten",
+   "pt-BR": "Sem login no Bilibili (limitado a %1); faça login por QR em Configurações → Plataformas online para 1080p/4K/HDR",
+   "ru": "Вход в Bilibili не выполнен (доступно до %1); войдите по QR в «Настройки → Онлайн-платформы» для 1080p/4K/HDR",
+   "tr": "Bilibili oturumu açık değil (en fazla %1); 1080p/4K/HDR için Ayarlar → Çevrimiçi Platformlar'dan QR ile giriş yapın"
+  },
+  {
+   "zh": "未登录时 B站仅提供 480P 画质；使用哔哩哔哩手机端扫码可解锁高画质与大会员流。",
+   "src": "qml/SettingsPage.qml",
+   "zh-TW": "未登入時 B站僅提供 480P 畫質；使用嗶哩嗶哩手機端掃碼可解鎖高畫質與大會員流。",
+   "en": "Without sign-in Bilibili only offers 480p; scan with the Bilibili app to unlock 1080p/4K/HDR & VIP streams.",
+   "ja": "未ログイン時、Bilibili は 480P のみ提供されます。Bilibili アプリで QR スキャンすると高画質・大会員ストリームが解放されます。",
+   "ko": "로그인하지 않으면 Bilibili는 480P 화질만 제공합니다. Bilibili 모바일 앱으로 QR 스캔 시 고화질 및 VIP 스트림이 해제됩니다.",
+   "es": "Sin iniciar sesión, Bilibili solo ofrece 480p; escanea con la app de Bilibili para desbloquear alta calidad y flujos VIP.",
+   "fr": "Sans connexion, Bilibili se limite à 480p ; scannez avec l'application Bilibili pour débloquer la haute qualité et les flux VIP.",
+   "de": "Ohne Anmeldung bietet Bilibili nur 480p; per Scan mit der Bilibili-App werden hohe Auflösungen und VIP-Streams freigeschaltet.",
+   "pt-BR": "Sem login, o Bilibili oferece apenas 480p; escaneie com o app Bilibili para liberar alta qualidade e fluxos VIP.",
+   "ru": "Без входа Bilibili отдаёт только 480p; войдите через приложение Bilibili, чтобы открыть высокое качество и VIP-потоки.",
+   "tr": "Giriş yapılmadığında Bilibili yalnızca 480p sunar; yüksek kalite ve VIP akışları açmak için Bilibili uygulamasıyla tarayın."
+  },
+  {
    "zh": "未知",
    "src": "qml/NrLayerEditor.qml",
    "zh-TW": "未知",
@@ -41359,6 +42801,34 @@
    "tr": "Sürücü profili doğrulanmadı"
   },
   {
+   "zh": "未获取到可用的 B 站视频流（可能需要大会员或受地区限制）",
+   "src": "src/media/BilibiliStream.cpp",
+   "zh-TW": "未獲取到可用的 B 站影片流（可能需要大會員或受地區限制）",
+   "en": "No playable Bilibili stream returned (may require VIP or be region-restricted)",
+   "ja": "利用可能な Bilibili 動画ストリームを取得できませんでした（大会員限定または地域制限の可能性があります）",
+   "ko": "재생 가능한 Bilibili 스트림을 가져오지 못했습니다(VIP 필요 또는 지역 제한 가능)",
+   "es": "No se obtuvo ningún flujo reproducible de Bilibili (puede requerir VIP o tener restricción regional)",
+   "fr": "Aucun flux Bilibili lisible obtenu (peut nécessiter un compte VIP ou être restreint par région)",
+   "de": "Kein abspielbarer Bilibili-Stream verfügbar (evtl. VIP erforderlich oder regional gesperrt)",
+   "pt-BR": "Nenhum stream reproduzível do Bilibili retornado (pode exigir VIP ou ter restrição regional)",
+   "ru": "Нет доступных потоков Bilibili (может требоваться VIP или действовать региональное ограничение)",
+   "tr": "Kullanılabilir Bilibili akışı alınamadı (VIP gerektirebilir veya bölge kısıtlamalı olabilir)"
+  },
+  {
+   "zh": "未获取到可用的直播流地址",
+   "src": "src/media/BilibiliStream.cpp",
+   "zh-TW": "未獲取到可用的直播流地址",
+   "en": "No playable live stream URL found",
+   "ja": "利用可能なライブ配信 URL を取得できませんでした",
+   "ko": "사용 가능한 라이브 스트림 주소를 가져오지 못했습니다",
+   "es": "No se encontró ninguna URL de transmisión en directo",
+   "fr": "Aucune URL de flux en direct disponible",
+   "de": "Keine nutzbare Livestream-URL gefunden",
+   "pt-BR": "Nenhuma URL de transmissão ao vivo disponível",
+   "ru": "Не удалось получить адрес прямой трансляции",
+   "tr": "Kullanılabilir canlı yayın adresi bulunamadı"
+  },
+  {
    "zh": "未补帧",
    "src": "src/ui/bridge/Status.cpp",
    "zh-TW": "未補幀",
@@ -41371,6 +42841,20 @@
    "pt-BR": "Sem FG",
    "ru": "Без FG",
    "tr": "FG yok"
+  },
+  {
+   "zh": "未解析出可播放的视频流",
+   "src": "src/ui/bridge/OnlineStream.cpp",
+   "zh-TW": "未解析出可播放的影片流",
+   "en": "No playable stream was resolved",
+   "ja": "再生可能な動画ストリームを解析できませんでした",
+   "ko": "재생 가능한 동영상 스트림을 분석하지 못했습니다",
+   "es": "No se resolvió ningún flujo reproducible",
+   "fr": "Aucun flux lisible n'a pu être résolu",
+   "de": "Kein abspielbarer Stream aufgelöst",
+   "pt-BR": "Nenhum stream reproduzível foi resolvido",
+   "ru": "Не удалось получить воспроизводимый поток",
+   "tr": "Oynatılabilir video akışı çözümlenemedi"
   },
   {
    "zh": "未解码出可显示的字幕",
@@ -41847,6 +43331,20 @@
    "pt-BR": "Valor de peso inválido ou fora do intervalo: %1",
    "ru": "Неверное или выходящее за пределы значение веса: %1",
    "tr": "Geçersiz veya aralık dışı ağırlık değeri: %1"
+  },
+  {
+   "zh": "杜比视界",
+   "src": "src/media/BilibiliStream.cpp",
+   "zh-TW": "杜比視界",
+   "en": "Dolby Vision",
+   "ja": "Dolby Vision",
+   "ko": "Dolby Vision",
+   "es": "Dolby Vision",
+   "fr": "Dolby Vision",
+   "de": "Dolby Vision",
+   "pt-BR": "Dolby Vision",
+   "ru": "Dolby Vision",
+   "tr": "Dolby Vision"
   },
   {
    "zh": "杜比视界 / HDR10+ 设置",
@@ -42563,6 +44061,20 @@
    "tr": "Kurulu dosyalar kontrol ediliyor"
   },
   {
+   "zh": "检查并更新组件",
+   "src": "qml/SettingsPage.qml",
+   "zh-TW": "檢查並更新組件",
+   "en": "Check & Update Components",
+   "ja": "コンポーネントを確認・更新",
+   "ko": "구성 요소 확인 및 업데이트",
+   "es": "Comprobar y actualizar",
+   "fr": "Vérifier et mettre à jour",
+   "de": "Prüfen & Aktualisieren",
+   "pt-BR": "Verificar e atualizar",
+   "ru": "Проверить и обновить",
+   "tr": "Denetle ve Güncelle"
+  },
+  {
    "zh": "检查并选择",
    "src": "qml/CaptureSourceDialog.qml",
    "zh-TW": "檢查並選擇",
@@ -42757,6 +44269,48 @@
    "pt-BR": "O RivaTuner (RTSS OSD) é injetado no Veyra. Definir Configurações → Monitorar a compatibilidade de sobreposição para Auto e reiniciar o Veyra enquanto o RTSS está em execução: a interface usa desenho compatível e o OSD mostra apenas no vídeo",
    "ru": "RivaTuner (RTSS OSD) вводится в Veyra. Set Settings → Мониторинг наложения совместимости с Auto и перезапуск Veyra во время работы RTSS: интерфейс использует совместимый чертеж, а OSD показывает только на видео",
    "tr": "RivaTuner (RTSS OSD) Veyra'ya enjekte edilmiş. RTSS çalışırken Ayarlar → İzleme katmanı uyumluluğu'nu Otomatik yapıp Veyra'yı yeniden başlatın: arayüz uyumlu çizim kullanır ve OSD yalnızca videoda görünür"
+  },
+  {
+   "zh": "检测到 Twitch 直播 · 需先在设置中一键安装在线解析组件（Streamlink）",
+   "src": "src/ui/bridge/OnlineStream.cpp",
+   "zh-TW": "檢測到 Twitch 直播 · 需先在設定中一鍵安裝在線解析組件（Streamlink）",
+   "en": "Twitch Live detected · Install Streamlink with one click in Settings first",
+   "ja": "Twitch ライブを検出 · 先に設定から解析コンポーネント（Streamlink）をインストールしてください",
+   "ko": "Twitch 라이브 감지됨 · 설정에서 온라인 분석 구성 요소(Streamlink)를 먼저 설치하세요",
+   "es": "Twitch en directo detectado · Instala Streamlink en Configuración primero",
+   "fr": "Twitch Live détecté · Installez d'abord Streamlink dans les Paramètres",
+   "de": "Twitch Live erkannt · Bitte zuerst Streamlink in den Einstellungen installieren",
+   "pt-BR": "Twitch ao vivo detectada · Instale o Streamlink nas Configurações primeiro",
+   "ru": "Обнаружен Twitch Live · Сначала установите Streamlink в Настройках",
+   "tr": "Twitch Canlı algılandı · Önce Ayarlar'dan Streamlink bileşenini kurun"
+  },
+  {
+   "zh": "检测到 Twitch 视频 · 需先在设置中一键安装在线解析组件（yt-dlp）",
+   "src": "src/ui/bridge/OnlineStream.cpp",
+   "zh-TW": "檢測到 Twitch 影片 · 需先在設定中一鍵安裝在線解析組件（yt-dlp）",
+   "en": "Twitch VOD detected · Install yt-dlp with one click in Settings first",
+   "ja": "Twitch 動画を検出 · 先に設定から解析コンポーネント（yt-dlp）をインストールしてください",
+   "ko": "Twitch 동영상 감지됨 · 설정에서 온라인 분석 구성 요소(yt-dlp)를 먼저 설치하세요",
+   "es": "Vídeo de Twitch detectado · Instala yt-dlp en Configuración primero",
+   "fr": "Vidéo Twitch détectée · Installez d'abord yt-dlp dans les Paramètres",
+   "de": "Twitch-Video erkannt · Bitte zuerst yt-dlp in den Einstellungen installieren",
+   "pt-BR": "Vídeo da Twitch detectado · Instale o yt-dlp nas Configurações primeiro",
+   "ru": "Обнаружено видео Twitch · Сначала установите yt-dlp в Настройках",
+   "tr": "Twitch videosu algılandı · Önce Ayarlar'dan yt-dlp bileşenini kurun"
+  },
+  {
+   "zh": "检测到 YouTube 链接 · 需先在设置中一键安装在线解析组件（yt-dlp + Deno）",
+   "src": "src/ui/bridge/OnlineStream.cpp",
+   "zh-TW": "檢測到 YouTube 連結 · 需先在設定中一鍵安裝在線解析組件（yt-dlp + Deno）",
+   "en": "YouTube link detected · Install yt-dlp + Deno with one click in Settings first",
+   "ja": "YouTube リンクを検出 · 先に設定から解析コンポーネント（yt-dlp + Deno）をインストールしてください",
+   "ko": "YouTube 링크 감지됨 · 설정에서 온라인 분석 구성 요소(yt-dlp + Deno)를 먼저 설치하세요",
+   "es": "Enlace de YouTube detectado · Instala yt-dlp + Deno en Configuración primero",
+   "fr": "Lien YouTube détecté · Installez d'abord yt-dlp + Deno dans les Paramètres",
+   "de": "YouTube-Link erkannt · Bitte zuerst yt-dlp + Deno in den Einstellungen installieren",
+   "pt-BR": "Link do YouTube detectado · Instale yt-dlp + Deno nas Configurações primeiro",
+   "ru": "Обнаружена ссылка YouTube · Сначала установите yt-dlp + Deno в Настройках",
+   "tr": "YouTube bağlantısı algılandı · Önce Ayarlar'dan yt-dlp + Deno kurun"
   },
   {
    "zh": "检测到主机在用 60 帧信号传输 30 帧游戏。推荐切到「固定 60→30」，补帧节奏最稳。",
@@ -43375,6 +44929,34 @@
    "tr": "Pozitif: canlı; negatif: ölçülü"
   },
   {
+   "zh": "正在下载 %1（%2%）",
+   "src": "src/ui/bridge/OnlineStream.cpp",
+   "zh-TW": "正在下載 %1（%2%）",
+   "en": "Downloading %1 (%2%)",
+   "ja": "%1 をダウンロード中（%2%）",
+   "ko": "%1 다운로드 중 (%2%)",
+   "es": "Descargando %1 (%2 %)",
+   "fr": "Téléchargement de %1 (%2 %)",
+   "de": "%1 wird heruntergeladen (%2 %)",
+   "pt-BR": "Baixando %1 (%2%)",
+   "ru": "Загрузка %1 (%2%)",
+   "tr": "%1 indiriliyor (%2%)"
+  },
+  {
+   "zh": "正在下载安装…",
+   "src": "qml/SettingsPage.qml",
+   "zh-TW": "正在下載安裝…",
+   "en": "Downloading & installing…",
+   "ja": "ダウンロードしてインストール中…",
+   "ko": "다운로드 및 설치 중…",
+   "es": "Descargando e instalando…",
+   "fr": "Téléchargement et installation…",
+   "de": "Wird heruntergeladen und installiert…",
+   "pt-BR": "Baixando e instalando…",
+   "ru": "Загрузка и установка…",
+   "tr": "İndiriliyor ve kuruluyor…"
+  },
+  {
    "zh": "正在下载更新",
    "src": "qml/UpdateDialog.qml",
    "zh-TW": "正在下載更新",
@@ -43555,6 +45137,20 @@
    "pt-BR": "Analisando e empacotando; costuma levar de alguns segundos a meio minuto…",
    "ru": "Анализ и упаковка; обычно от нескольких секунд до полуминуты…",
    "tr": "Analiz ediliyor ve paketleniyor; bu genellikle birkaç saniye ile yarım dakika sürer…"
+  },
+  {
+   "zh": "正在切换至 %1…",
+   "src": "src/ui/bridge/OnlineStream.cpp",
+   "zh-TW": "正在切換至 %1…",
+   "en": "Switching to %1…",
+   "ja": "%1 に切り替え中…",
+   "ko": "%1(으)로 전환 중…",
+   "es": "Cambiando a %1…",
+   "fr": "Passage à %1…",
+   "de": "Wechsle zu %1…",
+   "pt-BR": "Alternando para %1…",
+   "ru": "Переключение на %1…",
+   "tr": "%1 kalitesine geçiliyor…"
   },
   {
    "zh": "正在初始化GPU与本地运行时…",
@@ -43765,6 +45361,20 @@
    "pt-BR": "Solicitando um código de entrada da Microsoft...",
    "ru": "Запрос кода входа от Microsoft...",
    "tr": "Microsoft'tan oturum açma kodu isteniyor…"
+  },
+  {
+   "zh": "正在启动 Streamlink 低延迟中继…",
+   "src": "src/ui/bridge/OnlineStream.cpp",
+   "zh-TW": "正在啟動 Streamlink 低延遲中繼…",
+   "en": "Starting Streamlink low-latency relay…",
+   "ja": "Streamlink 低遅延中継を起動中…",
+   "ko": "Streamlink 저지연 릴레이 시작 중…",
+   "es": "Iniciando relé de baja latencia Streamlink…",
+   "fr": "Démarrage du relais faible latence Streamlink…",
+   "de": "Starte Streamlink-Low-Latency-Relay…",
+   "pt-BR": "Iniciando relay de baixa latência Streamlink…",
+   "ru": "Запуск ретранслятора Streamlink с низкой задержкой…",
+   "tr": "Streamlink düşük gecikmeli aktarımı başlatılıyor…"
   },
   {
    "zh": "正在启动画面文字识别…",
@@ -44271,6 +45881,20 @@
    "tr": "Görüntüleniyor"
   },
   {
+   "zh": "正在查询 Twitch 直播清晰度…",
+   "src": "src/ui/bridge/OnlineStream.cpp",
+   "zh-TW": "正在查詢 Twitch 直播清晰度…",
+   "en": "Querying Twitch stream qualities…",
+   "ja": "Twitch ライブ画質を取得中…",
+   "ko": "Twitch 라이브 화질 조회 중…",
+   "es": "Consultando calidades de Twitch…",
+   "fr": "Récupération des qualités Twitch…",
+   "de": "Frage Twitch-Qualitäten ab…",
+   "pt-BR": "Consultando qualidades da Twitch…",
+   "ru": "Запрос доступных качеств Twitch…",
+   "tr": "Twitch yayın kaliteleri sorgulanıyor…"
+  },
+  {
    "zh": "正在查询…当前播放继续",
    "src": "qml/CaptureSourceDialog.qml",
    "zh-TW": "正在查詢…當前播放繼續",
@@ -44283,6 +45907,20 @@
    "pt-BR": "Verificando… a reprodução continua",
    "ru": "Проверка… воспроизведение продолжается",
    "tr": "Kontrol ediliyor… oynatma devam ediyor"
+  },
+  {
+   "zh": "正在查询最新组件版本…",
+   "src": "src/ui/bridge/OnlineStream.cpp",
+   "zh-TW": "正在查詢最新組件版本…",
+   "en": "Checking latest component releases…",
+   "ja": "最新コンポーネントのバージョンを確認中…",
+   "ko": "최신 구성 요소 버전 확인 중…",
+   "es": "Consultando últimas versiones de componentes…",
+   "fr": "Vérification des dernières versions des composants…",
+   "de": "Prüfe aktuelle Komponentenversionen…",
+   "pt-BR": "Verificando versões mais recentes dos componentes…",
+   "ru": "Проверка последних версий компонентов…",
+   "tr": "En son bileşen sürümleri sorgulanıyor…"
   },
   {
    "zh": "正在查询采集设备…当前播放继续",
@@ -44353,6 +45991,34 @@
    "pt-BR": "Medindo a resposta da imagem %1% · Esc cancela",
    "ru": "Измерение отклика изображения %1% · Esc отменяет",
    "tr": "Video tepkisi ölçülüyor %1% · Esc iptal eder"
+  },
+  {
+   "zh": "正在生成 B 站登录二维码…",
+   "src": "src/media/BilibiliStream.cpp",
+   "zh-TW": "正在生成 B 站登入二維碼…",
+   "en": "Generating Bilibili sign-in QR code…",
+   "ja": "Bilibili ログイン用 QR コードを生成中…",
+   "ko": "Bilibili 로그인 QR 코드 생성 중…",
+   "es": "Generando código QR de Bilibili…",
+   "fr": "Génération du code QR Bilibili…",
+   "de": "Erzeuge Bilibili-Anmelde-QR-Code…",
+   "pt-BR": "Gerando QR Code de login do Bilibili…",
+   "ru": "Создание QR-кода для входа в Bilibili…",
+   "tr": "Bilibili giriş QR kodu oluşturuluyor…"
+  },
+  {
+   "zh": "正在生成登录二维码…",
+   "src": "qml/SettingsPage.qml",
+   "zh-TW": "正在生成登入二維碼…",
+   "en": "Generating QR code…",
+   "ja": "ログイン QR コードを生成中…",
+   "ko": "로그인 QR 코드 생성 중…",
+   "es": "Generando código QR…",
+   "fr": "Génération du code QR…",
+   "de": "Erzeuge QR-Code…",
+   "pt-BR": "Gerando QR Code…",
+   "ru": "Создание QR-кода…",
+   "tr": "QR kodu oluşturuluyor…"
   },
   {
    "zh": "正在登录 Xbox 串流服务…",
@@ -44565,6 +46231,20 @@
    "tr": "Yakalama kartına otomatik yeniden bağlanılıyor"
   },
   {
+   "zh": "正在获取 %1 发布信息…",
+   "src": "src/ui/bridge/OnlineStream.cpp",
+   "zh-TW": "正在獲取 %1 發佈資訊…",
+   "en": "Fetching %1 release metadata…",
+   "ja": "%1 のリリース情報を取得中…",
+   "ko": "%1 릴리스 정보 가져오는 중…",
+   "es": "Obteniendo información de versión de %1…",
+   "fr": "Récupération des informations de version de %1…",
+   "de": "Lade Release-Informationen für %1…",
+   "pt-BR": "Obtendo informações de lançamento de %1…",
+   "ru": "Получение сведений о релизе %1…",
+   "tr": "%1 sürüm bilgileri alınıyor…"
+  },
+  {
    "zh": "正在获取 PSN 主机…",
    "src": "src/ui/PsnService.cpp",
    "zh-TW": "正在取得 PSN 主機…",
@@ -44579,6 +46259,20 @@
    "tr": "PSN konsolları alınıyor…"
   },
   {
+   "zh": "正在解压 %1…",
+   "src": "src/ui/bridge/OnlineStream.cpp",
+   "zh-TW": "正在解壓 %1…",
+   "en": "Extracting %1…",
+   "ja": "%1 を展開中…",
+   "ko": "%1 압축 해제 중…",
+   "es": "Extrayendo %1…",
+   "fr": "Extraction de %1…",
+   "de": "Entpacke %1…",
+   "pt-BR": "Extraindo %1…",
+   "ru": "Распаковка %1…",
+   "tr": "%1 ayıklanıyor…"
+  },
+  {
    "zh": "正在解压并验证模型…",
    "src": "src/ui/TranslationAssets.cpp",
    "zh-TW": "正在解壓縮並驗證模型…",
@@ -44591,6 +46285,34 @@
    "pt-BR": "Extraindo e verificando o modelo…",
    "ru": "Распаковка и проверка модели…",
    "tr": "Model çıkarılıyor ve doğrulanıyor…"
+  },
+  {
+   "zh": "正在解析 %1…",
+   "src": "src/ui/bridge/OnlineStream.cpp",
+   "zh-TW": "正在解析 %1…",
+   "en": "Resolving %1…",
+   "ja": "%1 を解析中…",
+   "ko": "%1 분석 중…",
+   "es": "Resolviendo %1…",
+   "fr": "Résolution de %1…",
+   "de": "Löse %1 auf…",
+   "pt-BR": "Resolvendo %1…",
+   "ru": "Разбор %1…",
+   "tr": "%1 çözümleniyor…"
+  },
+  {
+   "zh": "正在解析在线视频…",
+   "src": "qml/NetworkSourceDialog.qml",
+   "zh-TW": "正在解析在線影片…",
+   "en": "Resolving online stream…",
+   "ja": "オンライン動画を解析中…",
+   "ko": "온라인 동영상 분석 중…",
+   "es": "Resolviendo vídeo en línea…",
+   "fr": "Résolution de la vidéo en ligne…",
+   "de": "Online-Video wird aufgelöst…",
+   "pt-BR": "Resolvendo vídeo online…",
+   "ru": "Разбор онлайн-видео…",
+   "tr": "Çevrimiçi video çözümleniyor…"
   },
   {
    "zh": "正在识别 Veyra 音频…",
@@ -46302,7 +48024,7 @@
   },
   {
    "zh": "清晰度",
-   "src": "src/ui/bridge/Colour.cpp",
+   "src": "qml/CineBar.qml",
    "zh-TW": "清晰度",
    "en": "Clarity",
    "ja": "明瞭度",
@@ -46917,6 +48639,20 @@
    "tr": "Kaydırıcılar"
   },
   {
+   "zh": "滚动速度",
+   "src": "qml/SettingsPage.qml",
+   "zh-TW": "捲動速度",
+   "en": "Scroll speed",
+   "ja": "スクロール速度",
+   "ko": "스크롤 속도",
+   "es": "Velocidad de desplazamiento",
+   "fr": "Vitesse de défilement",
+   "de": "Scrollgeschwindigkeit",
+   "pt-BR": "Velocidade de rolagem",
+   "ru": "Скорость прокрутки",
+   "tr": "Kaydırma hızı"
+  },
+  {
    "zh": "滚轮向上",
    "src": "qml/ControllerDiagram.qml",
    "zh-TW": "滾輪向上",
@@ -47519,6 +49255,20 @@
    "tr": "Kehribar turuncusu"
   },
   {
+   "zh": "生成二维码失败，请检查网络连接",
+   "src": "src/media/BilibiliStream.cpp",
+   "zh-TW": "生成二維碼失敗，請檢查網路連接",
+   "en": "Failed to generate QR code; check your network connection",
+   "ja": "QR コードの生成に失敗しました。ネットワーク接続を確認してください",
+   "ko": "QR 코드 생성에 실패했습니다. 네트워크 연결을 확인하세요",
+   "es": "Error al generar el código QR; comprueba tu conexión",
+   "fr": "Échec de la génération du code QR ; vérifiez votre connexion",
+   "de": "QR-Code konnte nicht erzeugt werden; Netzwerkverbindung prüfen",
+   "pt-BR": "Falha ao gerar QR Code; verifique sua conexão",
+   "ru": "Не удалось создать QR-код; проверьте подключение к сети",
+   "tr": "QR kod oluşturulamadı; ağ bağlantınızı kontrol edin"
+  },
+  {
    "zh": "生成帧被跳过或丢弃（补帧没赶上）",
    "src": "src/ui/PerfDiagnostics.cpp",
    "zh-TW": "生成幀被跳過或丟棄（補幀沒趕上）",
@@ -47951,6 +49701,20 @@
    "pt-BR": "Qualidade",
    "ru": "Качество",
    "tr": "Kalite"
+  },
+  {
+   "zh": "画质 %1",
+   "src": "src/media/BilibiliStream.cpp",
+   "zh-TW": "畫質 %1",
+   "en": "Quality %1",
+   "ja": "画質 %1",
+   "ko": "화질 %1",
+   "es": "Calidad %1",
+   "fr": "Qualité %1",
+   "de": "Qualität %1",
+   "pt-BR": "Qualidade %1",
+   "ru": "Качество %1",
+   "tr": "Kalite %1"
   },
   {
    "zh": "画质与流畅兼顾：4K 超分 + 1 层性能 NR + 2X 补帧",
@@ -48947,6 +50711,20 @@
    "tr": "Oturum verileri bu PC'de şifreli saklanır; oturumu kapatmak bunları siler"
   },
   {
+   "zh": "登录凭据已通过 Windows DPAPI 本机加密存储，可解锁 1080P60 / 4K / HDR / 杜比视界直连增强。",
+   "src": "qml/SettingsPage.qml",
+   "zh-TW": "登入憑據已通過 Windows DPAPI 本機加密存儲，可解鎖 1080P60 / 4K / HDR / 杜比視界直連增強。",
+   "en": "Credentials are encrypted locally with Windows DPAPI, unlocking 1080p60 / 4K / HDR / Dolby Vision direct enhancement.",
+   "ja": "認証情報は Windows DPAPI でローカル暗号化保存されており、1080P60 / 4K / HDR / Dolby Vision 直結再生を利用できます。",
+   "ko": "로그인 자격 증명이 Windows DPAPI로 로컬 암호화되어 1080P60 / 4K / HDR / Dolby Vision 직접 향상 재생이 활성화되었습니다.",
+   "es": "Las credenciales se cifran localmente con Windows DPAPI, desbloqueando 1080p60 / 4K / HDR / Dolby Vision.",
+   "fr": "Les identifiants sont chiffrés localement via Windows DPAPI, débloquant 1080p60 / 4K / HDR / Dolby Vision.",
+   "de": "Zugangsdaten sind lokal per Windows DPAPI verschlüsselt und schalten 1080p60 / 4K / HDR / Dolby Vision frei.",
+   "pt-BR": "As credenciais estão criptografadas localmente via Windows DPAPI, liberando 1080p60 / 4K / HDR / Dolby Vision.",
+   "ru": "Учётные данные зашифрованы локально через Windows DPAPI, открывая 1080p60 / 4K / HDR / Dolby Vision.",
+   "tr": "Kimlik bilgileri Windows DPAPI ile yerel olarak şifrelendi; 1080p60 / 4K / HDR / Dolby Vision etkin."
+  },
+  {
    "zh": "登录失败（%1）。",
    "src": "src/ui/XboxModel.cpp",
    "zh-TW": "登入失敗（%1）。",
@@ -48959,6 +50737,20 @@
    "pt-BR": "O login falhou (%1).",
    "ru": "Вход не удался (%1).",
    "tr": "Oturum açma başarısız (%1)."
+  },
+  {
+   "zh": "登录完成但未获取到会话凭证",
+   "src": "src/media/BilibiliStream.cpp",
+   "zh-TW": "登入完成但未獲取到會話憑證",
+   "en": "Sign-in succeeded but no session cookies were returned",
+   "ja": "ログインは完了しましたがセッション認証情報を取得できませんでした",
+   "ko": "로그인이 완료되었지만 세션 쿠키를 받지 못했습니다",
+   "es": "Inicio de sesión completado pero no se recibieron credenciales de sesión",
+   "fr": "Connexion réussie mais aucun cookie de session reçu",
+   "de": "Anmeldung abgeschlossen, aber keine Sitzungsdaten erhalten",
+   "pt-BR": "Login concluído, mas nenhum cookie de sessão foi retornado",
+   "ru": "Вход выполнен, но данные сессии не получены",
+   "tr": "Giriş tamamlandı ancak oturum çerezleri alınamadı"
   },
   {
    "zh": "登录完成后，复制浏览器地址栏中的完整跳转网址并粘贴到这里。",
@@ -49213,20 +51005,6 @@
    "tr": "Yayın uygulamalarının oluşturduğu sanal kumandalar dahil bu PC'deki bir kumandayı kullanın."
   },
   {
-   "zh": "直接打开 HTTP、HTTPS、RTSP、RTP、UDP 视频流或 IPTV M3U/M3U8 播放列表",
-   "src": "qml/NetworkSourceDialog.qml",
-   "zh-TW": "直接開啟 HTTP、HTTPS、RTSP、RTP、UDP 影片流或 IPTV M3U/M3U8 播放列表",
-   "en": "Open an HTTP, HTTPS, RTSP, RTP, or UDP stream, or an IPTV M3U/M3U8 playlist",
-   "ja": "HTTP、HTTPS、RTSP、RTP、UDP ストリームまたは IPTV M3U/M3U8 プレイリストを直接開く",
-   "ko": "HTTP, HTTPS, RTSP, RTP, UDP 스트림 또는 IPTV M3U/M3U8 재생 목록 직접 열기",
-   "es": "Abrir un flujo HTTP, HTTPS, RTSP, RTP o UDP, o una lista IPTV M3U/M3U8",
-   "fr": "Ouvrir un flux HTTP, HTTPS, RTSP, RTP ou UDP, ou une liste IPTV M3U/M3U8",
-   "de": "HTTP-, HTTPS-, RTSP-, RTP- oder UDP-Stream oder IPTV-M3U/M3U8-Liste direkt öffnen",
-   "pt-BR": "Abrir um fluxo HTTP, HTTPS, RTSP, RTP ou UDP, ou uma lista IPTV M3U/M3U8",
-   "ru": "Открыть поток HTTP, HTTPS, RTSP, RTP, UDP или плейлист IPTV M3U/M3U8",
-   "tr": "HTTP, HTTPS, RTSP, RTP, UDP video akışı veya IPTV M3U/M3U8 çalma listesi aç"
-  },
-  {
    "zh": "直接查看完整格式列表，包含被常用帧率筛选隐藏的模式",
    "src": "qml/CaptureSourceDialog.qml",
    "zh-TW": "直接查看完整格式清單，包含被常用影格率篩選隱藏的模式",
@@ -49242,7 +51020,7 @@
   },
   {
    "zh": "直播",
-   "src": "src/ui/bridge/Playback.cpp",
+   "src": "src/media/OnlineStream.cpp",
    "zh-TW": "直播",
    "en": "Live",
    "ja": "ライブ",
@@ -49407,6 +51185,20 @@
    "pt-BR": "Compatibilidade com o aplicativo de streaming",
    "ru": "Совместимость Streaming App",
    "tr": "Yayın uygulaması uyumluluğu"
+  },
+  {
+   "zh": "直播间不存在",
+   "src": "src/media/BilibiliStream.cpp",
+   "zh-TW": "直播間不存在",
+   "en": "Live room does not exist",
+   "ja": "ライブ配信ルームが見つかりません",
+   "ko": "존재하지 않는 방송국입니다",
+   "es": "La sala en directo no existe",
+   "fr": "Ce salon en direct n'existe pas",
+   "de": "Live-Raum existiert nicht",
+   "pt-BR": "Sala ao vivo inexistente",
+   "ru": "Трансляция не найдена",
+   "tr": "Canlı yayın odası bulunamadı"
   },
   {
    "zh": "直通未生效",
@@ -50767,6 +52559,20 @@
    "tr": "PlayStation giriş PIN'i beklenirken zaman aşımına uğradı. Lütfen yeniden bağlanın."
   },
   {
+   "zh": "等待 Twitch 直播流就绪超时",
+   "src": "src/ui/bridge/OnlineStream.cpp",
+   "zh-TW": "等待 Twitch 直播流就緒超時",
+   "en": "Timed out waiting for Twitch stream to become ready",
+   "ja": "Twitch ライブストリームの準備待機がタイムアウトしました",
+   "ko": "Twitch 라이브 스트림 준비 대기 시간이 초과되었습니다",
+   "es": "Tiempo agotado esperando la transmisión de Twitch",
+   "fr": "Délai dépassé en attendant le flux Twitch",
+   "de": "Zeitüberschreitung beim Warten auf den Twitch-Stream",
+   "pt-BR": "Tempo esgotado aguardando o stream da Twitch",
+   "ru": "Истекло время ожидания готовности потока Twitch",
+   "tr": "Twitch akışının hazır olması beklenirken zaman aşımı oluştu"
+  },
+  {
    "zh": "等待信号",
    "src": "src/ui/bridge/Preferences.cpp",
    "zh-TW": "等待信號",
@@ -51115,6 +52921,20 @@
    "pt-BR": "Colar configurações de cor",
    "ru": "Вставить настройки цвета",
    "tr": "Renk ayarlarını yapıştır"
+  },
+  {
+   "zh": "粘贴链接或通过浏览器插件一键发送到 Veyra，直接进入原生 D3D12 实时画质增强（NR / 超分 / 补帧 / HDR / 字幕 / 弹幕）。仅用于在线增强播放，不提供离线下载。",
+   "src": "qml/SettingsPage.qml",
+   "zh-TW": "貼上連結或通過瀏覽器外掛一鍵發送到 Veyra，直接進入原生 D3D12 即時畫質增強（NR / 超解析 / 補幀 / HDR / 字幕 / 彈幕）。僅用於在線增強播放，不提供離線下載。",
+   "en": "Paste a link or send it with one click from the browser extension into Veyra's native D3D12 enhancement pipeline (NR / SR / FG / HDR / Subtitles / Danmaku). Playback-only enhancement; no offline download.",
+   "ja": "リンクを貼り付けるかブラウザ拡張機能からワンクリックで送信すると、Veyra のネイティブ D3D12 リアルタイム高画質処理（NR / 超解像 / フレーム生成 / HDR / 字幕 / 弾幕）で直接再生できます。オンライン再生専用でオフライン保存は行いません。",
+   "ko": "링크를 붙여 넣거나 브라우저 확장 프로그램으로 원클릭 전송하여 Veyra 네이티브 D3D12 실시간 향상(NR / 초해상도 / 프레임 생성 / HDR / 자막 / 탄막)으로 재생합니다. 실시간 재생 전용이며 오프라인 다운로드는 제공하지 않습니다.",
+   "es": "Pega un enlace o envíalo con un clic desde la extensión del navegador al motor D3D12 de Veyra (NR / SR / FG / HDR / Subtítulos / Danmaku). Solo mejora en reproducción; sin descarga sin conexión.",
+   "fr": "Collez un lien ou envoyez-le en un clic depuis l'extension navigateur vers le moteur D3D12 natif de Veyra (NR / SR / FG / HDR / Sous-titres / Danmaku). Lecture en ligne uniquement, sans téléchargement hors ligne.",
+   "de": "Link einfügen oder per Browser-Erweiterung mit einem Klick an Veyras native D3D12-Echtzeit-Verbesserung (NR / SR / FG / HDR / Untertitel / Danmaku) senden. Nur Online-Wiedergabe, kein Offline-Download.",
+   "pt-BR": "Cole um link ou envie com um clique pela extensão do navegador para o pipeline D3D12 nativo do Veyra (NR / SR / FG / HDR / Legendas / Danmaku). Apenas reprodução aprimorada, sem download offline.",
+   "ru": "Вставьте ссылку или отправьте её в один клик из расширения браузера прямо в нативный конвейер D3D12 Veyra (NR / SR / FG / HDR / субтитры / данмаку). Только онлайн-воспроизведение, без офлайн-загрузки.",
+   "tr": "Bir bağlantı yapıştırın veya tarayıcı uzantısından tek tıkla Veyra'nın yerel D3D12 iyileştirme hattına (NR / SR / FG / HDR / Altyazı / Danmaku) gönderin. Yalnızca çevrimiçi oynatma içindir; çevrimdışı indirme yoktur."
   },
   {
    "zh": "精细",
@@ -53259,6 +55079,20 @@
    "tr": "Otomatik değerler 0/1/2 stilleri için ayarlanmıştır. Manuel kontroller rengi, açıklığı ve gölgeleri ayrı ayrı koruyarak ilgili değişiklikleri azaltır. Zamansal kararlılık optik akış kullanır; mod değiştirmek manuel değerleri korur."
   },
   {
+   "zh": "自动安装 yt-dlp（目录版）+ Deno + Streamlink 便携版，支持国内镜像回退与 SHA-256 校验。",
+   "src": "qml/SettingsPage.qml",
+   "zh-TW": "自動安裝 yt-dlp（目錄版）+ Deno + Streamlink 便攜版，支援國內鏡像回退與 SHA-256 校驗。",
+   "en": "Automatically installs yt-dlp (onedir), Deno, and portable Streamlink with mirror fallback and SHA-256 verification.",
+   "ja": "yt-dlp（onedir 版）+ Deno + Streamlink ポータブル版をミラーフォールバックと SHA-256 検証付きで自動インストールします。",
+   "ko": "미러 폴백 및 SHA-256 검증을 지원하며 yt-dlp(onedir) + Deno + Streamlink 포터블을 자동 설치합니다.",
+   "es": "Instala automáticamente yt-dlp (onedir), Deno y Streamlink portátil con espejos alternativos y verificación SHA-256.",
+   "fr": "Installe automatiquement yt-dlp (onedir), Deno et Streamlink portable avec miroirs de secours et vérification SHA-256.",
+   "de": "Installiert yt-dlp (onedir), Deno und portables Streamlink automatisch mit Mirror-Fallback und SHA-256-Prüfung.",
+   "pt-BR": "Instala automaticamente yt-dlp (onedir), Deno e Streamlink portátil com fallback de espelho e verificação SHA-256.",
+   "ru": "Автоматически устанавливает yt-dlp (onedir), Deno и портативный Streamlink с резервными зеркалами и проверкой SHA-256.",
+   "tr": "Yedek yansı ve SHA-256 doğrulamasıyla yt-dlp (onedir), Deno ve taşınabilir Streamlink'i otomatik kurar."
+  },
+  {
    "zh": "自动对齐",
    "src": "qml/SubtitleSettingsDialog.qml",
    "zh-TW": "自動對齊",
@@ -55023,6 +56857,104 @@
    "tr": "Hesap Kimliğini al"
   },
   {
+   "zh": "获取 B 站播放流失败",
+   "src": "src/media/BilibiliStream.cpp",
+   "zh-TW": "獲取 B 站播放流失敗",
+   "en": "Failed to fetch Bilibili playback stream",
+   "ja": "Bilibili 再生ストリームの取得に失敗しました",
+   "ko": "Bilibili 재생 스트림을 가져오지 못했습니다",
+   "es": "Error al obtener el flujo de Bilibili",
+   "fr": "Échec de la récupération du flux Bilibili",
+   "de": "Abrufen des Bilibili-Streams fehlgeschlagen",
+   "pt-BR": "Falha ao obter stream do Bilibili",
+   "ru": "Не удалось получить поток воспроизведения Bilibili",
+   "tr": "Bilibili oynatma akışı alınamadı"
+  },
+  {
+   "zh": "获取 B 站番剧信息失败",
+   "src": "src/media/BilibiliStream.cpp",
+   "zh-TW": "獲取 B 站番劇資訊失敗",
+   "en": "Failed to fetch Bilibili bangumi info",
+   "ja": "Bilibili 番劇情報の取得に失敗しました",
+   "ko": "Bilibili 방영작 정보를 가져오지 못했습니다",
+   "es": "Error al obtener información de Bilibili Bangumi",
+   "fr": "Échec de la récupération des infos Bilibili Bangumi",
+   "de": "Abrufen der Bilibili-Bangumi-Infos fehlgeschlagen",
+   "pt-BR": "Falha ao obter informações do Bilibili Bangumi",
+   "ru": "Не удалось получить сведения о Bilibili Bangumi",
+   "tr": "Bilibili bangumi bilgisi alınamadı"
+  },
+  {
+   "zh": "获取 B 站番剧播放流失败",
+   "src": "src/media/BilibiliStream.cpp",
+   "zh-TW": "獲取 B 站番劇播放流失敗",
+   "en": "Failed to fetch Bilibili bangumi stream",
+   "ja": "Bilibili 番劇ストリームの取得に失敗しました",
+   "ko": "Bilibili 방영작 스트림을 가져오지 못했습니다",
+   "es": "Error al obtener el flujo de Bilibili Bangumi",
+   "fr": "Échec de la récupération du flux Bilibili Bangumi",
+   "de": "Abrufen des Bilibili-Bangumi-Streams fehlgeschlagen",
+   "pt-BR": "Falha ao obter stream do Bilibili Bangumi",
+   "ru": "Не удалось получить поток Bilibili Bangumi",
+   "tr": "Bilibili bangumi akışı alınamadı"
+  },
+  {
+   "zh": "获取 B 站直播间信息失败",
+   "src": "src/media/BilibiliStream.cpp",
+   "zh-TW": "獲取 B 站直播間資訊失敗",
+   "en": "Failed to fetch Bilibili live room info",
+   "ja": "Bilibili ライブ配信ルーム情報の取得に失敗しました",
+   "ko": "Bilibili 라이브 방송 정보를 가져오지 못했습니다",
+   "es": "Error al obtener información de la sala en directo de Bilibili",
+   "fr": "Échec de la récupération des infos du live Bilibili",
+   "de": "Abrufen der Bilibili-Live-Infos fehlgeschlagen",
+   "pt-BR": "Falha ao obter informações da live do Bilibili",
+   "ru": "Не удалось получить сведения о комнате Bilibili Live",
+   "tr": "Bilibili canlı yayın odası bilgisi alınamadı"
+  },
+  {
+   "zh": "获取 B 站视频信息失败，请检查网络连接",
+   "src": "src/media/BilibiliStream.cpp",
+   "zh-TW": "獲取 B 站影片資訊失敗，請檢查網路連接",
+   "en": "Failed to fetch Bilibili video info; check your network connection",
+   "ja": "Bilibili 動画情報の取得に失敗しました。ネットワーク接続を確認してください",
+   "ko": "Bilibili 동영상 정보를 가져오지 못했습니다. 네트워크 연결을 확인하세요",
+   "es": "Error al obtener datos del vídeo de Bilibili; comprueba tu conexión",
+   "fr": "Échec de la récupération de la vidéo Bilibili ; vérifiez votre connexion",
+   "de": "Bilibili-Videoinfos konnten nicht geladen werden; Netzwerkverbindung prüfen",
+   "pt-BR": "Falha ao obter dados do vídeo do Bilibili; verifique sua conexão",
+   "ru": "Не удалось загрузить сведения о видео Bilibili; проверьте сеть",
+   "tr": "Bilibili video bilgisi alınamadı; ağ bağlantınızı kontrol edin"
+  },
+  {
+   "zh": "获取直播流地址失败",
+   "src": "src/media/BilibiliStream.cpp",
+   "zh-TW": "獲取直播流地址失敗",
+   "en": "Failed to fetch live stream URL",
+   "ja": "ライブストリーム URL の取得に失敗しました",
+   "ko": "라이브 스트림 주소를 가져오지 못했습니다",
+   "es": "Error al obtener la URL de transmisión en directo",
+   "fr": "Échec de la récupération de l'URL du flux en direct",
+   "de": "Abrufen der Livestream-URL fehlgeschlagen",
+   "pt-BR": "Falha ao obter URL da transmissão ao vivo",
+   "ru": "Не удалось получить URL прямой трансляции",
+   "tr": "Canlı yayın adresi alınamadı"
+  },
+  {
+   "zh": "获取直播流失败",
+   "src": "src/media/BilibiliStream.cpp",
+   "zh-TW": "獲取直播流失敗",
+   "en": "Failed to fetch live stream",
+   "ja": "ライブストリームの取得に失敗しました",
+   "ko": "라이브 스트림을 가져오지 못했습니다",
+   "es": "Error al obtener la transmisión en directo",
+   "fr": "Échec de la récupération du flux en direct",
+   "de": "Abrufen des Livestreams fehlgeschlagen",
+   "pt-BR": "Falha ao obter transmissão ao vivo",
+   "ru": "Не удалось получить прямой поток",
+   "tr": "Canlı yayın akışı alınamadı"
+  },
+  {
    "zh": "菜单",
    "src": "qml/ConsolePadLabels.qml",
    "zh-TW": "選單",
@@ -55947,6 +57879,20 @@
    "tr": "Video"
   },
   {
+   "zh": "视频不存在或不可访问",
+   "src": "src/media/BilibiliStream.cpp",
+   "zh-TW": "影片不存在或不可訪問",
+   "en": "Video does not exist or is unavailable",
+   "ja": "動画が存在しないかアクセスできません",
+   "ko": "동영상이 존재하지 않거나 접근할 수 없습니다",
+   "es": "El vídeo no existe o no está disponible",
+   "fr": "La vidéo n'existe pas ou n'est pas accessible",
+   "de": "Video existiert nicht oder ist nicht verfügbar",
+   "pt-BR": "O vídeo não existe ou está indisponível",
+   "ru": "Видео не существует или недоступно",
+   "tr": "Video mevcut değil veya erişilemiyor"
+  },
+  {
    "zh": "视频中途改变分辨率，当前文件处理不支持，已安全停止",
    "src": "src/source/MediaFileSource.cpp",
    "zh-TW": "影片中途改變解析度，當前檔案處理不支援，已安全停止",
@@ -56295,6 +58241,48 @@
    "pt-BR": "Extraindo o pacote",
    "ru": "Распаковка пакета обновления",
    "tr": "Güncelleme paketi çıkarılıyor"
+  },
+  {
+   "zh": "解析 B 站播放地址失败",
+   "src": "src/media/BilibiliStream.cpp",
+   "zh-TW": "解析 B 站播放地址失敗",
+   "en": "Failed to parse Bilibili playback URL",
+   "ja": "Bilibili 再生 URL の解析に失敗しました",
+   "ko": "Bilibili 재생 주소를 분석하지 못했습니다",
+   "es": "Error al analizar la URL de reproducción de Bilibili",
+   "fr": "Échec de l'analyse de l'URL de lecture Bilibili",
+   "de": "Bilibili-Wiedergabe-URL konnte nicht geparst werden",
+   "pt-BR": "Falha ao analisar URL de reprodução do Bilibili",
+   "ru": "Не удалось разобрать адрес воспроизведения Bilibili",
+   "tr": "Bilibili oynatma adresi ayrıştırılamadı"
+  },
+  {
+   "zh": "解析 B 站直播流失败",
+   "src": "src/media/BilibiliStream.cpp",
+   "zh-TW": "解析 B 站直播流失敗",
+   "en": "Failed to parse Bilibili live stream",
+   "ja": "Bilibili ライブストリームの解析に失敗しました",
+   "ko": "Bilibili 라이브 스트림 분석에 실패했습니다",
+   "es": "Error al analizar la transmisión de Bilibili",
+   "fr": "Échec de l'analyse du flux Bilibili Live",
+   "de": "Bilibili-Livestream konnte nicht geparst werden",
+   "pt-BR": "Falha ao analisar transmissão ao vivo do Bilibili",
+   "ru": "Не удалось разобрать поток Bilibili Live",
+   "tr": "Bilibili canlı akışı ayrıştırılamadı"
+  },
+  {
+   "zh": "解析 yt-dlp 输出失败",
+   "src": "src/media/OnlineStream.cpp",
+   "zh-TW": "解析 yt-dlp 輸出失敗",
+   "en": "Failed to parse yt-dlp output",
+   "ja": "yt-dlp 出力の解析に失敗しました",
+   "ko": "yt-dlp 출력을 분석하지 못했습니다",
+   "es": "Error al analizar la salida de yt-dlp",
+   "fr": "Échec de l'analyse de la sortie de yt-dlp",
+   "de": "yt-dlp-Ausgabe konnte nicht geparst werden",
+   "pt-BR": "Falha ao analisar saída do yt-dlp",
+   "ru": "Не удалось разобрать вывод yt-dlp",
+   "tr": "yt-dlp çıktısı ayrıştırılamadı"
   },
   {
    "zh": "解码",
@@ -57585,6 +59573,20 @@
    "tr": "Deneyin"
   },
   {
+   "zh": "该 Twitch 频道当前未开播",
+   "src": "src/ui/bridge/OnlineStream.cpp",
+   "zh-TW": "該 Twitch 頻道當前未開播",
+   "en": "This Twitch channel is currently offline",
+   "ja": "この Twitch チャンネルは現在オフラインです",
+   "ko": "이 Twitch 채널은 현재 오프라인입니다",
+   "es": "Este canal de Twitch está desconectado",
+   "fr": "Cette chaîne Twitch est actuellement hors ligne",
+   "de": "Dieser Twitch-Kanal ist derzeit offline",
+   "pt-BR": "Este canal da Twitch está offline no momento",
+   "ru": "Этот канал Twitch сейчас не в эфире",
+   "tr": "Bu Twitch kanalı şu anda çevrimdışı"
+  },
+  {
    "zh": "该地址为 HLS 直播流，已直接打开播放",
    "src": "src/ui/bridge/M3uImport.cpp",
    "zh-TW": "該地址為 HLS 直播流，已直接開啟播放",
@@ -57711,6 +59713,20 @@
    "tr": "Bu biçim ek kod çözme/dönüştürme gerektirir (daha yüksek gecikme ve CPU kullanımı). NV12 (en düşük bant genişliği), YUY2 (daha keskin metin) veya P010 (HDR) tercih edin."
   },
   {
+   "zh": "该直播间当前未开播",
+   "src": "src/media/BilibiliStream.cpp",
+   "zh-TW": "該直播間當前未開播",
+   "en": "This live room is currently offline",
+   "ja": "このライブ配信は現在オフラインです",
+   "ko": "이 라이브 방송은 현재 오프라인입니다",
+   "es": "Esta sala en directo está desconectada",
+   "fr": "Ce direct est actuellement hors ligne",
+   "de": "Dieser Live-Raum ist derzeit offline",
+   "pt-BR": "Esta transmissão está offline no momento",
+   "ru": "Эта трансляция сейчас не в эфире",
+   "tr": "Bu canlı yayın şu anda çevrimdışı"
+  },
+  {
    "zh": "该类型节点已达上限（含禁用和未连接节点）",
    "src": "src/ui/bridge/Chain.cpp",
    "zh-TW": "該類型節點已達上限（含停用和未連接節點）",
@@ -57821,6 +59837,20 @@
    "pt-BR": "Pague um café ao autor",
    "ru": "Угостить автора кофе",
    "tr": "Geliştiriciye bir kahve ısmarla"
+  },
+  {
+   "zh": "请使用哔哩哔哩 App 扫码登录",
+   "src": "src/media/BilibiliStream.cpp",
+   "zh-TW": "請使用嗶哩嗶哩 App 掃碼登入",
+   "en": "Scan QR code with the Bilibili app to sign in",
+   "ja": "Bilibili アプリで QR コードをスキャンしてログインしてください",
+   "ko": "Bilibili 앱으로 QR 코드를 스캔하여 로그인하세요",
+   "es": "Escanea el código QR con la app de Bilibili para iniciar sesión",
+   "fr": "Scannez le code QR avec l'application Bilibili pour vous connecter",
+   "de": "QR-Code mit der Bilibili-App scannen, um sich anzumelden",
+   "pt-BR": "Escaneie o QR Code com o app Bilibili para entrar",
+   "ru": "Отсканируйте QR-код в приложении Bilibili для входа",
+   "tr": "Giriş yapmak için Bilibili uygulamasıyla QR kodu tarayın"
   },
   {
    "zh": "请保持游戏画面在动。“跳过这一套”只跳过当前方案；“停止测试”会恢复原设置。",
@@ -62583,6 +64613,62 @@
    "tr": "Seç"
   },
   {
+   "zh": "选择 Netscape cookies.txt",
+   "src": "src/ui/bridge/OnlineStream.cpp",
+   "zh-TW": "選擇 Netscape cookies.txt",
+   "en": "Select Netscape cookies.txt",
+   "ja": "Netscape cookies.txt を選択",
+   "ko": "Netscape cookies.txt 선택",
+   "es": "Seleccionar Netscape cookies.txt",
+   "fr": "Sélectionner Netscape cookies.txt",
+   "de": "Netscape cookies.txt auswählen",
+   "pt-BR": "Selecionar Netscape cookies.txt",
+   "ru": "Выбрать Netscape cookies.txt",
+   "tr": "Netscape cookies.txt seç"
+  },
+  {
+   "zh": "选择 deno.exe",
+   "src": "src/ui/bridge/OnlineStream.cpp",
+   "zh-TW": "選擇 deno.exe",
+   "en": "Select deno.exe",
+   "ja": "deno.exe を選択",
+   "ko": "deno.exe 선택",
+   "es": "Seleccionar deno.exe",
+   "fr": "Sélectionner deno.exe",
+   "de": "deno.exe auswählen",
+   "pt-BR": "Selecionar deno.exe",
+   "ru": "Выбрать deno.exe",
+   "tr": "deno.exe seç"
+  },
+  {
+   "zh": "选择 streamlink.exe",
+   "src": "src/ui/bridge/OnlineStream.cpp",
+   "zh-TW": "選擇 streamlink.exe",
+   "en": "Select streamlink.exe",
+   "ja": "streamlink.exe を選択",
+   "ko": "streamlink.exe 선택",
+   "es": "Seleccionar streamlink.exe",
+   "fr": "Sélectionner streamlink.exe",
+   "de": "streamlink.exe auswählen",
+   "pt-BR": "Selecionar streamlink.exe",
+   "ru": "Выбрать streamlink.exe",
+   "tr": "streamlink.exe seç"
+  },
+  {
+   "zh": "选择 yt-dlp.exe",
+   "src": "src/ui/bridge/OnlineStream.cpp",
+   "zh-TW": "選擇 yt-dlp.exe",
+   "en": "Select yt-dlp.exe",
+   "ja": "yt-dlp.exe を選択",
+   "ko": "yt-dlp.exe 선택",
+   "es": "Seleccionar yt-dlp.exe",
+   "fr": "Sélectionner yt-dlp.exe",
+   "de": "yt-dlp.exe auswählen",
+   "pt-BR": "Selecionar yt-dlp.exe",
+   "ru": "Выбрать yt-dlp.exe",
+   "tr": "yt-dlp.exe seç"
+  },
+  {
    "zh": "选择…",
    "src": "qml/BeautyEditor.qml",
    "zh-TW": "選擇…",
@@ -62707,6 +64793,20 @@
    "pt-BR": "Escolha o dispositivo, downmix estéreo ou passthrough HDMI",
    "ru": "Выбор устройства, принудительное стерео или HDMI passthrough",
    "tr": "Ses aygıtını seçin, stereo indirgemeyi zorlayın veya HDMI doğrudan geçişini kullanın"
+  },
+  {
+   "zh": "选择文件…",
+   "src": "qml/SettingsPage.qml",
+   "zh-TW": "選擇檔案…",
+   "en": "Choose file…",
+   "ja": "ファイルを選択…",
+   "ko": "파일 선택…",
+   "es": "Elegir archivo…",
+   "fr": "Choisir un fichier…",
+   "de": "Datei wählen…",
+   "pt-BR": "Escolher arquivo…",
+   "ru": "Выбрать файл…",
+   "tr": "Dosya seç…"
   },
   {
    "zh": "选择方向后回到游戏，镜头刚开始移动时按空格保存。",
@@ -63001,6 +65101,20 @@
    "pt-BR": "Alguns quadros foram enviados tarde e substituídos pelo próximo ou repetiram o anterior; verifique a sincronização em “Automático”, use tela cheia e reduza a carga da GPU.",
    "ru": "Часть кадров подавалась с опозданием и вытеснялась следующим кадром либо вызывала повтор предыдущего; проверьте синхронизацию «Авто», полноэкранный режим и снизьте нагрузку на GPU.",
    "tr": "Bazı kareler geç gönderildiği için sonraki kareyle ezildi veya önceki kare tekrarlandı; eşitleme modunun “Otomatik” olduğunu doğrulayın, tam ekran kullanın ve GPU yükünü azaltın."
+  },
+  {
+   "zh": "部分组件安装失败：%1",
+   "src": "src/ui/bridge/OnlineStream.cpp",
+   "zh-TW": "部分組件安裝失敗：%1",
+   "en": "Some components failed to install: %1",
+   "ja": "一部のコンポーネントのインストールに失敗しました：%1",
+   "ko": "일부 구성 요소 설치 실패: %1",
+   "es": "Error al instalar algunos componentes: %1",
+   "fr": "Échec de l'installation de certains composants : %1",
+   "de": "Installation einiger Komponenten fehlgeschlagen: %1",
+   "pt-BR": "Falha ao instalar alguns componentes: %1",
+   "ru": "Не удалось установить часть компонентов: %1",
+   "tr": "Bazı bileşenler kurulamadı: %1"
   },
   {
    "zh": "部分轨道当前封装装不下，未保留（详见队列说明）",
@@ -68393,6 +70507,20 @@
    "tr": "Yeni sürümün açıldığı kontrol ediliyor"
   },
   {
+   "zh": "验证方式",
+   "src": "qml/SettingsPage.qml",
+   "zh-TW": "驗證方式",
+   "en": "Authentication mode",
+   "ja": "認証方式",
+   "ko": "인증 방식",
+   "es": "Modo de autenticación",
+   "fr": "Mode d'authentification",
+   "de": "Authentifizierungsmodus",
+   "pt-BR": "Modo de autenticação",
+   "ru": "Способ аутентификации",
+   "tr": "Kimlik doğrulama modu"
+  },
+  {
    "zh": "验证运行库",
    "src": "qml/LiveTranslationDialog.qml",
    "zh-TW": "驗證執行庫",
@@ -68685,6 +70813,20 @@
    "pt-BR": "Ponto flutuante alta precisão",
    "ru": "Высокоточная плав. точка",
    "tr": "Yüksek Hassasiyetli Kayan Nokta"
+  },
+  {
+   "zh": "高级 Extractor 参数",
+   "src": "qml/SettingsPage.qml",
+   "zh-TW": "高級 Extractor 參數",
+   "en": "Advanced extractor arguments",
+   "ja": "詳細 Extractor 引数",
+   "ko": "고급 Extractor 인수",
+   "es": "Argumentos avanzados de extractor",
+   "fr": "Arguments d'extracteur avancés",
+   "de": "Erweiterte Extractor-Argumente",
+   "pt-BR": "Argumentos avançados do extractor",
+   "ru": "Дополнительные аргументы extractor",
+   "tr": "Gelişmiş extractor parametreleri"
   },
   {
    "zh": "高级设置",
@@ -69119,6 +71261,20 @@
    "pt-BR": "Desativado por padrão. Com a página inicial ociosa, só o núcleo de aprimoramento da NVIDIA é preparado (sem efeitos), o que pode acelerar a primeira abertura com NR ou super-resolução. Usa memória de vídeo e alguns objetos do driver até abrir um vídeo. Se a opção acima estiver ligada, ela prevalece",
    "ru": "По умолчанию выключено. Пока главная страница простаивает, готовится только ядро улучшения NVIDIA (без эффектов). Это может ускорить первое открытие видео с NR или суперразрешением. До открытия используются видеопамять и объектов драйвера. Если включён пункт выше, действует он",
    "tr": "Varsayılan olarak kapalı. Ana sayfa boştayken yalnızca NVIDIA iyileştirme çekirdeği hazırlanır (efektler önceden oluşturulmaz); bu da NR veya süper çözünürlük açıkken ilk video açılış süresini kısaltabilir. Video açılana kadar video belleği ve bazı sürücü nesneleri kullanır. Yukarıdaki seçenek açıksa o önceliklidir"
+  },
+  {
+   "zh": "默认匿名解析，无需登录；如需播放会员/年龄限制内容，可选 Firefox 或手动导出的 Netscape cookies.txt。Chrome/Edge 因 Windows App-Bound Encryption 限制不支持直接读取 Cookie。",
+   "src": "qml/SettingsPage.qml",
+   "zh-TW": "預設匿名解析，無需登入；如需播放會員/年齡限制內容，可選 Firefox 或手動匯出的 Netscape cookies.txt。Chrome/Edge 因 Windows App-Bound Encryption 限制不支援直接讀取 Cookie。",
+   "en": "Anonymous by default (no login needed). For members-only or age-restricted videos, choose Firefox or a manually exported Netscape cookies.txt. Direct Chrome/Edge cookie reading is unsupported due to Windows App-Bound Encryption.",
+   "ja": "デフォルトは匿名解析でログイン不要です。メンバー限定・年齢制限動画は Firefox または手動エクスポートした Netscape cookies.txt を利用できます。Chrome / Edge は Windows App-Bound Encryption により直接読み取り非対応です。",
+   "ko": "기본값은 익명 분석이며 로그인이 필요 없습니다. 멤버십/연령 제한 영상은 Firefox 또는 수동 내보내기한 Netscape cookies.txt를 선택하세요. Chrome/Edge는 Windows App-Bound Encryption 제한으로 직접 쿠키 읽기를 지원하지 않습니다.",
+   "es": "Anónimo por defecto (sin inicio de sesión). Para contenido de miembros o con restricción de edad, usa Firefox o un cookies.txt Netscape exportado manualmente. Chrome/Edge no admite lectura directa de cookies por Windows App-Bound Encryption.",
+   "fr": "Anonyme par défaut (aucune connexion requise). Pour les contenus réservés aux membres ou soumis à limite d'âge, choisissez Firefox ou un fichier cookies.txt Netscape exporté manuellement. La lecture directe depuis Chrome/Edge n'est pas prise en charge à cause de Windows App-Bound Encryption.",
+   "de": "Standardmäßig anonym (kein Login erforderlich). Für Mitglieder- oder altersbeschränkte Videos Firefox oder eine manuell exportierte Netscape-cookies.txt wählen. Direktes Auslesen aus Chrome/Edge wird wegen Windows App-Bound Encryption nicht unterstützt.",
+   "pt-BR": "Anônimo por padrão (sem login). Para conteúdo de membros ou com restrição de idade, escolha Firefox ou um cookies.txt Netscape exportado manualmente. A leitura direta do Chrome/Edge não é suportada devido ao Windows App-Bound Encryption.",
+   "ru": "По умолчанию используется анонимный разбор без входа. Для контента по подписке или с возрастным ограничением выберите Firefox или вручную экспортированный Netscape cookies.txt. Прямое чтение cookies из Chrome/Edge не поддерживается из-за Windows App-Bound Encryption.",
+   "tr": "Varsayılan olarak anonimdir (giriş gerekmez). Üyelere özel veya yaş kısıtlamalı videolar için Firefox ya da elle dışa aktarılmış Netscape cookies.txt seçin. Windows App-Bound Encryption nedeniyle Chrome/Edge çerezleri doğrudan okunamaz."
   },
   {
    "zh": "默认只列常用帧率：24、25、30、50、60、100、120、144、165、240（含 59.94 这类非整数帧率）。这张卡另外上报了 %1 个帧率",

@@ -60,6 +60,9 @@ GpuOverlayCompositor::FrameOverlays GpuOverlayCompositor::capture(const OverlayS
     if (auto hud = stack->gameSubHud.snapshot(); hud && hud->valid()) {
         out.gameSubHud = std::move(hud);
     }
+    if (auto dm = stack->danmakuChat.snapshot(); dm && dm->valid()) {
+        out.danmakuChat = std::move(dm);
+    }
     return out;
 }
 
@@ -200,7 +203,7 @@ bool GpuOverlayCompositor::ensurePipeline(ID3D12Device* device, DXGI_FORMAT outp
     heapDesc.NumDescriptors = kDescriptorRingSlots * kDescriptorsPerSlot;
     heapDesc.Flags = D3D12_DESCRIPTOR_HEAP_FLAG_SHADER_VISIBLE;
     hr = device->CreateDescriptorHeap(&heapDesc, IID_PPV_ARGS(&visibleHeap_));
-    if (FAILED(hr) || !stager_.initialize(device, 16)) {
+    if (FAILED(hr) || !stager_.initialize(device, 24)) {
         log::error("gpu-overlay", std::format("descriptor heap/stager init failed hr=0x{:08X}", unsigned(hr)));
         pqOpaquePso_.Reset();
         blendPso_.Reset();
@@ -244,7 +247,9 @@ bool GpuOverlayCompositor::prepareAndUpload(ID3D12Device* device, ID3D12Graphics
     const std::array<const GpuOverlayImage*, kLayerCount> inputs{
         overlays.subtitles.get(),
         overlays.gameSubHud.get(),
+        overlays.danmakuChat.get(),
     };
+    const UINT uiBaseOffset = kLayerCount * 2u;
     const UINT slotBase = (commandSlot % kDescriptorRingSlots) * kDescriptorsPerSlot;
     const auto nullBgSrv = makeTexture2DSrvDesc(
         outputFormat == DXGI_FORMAT_R10G10B10A2_UNORM
@@ -258,8 +263,8 @@ bool GpuOverlayCompositor::prepareAndUpload(ID3D12Device* device, ID3D12Graphics
         if (!img || !img->valid()) {
             stager_.stageSrv(nullptr, &nullOverlaySrv, visibleHeap_.Get(), slotBase + i * 2u);
             stager_.stageSrv(nullptr, &nullBgSrv, visibleHeap_.Get(), slotBase + i * 2u + 1u);
-            stager_.stageSrv(nullptr, &nullOverlaySrv, visibleHeap_.Get(), slotBase + 4u + i * 2u);
-            stager_.stageSrv(nullptr, &nullBgSrv, visibleHeap_.Get(), slotBase + 4u + i * 2u + 1u);
+            stager_.stageSrv(nullptr, &nullOverlaySrv, visibleHeap_.Get(), slotBase + uiBaseOffset + i * 2u);
+            stager_.stageSrv(nullptr, &nullBgSrv, visibleHeap_.Get(), slotBase + uiBaseOffset + i * 2u + 1u);
             continue;
         }
 
@@ -338,8 +343,8 @@ bool GpuOverlayCompositor::prepareAndUpload(ID3D12Device* device, ID3D12Graphics
         const auto srvDesc = makeTexture2DSrvDesc(texFmt);
         stager_.stageSrv(layer.texture.Get(), &srvDesc, visibleHeap_.Get(), slotBase + i * 2u);
         stager_.stageSrv(nullptr, &nullBgSrv, visibleHeap_.Get(), slotBase + i * 2u + 1u);
-        stager_.stageSrv(layer.texture.Get(), &srvDesc, visibleHeap_.Get(), slotBase + 4u + i * 2u);
-        stager_.stageSrv(nullptr, &nullBgSrv, visibleHeap_.Get(), slotBase + 4u + i * 2u + 1u);
+        stager_.stageSrv(layer.texture.Get(), &srvDesc, visibleHeap_.Get(), slotBase + uiBaseOffset + i * 2u);
+        stager_.stageSrv(nullptr, &nullBgSrv, visibleHeap_.Get(), slotBase + uiBaseOffset + i * 2u + 1u);
     }
 
     return true;
@@ -370,6 +375,7 @@ void GpuOverlayCompositor::draw(ID3D12GraphicsCommandList* list, ID3D12Resource*
     const std::array<const GpuOverlayImage*, kLayerCount> inputs{
         overlays.subtitles.get(),
         overlays.gameSubHud.get(),
+        overlays.danmakuChat.get(),
     };
     std::array<LayerDraw, kLayerCount> draws{};
     uint32_t maxBgW = 0;
@@ -511,7 +517,7 @@ void GpuOverlayCompositor::draw(ID3D12GraphicsCommandList* list, ID3D12Resource*
         constants.mode = mode;
         list->SetGraphicsRoot32BitConstants(0, 12, &constants, 0);
 
-        const UINT tableSlot = slotBase + (uiTarget ? 4u : 0u) + i * 2u;
+        const UINT tableSlot = slotBase + (uiTarget ? (kLayerCount * 2u) : 0u) + i * 2u;
         const D3D12_GPU_DESCRIPTOR_HANDLE gpuHandle{
             visibleHeap_->GetGPUDescriptorHandleForHeapStart().ptr + size_t(tableSlot) * descriptorIncrement_
         };

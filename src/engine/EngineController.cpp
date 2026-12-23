@@ -1895,7 +1895,10 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
             // arrives as its own address, so that address wins over the shared video
             // session, which carries no audio stream at all.
             const bool separateAudio=!options.audioPath.empty();
-            const std::wstring audioTarget=separateAudio?options.audioPath:path;
+            std::wstring activeAudioTarget=separateAudio?options.audioPath:path;
+            std::wstring activeAudioHeaders=options.network.requestHeaders;
+            std::wstring activeAudioUa=options.network.userAgent;
+            uint64_t seenAudioRefreshVersion=0;
             // Opening the audio address runs FFmpeg's demuxer, which can throw. Without
             // this guard a failure there escapes into the engine's outer catch and ends
             // the whole session, which is exactly what "bad allocation" was reporting.
@@ -1904,10 +1907,10 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                 // The DASH audio address needs the same Referer/UA the video one uses.
                 audioOpened=!isImage&&!isCapture&&((demuxSession&&!separateAudio)
                     ?audioPipe.open(demuxSession)
-                    :audioPipe.open(audioTarget,&stop_,options.network.requestHeaders,options.network.userAgent));
+                    :audioPipe.open(activeAudioTarget,&stop_,activeAudioHeaders,activeAudioUa));
             }catch(const std::exception& e){
                 veyra::log::error("audio",std::format("open failed: {} (separateAudio={} targetLen={})",
-                                                      e.what(),separateAudio?1:0,audioTarget.size()));
+                                                      e.what(),separateAudio?1:0,activeAudioTarget.size()));
                 audioOpened=false;
             }
             if(audioOpened){
@@ -3074,16 +3077,54 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                     // audio address and continue from the current media time. The sound stays
                     // the reference on purpose - the picture takes one small step instead of
                     // drifting out of sync.
-                    if(gateAction==engine::BufferingGate::Action::Reconnect){
+                    const bool audioUrlExpired=audioPipe.authExpired();
+                    if(gateAction==engine::BufferingGate::Action::Reconnect||audioUrlExpired){
                         const double resumeMs=lastAudioClockMs;
+                        if(demuxSession){
+                            const auto fresh=demuxSession->refreshedAudioEndpoint();
+                            if(fresh.version>seenAudioRefreshVersion&&!fresh.audioUrl.empty()){
+                                seenAudioRefreshVersion=fresh.version;
+                                activeAudioTarget=fresh.audioUrl;
+                                activeAudioHeaders=fresh.requestHeaders;
+                                activeAudioUa=fresh.userAgent;
+                            }
+                        }
+                        if(audioUrlExpired&&options.network.refreshCallback&&(*options.network.refreshCallback)){
+                            try{
+                                if(auto refreshed=(*options.network.refreshCallback)(
+                                       AVERROR_HTTP_FORBIDDEN,int64_t(std::max(0.0,resumeMs)*1000.0));
+                                   refreshed&&!refreshed->audioUrl.empty()){
+                                    activeAudioTarget=refreshed->audioUrl;
+                                    activeAudioHeaders=refreshed->requestHeaders;
+                                    activeAudioUa=refreshed->userAgent;
+                                }
+                            }catch(const std::exception& e){
+                                veyra::log::error("buffering-gate",std::format("audio URL refresh threw: {}",e.what()));
+                            }
+                        }
                         veyra::log::warn("buffering-gate",std::format(
-                            "reopening the audio address (attempt {}) at {:.0f} ms",bufferingGate.reconnects(),resumeMs));
+                            "reopening the audio address (attempt {}, authExpired={}) at {:.0f} ms",
+                            bufferingGate.reconnects(),audioUrlExpired?1:0,resumeMs));
                         audioPipe.stopThread();
                         bool reopened=false;
                         try{
-                            reopened=audioPipe.open(audioTarget,&stop_,options.network.requestHeaders,options.network.userAgent);
+                            reopened=audioPipe.open(activeAudioTarget,&stop_,activeAudioHeaders,activeAudioUa);
                         }catch(const std::exception& e){
                             veyra::log::error("buffering-gate",std::format("audio reopen threw: {}",e.what()));
+                        }
+                        if(!reopened&&!audioUrlExpired&&options.network.refreshCallback&&(*options.network.refreshCallback)){
+                            try{
+                                if(auto refreshed=(*options.network.refreshCallback)(
+                                       AVERROR_HTTP_FORBIDDEN,int64_t(std::max(0.0,resumeMs)*1000.0));
+                                   refreshed&&!refreshed->audioUrl.empty()){
+                                    activeAudioTarget=refreshed->audioUrl;
+                                    activeAudioHeaders=refreshed->requestHeaders;
+                                    activeAudioUa=refreshed->userAgent;
+                                    reopened=audioPipe.open(activeAudioTarget,&stop_,activeAudioHeaders,activeAudioUa);
+                                }
+                            }catch(const std::exception& e){
+                                veyra::log::error("buffering-gate",std::format("audio fallback refresh threw: {}",e.what()));
+                            }
                         }
                         if(reopened){
                             audioPipe.holdForVideo();audioPipe.startThread(&audio,true);

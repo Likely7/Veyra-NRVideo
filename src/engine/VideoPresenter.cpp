@@ -432,12 +432,14 @@ bool VideoPresenter::present(gfx::D3D12DeviceContext& ctx,gfx::CommandSlotRing& 
     if(prepared_.valid){
         const uint64_t curSubSerial=overlays_?overlays_->subtitles.serial():0;
         const uint64_t curHudSerial=overlays_?overlays_->gameSubHud.serial():0;
+        const uint64_t curDmSerial=overlays_?overlays_->danmakuChat.serial():0;
         const bool same=!retainUnchanged&&!(capture_&&capture_->blocksPrepareAhead())&&prepared_.slot==slot&&prepared_.generated==generated&&prepared_.referencesValid==referencesValid&&
             prepared_.comparison==comparison&&prepared_.baseReference==baseReference&&prepared_.split==split&&
             prepared_.identity==identity&&prepared_.view==view&&prepared_.pts==sourcePts100ns&&
             prepared_.retained.frameStatsCorner==frameStatsCorner_&&
             prepared_.retained.subtitleSerial==curSubSerial&&
-            prepared_.retained.gameSubSerial==curHudSerial;
+            prepared_.retained.gameSubSerial==curHudSerial&&
+            prepared_.retained.danmakuSerial==curDmSerial;
         diagnostics::PresentCallTrace::mark("Prepared.match frame");
         if(same&&preparedStillCurrent()){
             // P1: the blit is already on the GPU; only the flip is left.
@@ -458,11 +460,13 @@ bool VideoPresenter::prepareAhead(gfx::D3D12DeviceContext& ctx,gfx::CommandSlotR
     if(prepared_.valid){
         const uint64_t curSubSerial=overlays_?overlays_->subtitles.serial():0;
         const uint64_t curHudSerial=overlays_?overlays_->gameSubHud.serial():0;
+        const uint64_t curDmSerial=overlays_?overlays_->danmakuChat.serial():0;
         if(prepared_.slot==slot&&prepared_.generated==generated&&prepared_.identity==identity&&prepared_.view==view&&
            prepared_.comparison==comparison&&prepared_.referencesValid==referencesValid&&prepared_.pts==sourcePts100ns&&
            prepared_.retained.frameStatsCorner==frameStatsCorner_&&
            prepared_.retained.subtitleSerial==curSubSerial&&
-           prepared_.retained.gameSubSerial==curHudSerial)return true;
+           prepared_.retained.gameSubSerial==curHudSerial&&
+           prepared_.retained.danmakuSerial==curDmSerial)return true;
         prepared_.valid=false;++preblitDiscards_;
     }
     if(!presentationQueue_||sink_.xess()||comparison||(capture_&&capture_->blocksPrepareAhead())||
@@ -516,6 +520,7 @@ bool VideoPresenter::presentImpl(gfx::D3D12DeviceContext& ctx,gfx::CommandSlotRi
         const auto packed=GpuOverlayMailbox::pack(targetWidth,targetHeight);
         overlays_->subtitles.extent.store(packed,std::memory_order_relaxed);
         overlays_->gameSubHud.extent.store(packed,std::memory_order_relaxed);
+        overlays_->danmakuChat.extent.store(packed,std::memory_order_relaxed);
     }
     const auto frameOverlays=GpuOverlayCompositor::capture(overlays_);
     // The UI keeps pumping messages during the native move loop. Retain and
@@ -743,7 +748,7 @@ bool VideoPresenter::presentImpl(gfx::D3D12DeviceContext& ctx,gfx::CommandSlotRi
     const RetainedFrame retained{graph.presentationReadyFenceObject(slot,generated),graph.presentationReadyFence(slot,generated),
         slot,unsigned(rc.right),unsigned(rc.bottom),generated,referencesValid,baseReference,IsWindowVisible(window_)!=FALSE,
         comparison,split,view,identity,MonitorFromWindow(window_,MONITOR_DEFAULTTONEAREST),graph.hdrOutput()?effective:HdrCurveSettings{},frameStatsCorner_,
-        frameOverlays.subtitleSerial(),frameOverlays.gameSubSerial()};
+        frameOverlays.subtitleSerial(),frameOverlays.gameSubSerial(),frameOverlays.danmakuSerial()};
     // Pausing keeps the last flip-model buffer visible. Re-submit only when
     // its producer fence, view, comparison, visibility, monitor or size changes.
     // Deferred resize must keep polling until the actual buffers match.
@@ -772,6 +777,7 @@ bool VideoPresenter::presentImpl(gfx::D3D12DeviceContext& ctx,gfx::CommandSlotRi
         const auto packed=GpuOverlayMailbox::pack(sink_.bufferWidth(),sink_.bufferHeight());
         overlays_->subtitles.extent.store(packed,std::memory_order_relaxed);
         overlays_->gameSubHud.extent.store(packed,std::memory_order_relaxed);
+        overlays_->danmakuChat.extent.store(packed,std::memory_order_relaxed);
     }
     applyHdrMetadata(graph,hdrMetadata,effective,identity);
     diagnostics::PresentCallTrace::mark("Inline.window and HDR setup");
@@ -810,6 +816,7 @@ bool VideoPresenter::presentImpl(gfx::D3D12DeviceContext& ctx,gfx::CommandSlotRi
         const bool failed=!overlayCompositorReady;
         if(frameOverlays.subtitles)overlays_->subtitles.failed.store(failed,std::memory_order_relaxed);
         if(frameOverlays.gameSubHud)overlays_->gameSubHud.failed.store(failed,std::memory_order_relaxed);
+        if(frameOverlays.danmakuChat)overlays_->danmakuChat.failed.store(failed,std::memory_order_relaxed);
     }
     const bool hasGpuOverlays=!frameOverlays.empty()&&overlayCompositorReady;
     const auto [renderW,renderH]=view.renderedSize(float(rc.right),float(rc.bottom),float(graph.workWidth()),float(graph.workHeight()));

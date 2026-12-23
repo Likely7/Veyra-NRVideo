@@ -343,7 +343,7 @@ private:
         HMONITOR monitor=nullptr;
         HdrCurveSettings displayCurve{};
         int frameStatsCorner=-1;
-        uint64_t subtitleSerial=0,gameSubSerial=0;
+        uint64_t subtitleSerial=0,gameSubSerial=0,danmakuSerial=0;
         bool operator==(const RetainedFrame&)const=default;
     };
     std::optional<RetainedFrame> retainedFrame_;

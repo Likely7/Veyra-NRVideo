@@ -393,6 +393,13 @@ void QmlPlayerBridge::openMedia(const QString& path, double startPositionSec,
 void QmlPlayerBridge::openPath(const QString& path, bool startupFullscreen) {
     if (path.isEmpty()) return;
     const bool network = media::networkMediaInput(wideOf(path));
+    if (network) {
+        const auto classified = media::classifyOnlineUrl(path);
+        if (classified.supported()) {
+            openOnlineStreamUrl(classified, startupFullscreen);
+            return;
+        }
+    }
     if (!network && PlaylistModel::isM3uFile(path)) {
         importM3uFileInternal(path, /*autoPlayFirst=*/true, startupFullscreen);
         return;
@@ -402,6 +409,7 @@ void QmlPlayerBridge::openPath(const QString& path, bool startupFullscreen) {
 
 void QmlPlayerBridge::openDirectPath(const QString& path, bool startupFullscreen) {
     if (path.isEmpty() || !acceptSourceRequest(startupFullscreen)) return;
+    stopOnlineStreamSession(false);
     QString openTarget = path;
     std::wstring sidecarHint;
     QString strmDisplayName;
@@ -500,7 +508,9 @@ void QmlPlayerBridge::openDirectPath(const QString& path, bool startupFullscreen
     options.network.timeshiftSeconds=impl_->prefInt("networkTimeshift",0);
     options.network.corrupt=media::corruptPolicyFromId(impl_->prefString("networkCorrupt").toStdString());
     // Per-channel HTTP headers / User-Agent from imported M3U playlist; always reset when absent
-    // so channel-specific headers never bleed into subsequent files or streams.
+    // so channel-specific headers, DASH audio URLs, and 403 refresh hooks never bleed into subsequent opens.
+    options.audioPath.clear();
+    options.network.refreshCallback.reset();
     options.network.userAgent = network ? wideOf(channelInfo.userAgent) : std::wstring{};
     options.network.requestHeaders = network ? wideOf(channelInfo.requestHeaders) : std::wstring{};
     // "HLG auto-detect", read at open like the options above. Stored as an int
@@ -528,6 +538,9 @@ bool QmlPlayerBridge::openNetworkAddress(const QString& address){
         emit notice(tr("请输入有效的 HTTP、HTTPS、RTSP、RTP 或 UDP 视频地址"),true);return false;
     }
     const QString encoded = url.adjusted(QUrl::RemoveFragment).toString(QUrl::FullyEncoded);
+    if (const auto classified = media::classifyOnlineUrl(encoded); classified.supported()) {
+        return openOnlineStreamUrl(classified, false);
+    }
     if (media::looksLikeM3uUrl(wideOf(encoded))) {
         return importM3uUrlInternal(encoded, /*autoPlayFirst=*/true, /*fallbackDirectStream=*/true, false);
     }
@@ -672,6 +685,7 @@ QJsonObject QmlPlayerBridge::playbackStatus() const {
     };
 }
 void QmlPlayerBridge::stopPlayback() {
+    stopOnlineStreamSession(false);
     suspendGameSub();
     impl_->startupFullscreen.cancel();
     impl_->screenCropPreview = false;
