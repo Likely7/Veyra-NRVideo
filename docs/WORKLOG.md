@@ -1,5 +1,22 @@
 # 当前工作日志
 
+## 2026-12-23　v2.2.7 分支 2：节奏/编码器定时器（#628）、采集音频漂移恢复（#694）与 #696/#724/#717 排查
+
+- **分支与构建**：`v2.2.7/pacing-capture-sched-20261223`（基于 `370bce11`，未合并 main / 未 push），工作树 `worktrees/v227-sched-20261223`，构建 `build/v227-sched-20261223`（Release 804/804 目标 0 错误，154 个 `.dxil` 着色器）。基线对照为同源 v2.2.6 构建 `build/stability-next-20261213`（提交 `303ac42a`，代码与 `370bce11` 一致）。
+- **代码提交（3 笔独立可二分提交）**：
+  - `0ea11591`（PR #628）：`MfVideoEncoder::waitEvents`（0.25 ms）与 `PresentSink::configurePacing`（0.5 ms）改用 `CREATE_WAITABLE_TIMER_HIGH_RESOLUTION` 替代 1 ms 系统滴答休眠；`~MfVideoEncoder()` 经 `close()` 释放 `eventPollTimer_`，`DisplayLockedPacing`、`ScanoutMonitor` 与 `latchMs_` 未动。
+  - `d2871faf`（PR #694）：`CaptureAudioDsp.h` `captureSafeCorrectionPpm` 针对慢时钟 USB 采集卡平滑爬坡至 +8000 ppm（步长 ≤1000 ppm/回调），补充波形与采集音频回归测试。
+  - `3c6f96b9`（#696 实证修复）：复现并修复 2.2.5.9/2.2.6 新增的 **AMD Native DML High 专属缓存失效漏项**——`VfgAmdDmlBackend::refreshInputRegion()` 原地刷新字幕防拖影端点 `inputs[parity]` 时未清空 `highImgValid[parity]`、`highStemValid[parity]` 与 `backboneValid`，导致下一对仍用旧特征算光流。真机 AMD Radeon 核显 640×360 High 修复前复现 `refMAD=1.416/1.430`、质心幻影偏移 `+1.6 px`，修复后降至 `refMAD=0.000/0.002`、质心偏差 `0.0 px`（1080p High 亦为 `0.000`）。
+- **基线 2.2.6 vs 分支 2 实测对照（RTX 5070 + AMD Radeon 核显）**：
+  - 1080p High 540p 3X（`veyra_vfg_amd_dml_tests`，127/127 PASS）：NV-RGBA8 DML `16.71 → 16.69 ms`（PSNR `77.93 dB`、MAD `0.0008` 完全一致）；NV-RGB10A2 DML `16.61 → 16.70 ms`（PSNR `79.94/81.76 dB`、MAD `0.0011` 完全一致）；AMD 核显 RGBA8 `2222.3 → 2215.7 ms`。
+  - 1080p Medium 540p 3X（125/125 PASS）：NV-RGBA8 DML `4.58 → 4.58 ms`（PSNR `69.65/69.70 dB` 一致）；NV-RGB10A2 DML `4.52 → 4.55 ms`（PSNR `72.42/72.76 dB` 一致）。
+  - 其余回归全过：`ctest -R veyra_live_timing` 1/1（0.50 s）、`veyra_audio_waveform_tests` `--offline` 55/55 + `--endpoint` + `--endpoint-gap`、`veyra_capture_audio_tests` 9/9（含 120 s `--drift-slow`/`--drift-fast` 0 missing）、`veyra_vfg_gpu_tests` 2641/2641、`veyra_hud_lock_gpu_tests` 0 失败、`veyra_record_overlay_gpu_tests` 43/43、`veyra_repair_fg_tests border vfg` 6/6、`veyra_frame_pacing_repair_tests` PASS、`veyra_replay_buffer_tests` 51/51。
+- **#696 / #724 / #717（含 #608）排查结论**：
+  - `#696`：RTX 5070 `ort-dml-replay` 与 2.2.5 `FORCE_ORT=1` 逐位一致；仅在 AMD Native DML High + `SubtitleHold` 路径确认并修复 `refreshInputRegion` 缓存失效 bug（`3c6f96b9`），若报告者为 NVIDIA 或未开字幕防拖影则需补充硬件/配置日志。
+  - `#724`（RTX 3070 1080p VFG 2X Medium 画面边缘扭曲）：非 `VfgAmdMedFinalWarp.hlsl` 新回归，属 VFG 边界遮挡 + `makeWarpUv` `kRimInset=3.0f` 固有限制（2.2.4 边缘包络曾引入白边闪烁并已在 `06942ad3` 移除），未加猜测性着色器补丁。
+  - `#717` & `#608`（开录屏+补帧掉帧/不顺滑、4K120 CFR 停止）：源码确认 4 处根因——(1) `LiveRecorder::blocksPrepareAhead()` 录制期间全程禁用 `prepareAhead`，`DisplayLockedPacing` 失去预拷贝隔离；(2) `VideoPresenter::presentImpl` 在 `swapChain_->Present()` 前同步插入全分辨率 `RecordHudNv12`（默认开）与 2× 拷贝；(3) 默认 `fpsLimit=0` 全速录生成帧争抢 3D/VRAM/NVENC；(4) `LiveRecorder::encodeNvenc` 同步单帧串行 + `encodeCfr` `wait_for` 15.6 ms 量化触发 CFR 重复雪崩。因改动直接涉及 `VideoPresenter` 送显热路径，需真机 60/120 Hz 录屏+补帧实测与用户拍板，本分支不擅改。
+- **未测边界**：未在真实 60/120 Hz 物理屏接实体采集卡实跑，未在 RTX 3080 Ti 上长跑 VFG+录屏。
+
 ## 2026-12-18　同步 2.2.6 中英文 README
 
 - 从 `nrvideo/main` 的 `c1f37dad` 单独提交 `README.md`、`README_CN.md`、`README_EN.md`，补充 2.2.5 字幕库沿用、自动修复、软件内与手动升级、首批 2.2.6 用户的备用补丁和首次下载分卷说明。执行 `git diff --check`、检查 2.2.5 中英文按钮名、公开下载地址、补丁 SHA-256、原安全提示、教程与两张二维码。
