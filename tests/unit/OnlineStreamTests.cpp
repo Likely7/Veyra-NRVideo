@@ -41,7 +41,7 @@ QByteArray encodeDanmakuElem(int64_t progressMs, int mode, int fontSize, uint32_
     appendTag(elem, 5, 0); appendVarint(elem, uint64_t(colorRgb));
     const QByteArray utf8 = content.toUtf8();
     appendTag(elem, 7, 2); appendVarint(elem, uint64_t(utf8.size())); elem.append(utf8);
-    appendTag(elem, 12, 0); appendVarint(elem, uint64_t(weight));
+    appendTag(elem, 9, 0); appendVarint(elem, uint64_t(weight));
     return elem;
 }
 
@@ -72,9 +72,13 @@ private slots:
     void bilibiliLivePacketAndZlib();
     void qrCodeEncoder();
     void ytDlpJsonParsing();
+    void ytDlpFilteringAudioRankingAndLiveMuxed();
     void streamlinkAndTwitchIrc();
+    void checksumAndReleaseBodyParsing();
+    void wbiKeyUtc8Freshness();
     void dpapiAuthPersistence();
     void danmakuSchedulerAndRenderer();
+    void danmakuRendererCacheEvictionNoUaf();
 };
 
 void OnlineStreamTests::urlClassification() {
@@ -372,10 +376,12 @@ void OnlineStreamTests::bilibiliProtobufDanmakuSeg() {
         QCOMPARE(items[0].mode, 5);
         QCOMPARE(items[0].colorRgb, 0x00FF88u);
         QCOMPARE(items[0].text, QStringLiteral("顶部弹幕"));
+        QCOMPARE(items[0].weight, 5);
         QCOMPARE(items[1].progressMs, 12500);
         QCOMPARE(items[1].mode, 1);
         QCOMPARE(items[1].colorRgb, 0xFF6600u);
         QCOMPARE(items[1].text, QStringLiteral("前方高能！"));
+        QCOMPARE(items[1].weight, 8);
 
         // Truncated/corrupt payload must never crash
         const auto bad = parseBilibiliDanmakuSeg(QByteArray("\x0A\x7F\x01\x02", 4));
@@ -614,6 +620,166 @@ void OnlineStreamTests::danmakuSchedulerAndRenderer() {
             }
         }
         QVERIFY(hasVisiblePixel);
+    }
+
+void OnlineStreamTests::ytDlpFilteringAudioRankingAndLiveMuxed() {
+        // 1. Reject DRM / SABR / http_dash_segments / mhtml / images; prefer original audio over higher-bitrate dubbed;
+        //    preserve per-format User-Agent & headers and pair matching-UA audio.
+        const QByteArray ytVod = R"json({
+          "title": "Multi-Audio HDR Test",
+          "is_live": false,
+          "http_headers": { "User-Agent": "RootUA/1.0" },
+          "formats": [
+            {
+              "format_id": "sb0", "url": "https://i.ytimg.com/sb.mhtml",
+              "protocol": "mhtml", "vcodec": "images", "acodec": "none", "ext": "mhtml", "height": 180
+            },
+            {
+              "format_id": "drm4k", "url": "https://rr1.googlevideo.com/drm",
+              "width": 3840, "height": 2160, "fps": 60, "vcodec": "av01", "acodec": "none",
+              "has_drm": true, "tbr": 25000
+            },
+            {
+              "format_id": "sabr4k", "url": "https://rr1.googlevideo.com/sabr",
+              "width": 3840, "height": 2160, "fps": 60, "vcodec": "av01", "acodec": "none",
+              "protocol": "sabr", "tbr": 24000
+            },
+            {
+              "format_id": "dashseg4k", "url": "https://rr1.googlevideo.com/dashseg",
+              "width": 3840, "height": 2160, "fps": 60, "vcodec": "vp9", "acodec": "none",
+              "protocol": "http_dash_segments", "tbr": 20000
+            },
+            {
+              "format_id": "251-dub", "url": "https://rr1.googlevideo.com/audio-dubbed-hi",
+              "vcodec": "none", "acodec": "opus", "abr": 256,
+              "format_note": "Spanish (auto-dubbed)", "language_preference": -10,
+              "http_headers": { "User-Agent": "AndroidUA/2.0" }
+            },
+            {
+              "format_id": "251-desc", "url": "https://rr1.googlevideo.com/audio-desc",
+              "vcodec": "none", "acodec": "opus", "abr": 256,
+              "format_note": "English (descriptive)", "language_preference": 0,
+              "http_headers": { "User-Agent": "AndroidUA/2.0" }
+            },
+            {
+              "format_id": "140-orig", "url": "https://rr1.googlevideo.com/audio-original",
+              "vcodec": "none", "acodec": "mp4a.40.2", "abr": 128,
+              "format_note": "English (original)", "language_preference": 10,
+              "http_headers": { "User-Agent": "AndroidUA/2.0" }
+            },
+            {
+              "format_id": "137-ok", "url": "https://rr1.googlevideo.com/1080p",
+              "width": 1920, "height": 1080, "fps": 60, "vcodec": "avc1.64002a", "acodec": "none",
+              "tbr": 5000, "http_headers": { "User-Agent": "AndroidUA/2.0", "X-Client": "android" }
+            }
+          ]
+        })json";
+
+        const auto vodRes = parseYtDlpJson(ytVod, QStringLiteral("https://www.youtube.com/watch?v=test123"));
+        QVERIFY(vodRes.ok);
+        QCOMPARE(vodRes.qualities.size(), 1);
+        QCOMPARE(vodRes.qualities[0].formatId, QStringLiteral("137-ok"));
+        // Original audio selected despite lower abr than dubbed/descriptive!
+        QCOMPARE(vodRes.qualities[0].audioUrl, QStringLiteral("https://rr1.googlevideo.com/audio-original"));
+        QCOMPARE(vodRes.qualities[0].userAgent, QStringLiteral("AndroidUA/2.0"));
+        QVERIFY(vodRes.qualities[0].requestHeaders.contains(QStringLiteral("X-Client: android")));
+
+        // 2. YouTube Live prefers muxed HLS over split video-only HLS at same or lower resolution.
+        const QByteArray ytLive = R"json({
+          "title": "Live Stream",
+          "is_live": true,
+          "formats": [
+            {
+              "format_id": "234", "url": "https://manifest.googlevideo.com/audio.m3u8",
+              "vcodec": "none", "acodec": "mp4a.40.2", "abr": 128, "protocol": "m3u8_native"
+            },
+            {
+              "format_id": "301-split", "url": "https://manifest.googlevideo.com/1080p-video-only.m3u8",
+              "width": 1920, "height": 1080, "fps": 60, "vcodec": "avc1.64002a", "acodec": "none",
+              "protocol": "m3u8_native", "tbr": 6000
+            },
+            {
+              "format_id": "96-muxed", "url": "https://manifest.googlevideo.com/1080p-muxed.m3u8",
+              "width": 1920, "height": 1080, "fps": 60, "vcodec": "avc1.64002a", "acodec": "mp4a.40.2",
+              "protocol": "m3u8_native", "tbr": 5500
+            }
+          ]
+        })json";
+        const auto liveRes = parseYtDlpJson(ytLive, QStringLiteral("https://www.youtube.com/live/live123"));
+        QVERIFY(liveRes.ok);
+        QVERIFY(liveRes.isLive);
+        QCOMPARE(liveRes.qualities.size(), 1);
+        QCOMPARE(liveRes.qualities[0].formatId, QStringLiteral("96-muxed"));
+        QVERIFY(liveRes.qualities[0].audioUrl.isEmpty());
+    }
+
+void OnlineStreamTests::checksumAndReleaseBodyParsing() {
+        const QString h1 = QStringLiteral("0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef");
+        const QString h2 = QStringLiteral("fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210");
+
+        // 1. Standard sha256sum
+        const QByteArray stdSums = (h1 + QStringLiteral("  yt-dlp_win.zip\n") +
+                                    h2 + QStringLiteral(" *other.zip\n")).toUtf8();
+        QCOMPARE(parseSha256ForAsset(stdSums, QStringLiteral("yt-dlp_win.zip")), h1);
+
+        // 2. PowerShell Get-FileHash list format (Deno `.sha256sum`)
+        const QByteArray psList = QStringLiteral(
+            "Algorithm : SHA256\r\n"
+            "Hash      : %1\r\n"
+            "Path      : D:\\a\\deno\\deno-x86_64-pc-windows-msvc.zip\r\n").arg(h2.toUpper()).toUtf8();
+        QCOMPARE(parseSha256ForAsset(psList, QStringLiteral("deno-x86_64-pc-windows-msvc.zip")), h2);
+
+        // 3. Bare single-hash checksum file
+        QCOMPARE(parseSha256ForAsset((h1 + QStringLiteral("\n")).toUtf8(), QStringLiteral("anything.zip")), h1);
+
+        // 4. GitHub release markdown body table (streamlink/windows-builds)
+        const QString body = QStringLiteral(
+            "### Checksums\n"
+            "| File | SHA256 |\n"
+            "|---|---|\n"
+            "| `streamlink-7.1.0-1-py312-x86_64.zip` | `%1` |\n").arg(h2.toUpper());
+        QCOMPARE(extractSha256FromReleaseBody(body, QStringLiteral("streamlink-7.1.0-1-py312-x86_64.zip")), h2);
+    }
+
+void OnlineStreamTests::wbiKeyUtc8Freshness() {
+        OnlineAuthState auth;
+        auth.wbiImgKey = QStringLiteral("img");
+        auth.wbiSubKey = QStringLiteral("sub");
+        // 2026-12-23 23:50:00 UTC+8 == 2026-12-23 15:50:00 UTC
+        const int64_t beforeMidnightUtc8 = 1798041000ll;
+        auth.wbiFetchedEpochSec = beforeMidnightUtc8;
+        // Same UTC+8 day (+5 min) -> fresh
+        QVERIFY(isBilibiliWbiKeyFresh(auth, beforeMidnightUtc8 + 300));
+        // Crossed UTC+8 midnight (+20 min = 00:10 UTC+8 next day) -> stale despite <12h!
+        QVERIFY(!isBilibiliWbiKeyFresh(auth, beforeMidnightUtc8 + 1200));
+    }
+
+void OnlineStreamTests::danmakuRendererCacheEvictionNoUaf() {
+        // Stress > kMaxCacheEntries (256) distinct danmaku items in a single render() call
+        // to prove value-stored QImage DrawOps never dangle across QHash rehash/eviction.
+        DanmakuScheduler sched;
+        DanmakuConfig cfg;
+        cfg.enabled = true;
+        cfg.areaFraction = 1.0;
+        sched.setConfig(cfg);
+        QVector<DanmakuItem> many;
+        many.reserve(300);
+        for (int k = 0; k < 300; ++k) {
+            DanmakuItem it;
+            it.progressMs = 1000;
+            it.mode = (k % 3 == 0) ? 5 : 1;
+            it.colorRgb = uint32_t(0x102030u + k * 7);
+            it.text = QStringLiteral("弹幕压力测试 #%1").arg(k);
+            many.push_back(it);
+        }
+        sched.setVodItems(many);
+        sched.step(1100, 1280, 720);
+
+        DanmakuOverlayRenderer renderer;
+        auto img = renderer.render(1920, 1080, sched, 0.9);
+        QVERIFY(img != nullptr);
+        QVERIFY(img->valid());
+        QVERIFY(!img->pixels.empty());
     }
 
 QTEST_MAIN(OnlineStreamTests)

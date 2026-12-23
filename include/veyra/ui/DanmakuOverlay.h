@@ -109,7 +109,7 @@ public:
         double opacity);
 
 private:
-    const QImage& spriteFor(const media::DanmakuItem& item);
+    QImage spriteFor(const media::DanmakuItem& item);
     QImage rasterizeSprite(const media::DanmakuItem& item) const;
 
     static constexpr int kMaxCacheEntries = 256;

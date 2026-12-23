@@ -380,33 +380,84 @@ OnlineStreamResult parseYtDlpJson(const QByteArray& jsonBytes, const QString& so
         }
         return out;
     };
+    auto findHeaderCI = [](const QMap<QString, QString>& hdrs, const QString& key) -> QString {
+        for (auto it = hdrs.cbegin(); it != hdrs.cend(); ++it) {
+            if (it.key().compare(key, Qt::CaseInsensitive) == 0) return it.value();
+        }
+        return {};
+    };
+    auto isUnplayableFormat = [](const QJsonObject& f) -> bool {
+        const QJsonValue drmVal = f.value(QStringLiteral("has_drm"));
+        if ((drmVal.isBool() && drmVal.toBool()) ||
+            (drmVal.isString() && drmVal.toString().compare(QLatin1String("true"), Qt::CaseInsensitive) == 0)) {
+            return true;
+        }
+        const QString protocol = f.value(QStringLiteral("protocol")).toString().toLower();
+        const QString vcodec = f.value(QStringLiteral("vcodec")).toString().toLower();
+        const QString ext = f.value(QStringLiteral("ext")).toString().toLower();
+        if (protocol == QLatin1String("http_dash_segments") || protocol == QLatin1String("sabr") ||
+            protocol == QLatin1String("mhtml") || vcodec == QLatin1String("images") ||
+            ext == QLatin1String("mhtml")) {
+            return true;
+        }
+        return false;
+    };
 
     QMap<QString, QString> rootHeaders = collectHeaders(root);
+    const QString rootUa = findHeaderCI(rootHeaders, QStringLiteral("User-Agent"));
 
-    // 1. Find best audio-only stream for pairing with video-only DASH formats.
+    // 1. Collect playable audio-only streams ranked by original/default language first,
+    //    penalizing dubbed & audio-description tracks, then codec/bitrate.
     struct AudioCand {
         QString url;
         QString codec;
         QString formatId;
+        QString userAgent;
         double abr = 0.0;
-        int score = 0;
+        int64_t score = INT64_MIN;
     };
-    AudioCand bestAudio;
+    QList<AudioCand> audioCandidates;
     const QJsonArray formats = root.value(QStringLiteral("formats")).toArray();
     for (const QJsonValue& val : formats) {
         const QJsonObject f = val.toObject();
+        if (isUnplayableFormat(f)) continue;
         const QString url = f.value(QStringLiteral("url")).toString().trimmed();
         if (!isValidMediaHttpUrl(url)) continue;
         const QString vcodec = f.value(QStringLiteral("vcodec")).toString(QStringLiteral("none"));
         const QString acodec = f.value(QStringLiteral("acodec")).toString(QStringLiteral("none"));
         if (vcodec != QLatin1String("none") || acodec == QLatin1String("none") || acodec.isEmpty()) continue;
         const QString ext = f.value(QStringLiteral("ext")).toString().toLower();
+        const QString note = f.value(QStringLiteral("format_note")).toString().toLower();
+        const int langPref = f.value(QStringLiteral("language_preference")).toInt(0);
         const double abr = f.value(QStringLiteral("abr")).toDouble(f.value(QStringLiteral("tbr")).toDouble(0.0));
-        const int score = audioCodecScore(acodec, ext) * 1000 + int(std::round(abr));
-        if (score > bestAudio.score) {
-            bestAudio = {url, shortCodecName(acodec), f.value(QStringLiteral("format_id")).toString(), abr, score};
-        }
+
+        int64_t langRank = int64_t(langPref) * 100000ll;
+        const bool isDubbedOrDesc = note.contains(QLatin1String("dubbed")) ||
+            note.contains(QLatin1String("descriptive")) ||
+            note.contains(QLatin1String("audio description"));
+        const bool isOriginal = note.contains(QLatin1String("original")) ||
+            note.contains(QLatin1String("default"));
+        if (isDubbedOrDesc) langRank -= 1000000ll;
+        else if (isOriginal) langRank += 500000ll;
+
+        const int64_t score = langRank + int64_t(audioCodecScore(acodec, ext)) * 1000ll + int64_t(std::round(abr));
+        const QMap<QString, QString> hdrs = collectHeaders(f);
+        const QString ua = findHeaderCI(hdrs, QStringLiteral("User-Agent"));
+        audioCandidates.push_back({url, shortCodecName(acodec), f.value(QStringLiteral("format_id")).toString(),
+                                   ua.isEmpty() ? rootUa : ua, abr, score});
     }
+    std::sort(audioCandidates.begin(), audioCandidates.end(), [](const AudioCand& a, const AudioCand& b) {
+        return a.score > b.score;
+    });
+    auto pickAudioForUa = [&](const QString& videoUa) -> const AudioCand* {
+        if (audioCandidates.isEmpty()) return nullptr;
+        if (!videoUa.isEmpty()) {
+            for (const auto& a : audioCandidates) {
+                if (a.userAgent == videoUa) return &a;
+            }
+        }
+        return &audioCandidates.front();
+    };
 
     // 2. Collect video candidates (both DASH video-only and muxed / HLS).
     struct VideoCand {
@@ -418,14 +469,12 @@ OnlineStreamResult parseYtDlpJson(const QByteArray& jsonBytes, const QString& so
     QList<VideoCand> candidates;
     for (const QJsonValue& val : formats) {
         const QJsonObject f = val.toObject();
+        if (isUnplayableFormat(f)) continue;
         const QString url = f.value(QStringLiteral("url")).toString().trimmed();
         if (!isValidMediaHttpUrl(url)) continue;
         const QString vcodec = f.value(QStringLiteral("vcodec")).toString(QStringLiteral("none"));
         const QString acodec = f.value(QStringLiteral("acodec")).toString(QStringLiteral("none"));
-        const QString protocol = f.value(QStringLiteral("protocol")).toString().toLower();
         if (vcodec == QLatin1String("none") || vcodec.isEmpty()) continue;
-        // Skip storyboard / MHTML frames.
-        if (protocol == QLatin1String("mhtml") || f.value(QStringLiteral("ext")).toString() == QLatin1String("mhtml")) continue;
 
         const int width = f.value(QStringLiteral("width")).toInt(0);
         const int height = f.value(QStringLiteral("height")).toInt(0);
@@ -438,22 +487,33 @@ OnlineStreamResult parseYtDlpJson(const QByteArray& jsonBytes, const QString& so
         const bool hdr = dovi || dyn.contains(QLatin1String("HDR")) || dyn.contains(QLatin1String("HLG")) ||
             dyn.contains(QLatin1String("PQ"));
 
+        const QMap<QString, QString> fmtHeaders = collectHeaders(f);
+        QMap<QString, QString> mergedHeaders = rootHeaders;
+        for (auto it = fmtHeaders.cbegin(); it != fmtHeaders.cend(); ++it) {
+            mergedHeaders.insert(it.key(), it.value());
+        }
+        const QString videoUa = findHeaderCI(mergedHeaders, QStringLiteral("User-Agent"));
+
         const bool videoOnly = (acodec == QLatin1String("none") || acodec.isEmpty());
-        if (videoOnly && bestAudio.url.isEmpty() && !res.isLive) continue;
+        const AudioCand* pairedAudio = videoOnly ? pickAudioForUa(videoUa) : nullptr;
+        if (videoOnly && (!pairedAudio || pairedAudio->url.isEmpty()) && !res.isLive) continue;
 
         VideoCand c;
         c.opt.formatId = f.value(QStringLiteral("format_id")).toString();
-        c.opt.id = QStringLiteral("yt-") + c.opt.formatId + (videoOnly && !bestAudio.formatId.isEmpty() ? (QStringLiteral("+") + bestAudio.formatId) : QString());
+        c.opt.id = QStringLiteral("yt-") + c.opt.formatId +
+            (videoOnly && pairedAudio && !pairedAudio->formatId.isEmpty()
+                ? (QStringLiteral("+") + pairedAudio->formatId) : QString());
         c.opt.width = width;
         c.opt.height = height;
         c.opt.fps = fps;
         c.opt.bandwidth = int64_t(std::round(tbrKbps * 1000.0));
         c.opt.videoCodec = shortCodecName(vcodec);
-        c.opt.audioCodec = videoOnly ? bestAudio.codec : shortCodecName(acodec);
+        c.opt.audioCodec = (videoOnly && pairedAudio) ? pairedAudio->codec : shortCodecName(acodec);
         c.opt.hdr = hdr;
         c.opt.dolbyVision = dovi;
         c.opt.videoUrl = url;
-        if (videoOnly && !bestAudio.url.isEmpty()) c.opt.audioUrl = bestAudio.url;
+        if (videoOnly && pairedAudio && !pairedAudio->url.isEmpty()) c.opt.audioUrl = pairedAudio->url;
+        c.opt.requestHeaders = formatFfmpegHeaders(mergedHeaders, &c.opt.userAgent);
         c.opt.badge = qualityBadgeFromSpec(height, fps, hdr, dovi);
         QStringList labelParts;
         labelParts << c.opt.badge;
@@ -462,7 +522,7 @@ OnlineStreamResult parseYtDlpJson(const QByteArray& jsonBytes, const QString& so
         c.opt.label = labelParts.join(QStringLiteral(" · "));
         c.rankCodec = codecScore(vcodec);
         c.isDash = videoOnly;
-        c.headers = collectHeaders(f);
+        c.headers = std::move(mergedHeaders);
         candidates.push_back(std::move(c));
     }
 
@@ -476,6 +536,7 @@ OnlineStreamResult parseYtDlpJson(const QByteArray& jsonBytes, const QString& so
             c.opt.height = root.value(QStringLiteral("height")).toInt(0);
             c.opt.fps = root.value(QStringLiteral("fps")).toDouble(0.0);
             c.opt.videoUrl = directUrl;
+            c.opt.requestHeaders = formatFfmpegHeaders(rootHeaders, &c.opt.userAgent);
             c.opt.badge = res.isLive ? QStringLiteral("直播") : qualityBadgeFromSpec(c.opt.height, c.opt.fps, false, false);
             c.opt.label = c.opt.badge;
             c.headers = rootHeaders;
@@ -483,7 +544,8 @@ OnlineStreamResult parseYtDlpJson(const QByteArray& jsonBytes, const QString& so
         }
     }
 
-    // Deduplicate by (height, highFps, hdr, dovi), keeping highest codec score then bitrate.
+    // Deduplicate by (height, highFps, hdr, dovi), keeping muxed streams over split on live,
+    // otherwise highest codec score then bitrate.
     QMap<QString, VideoCand> dedup;
     for (const auto& c : candidates) {
         const int fpsBucket = c.opt.fps >= 55.0 ? 60 : (c.opt.fps >= 45.0 ? 50 : 30);
@@ -492,14 +554,20 @@ OnlineStreamResult parseYtDlpJson(const QByteArray& jsonBytes, const QString& so
         if (it == dedup.end()) {
             dedup.insert(key, c);
         } else {
-            const bool better = (c.rankCodec > it->rankCodec) ||
-                (c.rankCodec == it->rankCodec && c.opt.bandwidth > it->opt.bandwidth);
+            bool better = false;
+            if (res.isLive && c.isDash != it->isDash) {
+                better = !c.isDash; // Prefer muxed HLS/progressive on live so A/V share one DemuxSession.
+            } else {
+                better = (c.rankCodec > it->rankCodec) ||
+                    (c.rankCodec == it->rankCodec && c.opt.bandwidth > it->opt.bandwidth);
+            }
             if (better) *it = c;
         }
     }
 
     QList<VideoCand> sorted = dedup.values();
-    std::sort(sorted.begin(), sorted.end(), [](const VideoCand& a, const VideoCand& b) {
+    std::sort(sorted.begin(), sorted.end(), [&](const VideoCand& a, const VideoCand& b) {
+        if (res.isLive && a.isDash != b.isDash) return !a.isDash;
         if (a.opt.height != b.opt.height) return a.opt.height > b.opt.height;
         if (a.opt.dolbyVision != b.opt.dolbyVision) return a.opt.dolbyVision;
         if (a.opt.hdr != b.opt.hdr) return a.opt.hdr;
@@ -513,13 +581,8 @@ OnlineStreamResult parseYtDlpJson(const QByteArray& jsonBytes, const QString& so
         return res;
     }
 
-    QMap<QString, QString> effectiveHeaders = rootHeaders;
-    if (!sorted.front().headers.isEmpty()) {
-        for (auto it = sorted.front().headers.cbegin(); it != sorted.front().headers.cend(); ++it) {
-            effectiveHeaders.insert(it.key(), it.value());
-        }
-    }
-    res.requestHeaders = formatFfmpegHeaders(effectiveHeaders, &res.userAgent);
+    res.requestHeaders = sorted.front().opt.requestHeaders;
+    res.userAgent = sorted.front().opt.userAgent;
     for (const auto& c : sorted) res.qualities.push_back(c.opt);
     res.selectedQualityIndex = 0;
 
@@ -620,6 +683,105 @@ QList<OnlineQualityOption> parseStreamlinkJson(const QByteArray& jsonBytes, cons
         out.push_back(std::move(best));
     }
     return out;
+}
+
+QString parseSha256ForAsset(const QByteArray& sumsBytes, const QString& assetName) {
+    const QString text = QString::fromUtf8(sumsBytes);
+    const QStringList lines = text.split(QLatin1Char('\n'));
+
+    // 1. Standard sha256sum format: `<64-hex>  [*]<filename>`
+    const QRegularExpression stdRx(QStringLiteral("^\\s*([0-9a-fA-F]{64})\\s+\\*?(.+?)\\s*$"));
+    for (const QString& rawLine : lines) {
+        const QString line = rawLine.trimmed();
+        const auto m = stdRx.match(line);
+        if (!m.hasMatch()) continue;
+        const QString name = QFileInfo(m.captured(2).trimmed()).fileName();
+        if (name.compare(assetName, Qt::CaseInsensitive) == 0) {
+            return m.captured(1).toLower();
+        }
+    }
+
+    // 2. PowerShell Get-FileHash list format (Deno `.sha256sum`):
+    //    `Hash      : <64-hex>` (optionally accompanied by `Path : ...\<assetName>`)
+    const QRegularExpression psHashRx(QStringLiteral("^\\s*Hash\\s*:\\s*([0-9a-fA-F]{64})\\s*$"),
+                                      QRegularExpression::CaseInsensitiveOption);
+    const QRegularExpression psPathRx(QStringLiteral("^\\s*Path\\s*:\\s*(.+?)\\s*$"),
+                                      QRegularExpression::CaseInsensitiveOption);
+    QString pendingPsHash;
+    QString fallbackPsHash;
+    for (const QString& rawLine : lines) {
+        const auto hm = psHashRx.match(rawLine);
+        if (hm.hasMatch()) {
+            pendingPsHash = hm.captured(1).toLower();
+            if (fallbackPsHash.isEmpty()) fallbackPsHash = pendingPsHash;
+            continue;
+        }
+        const auto pm = psPathRx.match(rawLine);
+        if (pm.hasMatch() && !pendingPsHash.isEmpty()) {
+            const QString pathStr = pm.captured(1).trimmed().replace(QLatin1Char('\\'), QLatin1Char('/'));
+            const QString name = QFileInfo(pathStr).fileName();
+            if (name.compare(assetName, Qt::CaseInsensitive) == 0) {
+                return pendingPsHash;
+            }
+            pendingPsHash.clear();
+        }
+    }
+    if (!fallbackPsHash.isEmpty()) return fallbackPsHash;
+
+    // 3. PowerShell Get-FileHash table format: `SHA256  <64-hex>  <path>`
+    const QRegularExpression psTableRx(QStringLiteral("\\bSHA256\\s+([0-9a-fA-F]{64})\\s+(.+?)\\s*$"),
+                                       QRegularExpression::CaseInsensitiveOption);
+    for (const QString& rawLine : lines) {
+        const auto m = psTableRx.match(rawLine);
+        if (!m.hasMatch()) continue;
+        const QString pathStr = m.captured(2).trimmed().replace(QLatin1Char('\\'), QLatin1Char('/'));
+        if (QFileInfo(pathStr).fileName().compare(assetName, Qt::CaseInsensitive) == 0) {
+            return m.captured(1).toLower();
+        }
+    }
+
+    // 4. Bare single-hash file (one 64-hex token across the file)
+    const QRegularExpression bareRx(QStringLiteral("\\b([0-9a-fA-F]{64})\\b"));
+    QStringList allHex;
+    auto it = bareRx.globalMatch(text);
+    while (it.hasNext()) {
+        allHex << it.next().captured(1).toLower();
+        if (allHex.size() > 2) break;
+    }
+    if (allHex.size() == 1) return allHex.first();
+
+    return {};
+}
+
+QString extractSha256FromReleaseBody(const QString& releaseBody, const QString& assetName) {
+    if (releaseBody.isEmpty() || assetName.isEmpty()) return {};
+    const QString escapedName = QRegularExpression::escape(assetName);
+    const QRegularExpression hexRx(QStringLiteral("\\b([0-9a-fA-F]{64})\\b"));
+    const QStringList lines = releaseBody.split(QLatin1Char('\n'));
+
+    // First look for lines mentioning `assetName` directly alongside a 64-hex SHA-256 digest
+    // (covers markdown tables `| file.zip | <sha256> |`, bullet lists, and `<sha256>  file.zip`).
+    for (int idx = 0; idx < lines.size(); ++idx) {
+        const QString& line = lines[idx];
+        if (!line.contains(assetName, Qt::CaseInsensitive)) continue;
+        const auto m = hexRx.match(line);
+        if (m.hasMatch()) return m.captured(1).toLower();
+        // Some release notes put the SHA-256 on the immediately following line.
+        if (idx + 1 < lines.size()) {
+            const auto nextM = hexRx.match(lines[idx + 1]);
+            if (nextM.hasMatch()) return nextM.captured(1).toLower();
+        }
+    }
+    // Fallback regex scanning a small window around the filename.
+    const QRegularExpression nearRx(
+        QStringLiteral("(?:%1[^0-9a-fA-F]{0,40}([0-9a-fA-F]{64})|([0-9a-fA-F]{64})[^0-9a-fA-F]{0,40}%1)").arg(escapedName),
+        QRegularExpression::CaseInsensitiveOption);
+    const auto m = nearRx.match(releaseBody);
+    if (m.hasMatch()) {
+        const QString g1 = m.captured(1);
+        return (!g1.isEmpty() ? g1 : m.captured(2)).toLower();
+    }
+    return {};
 }
 
 bool saveOnlineAuth(const QString& filePath, const OnlineAuthState& state) {

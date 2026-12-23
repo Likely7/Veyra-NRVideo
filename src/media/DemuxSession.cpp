@@ -473,8 +473,16 @@ std::shared_ptr<DemuxSession> DemuxSession::open(const OpenParams& params, std::
     s.reconnectBudgetMs_ = int64_t(envNumber(L"VEYRA_TEST_RECONNECT_BUDGET_MS", 60000));
     std::wstring failure;
     if (!s.openContext(&failure, true)) {
-        if (error) *error = failure;
-        return nullptr;
+        if (isHttpExpiryError(s.lastOpenError_) && s.tryRefreshEndpoint(s.lastOpenError_, 0)) {
+            failure.clear();
+            if (!s.openContext(&failure, true)) {
+                if (error) *error = failure;
+                return nullptr;
+            }
+        } else {
+            if (error) *error = failure;
+            return nullptr;
+        }
     }
     AVFormatContext* context = s.context_;
     int video = av_find_best_stream(context, AVMEDIA_TYPE_VIDEO, -1, -1, nullptr, 0);

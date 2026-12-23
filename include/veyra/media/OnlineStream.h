@@ -63,6 +63,8 @@ struct OnlineQualityOption {
     QStringList backupAudioUrls;
     int qn = 0;             // Bilibili quality id
     QString formatId;       // yt-dlp format selector or Streamlink stream name
+    QString requestHeaders; // Optional per-format CRLF headers overriding result.requestHeaders
+    QString userAgent;      // Optional per-format User-Agent overriding result.userAgent
     bool requiresVip = false;
     bool requiresLogin = false;
 };
@@ -85,6 +87,7 @@ struct OnlineStreamResult {
     int64_t roomId = 0;
     int64_t aid = 0;
     int64_t cid = 0;
+    int64_t epId = 0;
     bool isLive = false;
     double durationSeconds = 0.0;
     int selectedQualityIndex = 0;
@@ -155,6 +158,14 @@ OnlineStreamResult parseYtDlpJson(const QByteArray& jsonBytes, const QString& so
 // Parses `streamlink --json` output into selectable stream quality options.
 QList<OnlineQualityOption> parseStreamlinkJson(const QByteArray& jsonBytes,
                                                const QString& sourcePageUrl);
+
+// Parses SHA-256 digest for `assetName` from standard sha256sum files, PowerShell
+// Get-FileHash output (e.g. Deno `.sha256sum`), or bare single-hash checksum files.
+QString parseSha256ForAsset(const QByteArray& sumsBytes, const QString& assetName);
+
+// Extracts an asset's SHA-256 hex digest from a GitHub release markdown body (e.g.
+// streamlink/windows-builds checksum tables) when asset.digest and checksum files are absent.
+QString extractSha256FromReleaseBody(const QString& releaseBody, const QString& assetName);
 
 // DPAPI-encrypted persistence for `<dataDir>/online-auth.v1.json`. Never stores plaintext cookies.
 bool saveOnlineAuth(const QString& filePath, const OnlineAuthState& state);

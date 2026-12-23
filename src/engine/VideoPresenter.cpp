@@ -439,7 +439,7 @@ bool VideoPresenter::present(gfx::D3D12DeviceContext& ctx,gfx::CommandSlotRing& 
             prepared_.retained.frameStatsCorner==frameStatsCorner_&&
             prepared_.retained.subtitleSerial==curSubSerial&&
             prepared_.retained.gameSubSerial==curHudSerial&&
-            prepared_.retained.danmakuSerial==curDmSerial;
+            ((prepared_.retained.danmakuSerial==0)==(curDmSerial==0));
         diagnostics::PresentCallTrace::mark("Prepared.match frame");
         if(same&&preparedStillCurrent()){
             // P1: the blit is already on the GPU; only the flip is left.
@@ -466,7 +466,7 @@ bool VideoPresenter::prepareAhead(gfx::D3D12DeviceContext& ctx,gfx::CommandSlotR
            prepared_.retained.frameStatsCorner==frameStatsCorner_&&
            prepared_.retained.subtitleSerial==curSubSerial&&
            prepared_.retained.gameSubSerial==curHudSerial&&
-           prepared_.retained.danmakuSerial==curDmSerial)return true;
+           ((prepared_.retained.danmakuSerial==0)==(curDmSerial==0)))return true;
         prepared_.valid=false;++preblitDiscards_;
     }
     if(!presentationQueue_||sink_.xess()||comparison||(capture_&&capture_->blocksPrepareAhead())||

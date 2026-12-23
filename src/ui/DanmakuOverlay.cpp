@@ -332,7 +332,7 @@ QImage DanmakuOverlayRenderer::rasterizeSprite(const media::DanmakuItem& item) c
     return img;
 }
 
-const QImage& DanmakuOverlayRenderer::spriteFor(const media::DanmakuItem& item) {
+QImage DanmakuOverlayRenderer::spriteFor(const media::DanmakuItem& item) {
     const QString key = spriteCacheKey(item);
     auto it = spriteCache_.find(key);
     if (it != spriteCache_.end()) return it.value();
@@ -341,9 +341,10 @@ const QImage& DanmakuOverlayRenderer::spriteFor(const media::DanmakuItem& item) 
         spriteCache_.remove(cacheOrder_.front());
         cacheOrder_.pop_front();
     }
-    auto inserted = spriteCache_.insert(key, rasterizeSprite(item));
+    QImage img = rasterizeSprite(item);
+    spriteCache_.insert(key, img);
     cacheOrder_.push_back(key);
-    return inserted.value();
+    return img;
 }
 
 std::shared_ptr<const engine::GpuOverlayImage> DanmakuOverlayRenderer::render(
@@ -356,7 +357,7 @@ std::shared_ptr<const engine::GpuOverlayImage> DanmakuOverlayRenderer::render(
     computeLogicalCanvas(displayWidth, displayHeight, canvasW, canvasH);
 
     struct DrawOp {
-        const QImage* sprite = nullptr;
+        QImage sprite;
         int x = 0;
         int y = 0;
         double alpha = 1.0;
@@ -367,7 +368,7 @@ std::shared_ptr<const engine::GpuOverlayImage> DanmakuOverlayRenderer::render(
 
     int minX = canvasW, minY = canvasH, maxX = 0, maxY = 0;
     auto collect = [&](const ActiveDanmaku& a) {
-        const QImage& sp = spriteFor(a.item);
+        QImage sp = spriteFor(a.item);
         const int x = int(std::lround(a.x));
         const int y = int(std::lround(a.y));
         const int x0 = std::max(0, x);
@@ -379,7 +380,7 @@ std::shared_ptr<const engine::GpuOverlayImage> DanmakuOverlayRenderer::render(
         minY = std::min(minY, y0);
         maxX = std::max(maxX, x1);
         maxY = std::max(maxY, y1);
-        ops.push_back({&sp, x, y, std::clamp(opacity * a.alpha, 0.05, 1.0)});
+        ops.push_back({std::move(sp), x, y, std::clamp(opacity * a.alpha, 0.05, 1.0)});
     };
 
     for (const auto& a : scheduler.scrollItems()) collect(a);
@@ -398,7 +399,7 @@ std::shared_ptr<const engine::GpuOverlayImage> DanmakuOverlayRenderer::render(
     painter.setCompositionMode(QPainter::CompositionMode_SourceOver);
     for (const auto& op : ops) {
         painter.setOpacity(op.alpha);
-        painter.drawImage(op.x - minX, op.y - minY, *op.sprite);
+        painter.drawImage(op.x - minX, op.y - minY, op.sprite);
     }
     painter.end();
 

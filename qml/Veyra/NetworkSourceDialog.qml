@@ -19,6 +19,13 @@ DialogLayer {
     onOpened: Qt.callLater(() => {
         if (networkDialog.shown) networkAddress.focusEditor()
     })
+    Connections {
+        target: veyra
+        ignoreUnknownSignals: true
+        function onNavigate(page) {
+            if (networkDialog.shown && page === "settings-online") dialogHost.close()
+        }
+    }
     actions: [{label:qsTr("取消")},{label:qsTr("打开"),primary:true,icon:"play"}]
     onActionTriggered: label => {
         if(label!==qsTr("打开")){dialogHost.close();return}

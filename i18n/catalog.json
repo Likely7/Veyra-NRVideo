@@ -17320,6 +17320,20 @@
    "tr": "1:1 AI Bulanıklık Gidermeye Geç"
   },
   {
+   "zh": "切换 Twitch 直播画质超时或中继退出",
+   "src": "src/ui/bridge/OnlineStream.cpp",
+   "zh-TW": "切換 Twitch 直播畫質逾時或中繼退出",
+   "en": "Timed out switching Twitch stream quality or relay exited",
+   "ja": "Twitch 配信画質の切り替えがタイムアウトしたか、リレーが終了しました",
+   "ko": "Twitch 방송 화질 전환 시간이 초과되었거나 릴레이가 종료되었습니다",
+   "es": "Se agotó el tiempo al cambiar la calidad de Twitch o el relé se cerró",
+   "fr": "Délai dépassé lors du changement de qualité Twitch ou relais arrêté",
+   "de": "Zeitüberschreitung beim Wechsel der Twitch-Qualität oder Relay beendet",
+   "pt-BR": "Tempo esgotado ao trocar a qualidade da Twitch ou o relay foi encerrado",
+   "ru": "Истекло время смены качества Twitch или ретранслятор завершился",
+   "tr": "Twitch yayın kalitesi değiştirme zaman aşımına uğradı veya aktarıcı kapandı"
+  },
+  {
    "zh": "切换中，等画面稳定…",
    "src": "qml/AutoTuneDialog.qml",
    "zh-TW": "切換中，等畫面穩定…",

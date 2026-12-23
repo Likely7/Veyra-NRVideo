@@ -30,6 +30,8 @@ QString bilibiliDefaultUserAgent();
 // --- WBI signing ------------------------------------------------------------
 QString computeWbiMixinKey(const QString& imgKey, const QString& subKey);
 QString extractWbiKeyFromUrl(const QString& url);
+// Returns true iff cached WBI keys are non-empty, <12h old, and from the same UTC+8 calendar day.
+bool isBilibiliWbiKeyFresh(const OnlineAuthState& auth, int64_t nowEpochSec = 0);
 // Returns URL-encoded query string including `wts` and MD5 `w_rid`.
 QString signWbiQuery(const QMap<QString, QString>& params,
                      const QString& imgKey, const QString& subKey,
@@ -117,14 +119,16 @@ public:
     void connectLiveDanmaku(int64_t roomId, const OnlineAuthState& auth);
     void disconnectLiveDanmaku();
 
-    // Refreshes WBI keys and optional user profile if stale.
+    // Refreshes guest buvid3 (via /x/frontend/finger/spi) and WBI keys if missing or stale.
     using AuthUpdatedCallback = std::function<void(OnlineAuthState)>;
-    void ensureWbiKeys(const OnlineAuthState& auth, AuthUpdatedCallback callback);
+    void ensureGuestBuvid3(const OnlineAuthState& auth, AuthUpdatedCallback callback);
+    void ensureWbiKeys(const OnlineAuthState& auth, AuthUpdatedCallback callback, bool forceRefresh = false);
 
 signals:
     void qrLoginStateChanged(const QString& state, const QString& qrDataUri, const QString& message);
     void qrLoginSucceeded(const veyra::media::OnlineAuthState& auth);
     void wbiKeysUpdated(const QString& imgKey, const QString& subKey, int64_t fetchedAt);
+    void buvid3Updated(const QString& buvid3);
     void liveDanmakuReceived(const veyra::media::DanmakuItem& item);
 
 private:
@@ -132,10 +136,17 @@ private:
                            const QString& referer = QStringLiteral("https://www.bilibili.com/"));
     void pollQrCode();
     void finalizeQrLogin(const QString& sessData, const QString& biliJct, const QString& dedeUserId);
+    void expandShortLink(const QUrl& url, const ClassifiedOnlineUrl& original,
+                         const OnlineAuthState& auth, uint64_t gen,
+                         int hopsLeft, bool useGet, ResolveCallback callback);
     void resolveAfterRedirect(const ClassifiedOnlineUrl& classified, const OnlineAuthState& auth,
                               uint64_t gen, ResolveCallback callback);
     void resolveVod(const ClassifiedOnlineUrl& classified, const OnlineAuthState& auth,
                     uint64_t gen, ResolveCallback callback);
+    void requestVodPlayUrl(const ClassifiedOnlineUrl& classified, const OnlineAuthState& auth,
+                           const QString& bvid, const QString& title, const QString& author,
+                           int64_t aid, int64_t cid, double duration,
+                           uint64_t gen, bool retriedWbi, ResolveCallback callback);
     void resolveBangumi(const ClassifiedOnlineUrl& classified, const OnlineAuthState& auth,
                         uint64_t gen, ResolveCallback callback);
     void resolveLive(const ClassifiedOnlineUrl& classified, const OnlineAuthState& auth,
@@ -148,12 +159,14 @@ private:
     uint64_t qrGen_ = 0;
     uint64_t resolveGen_ = 0;
     uint64_t danmakuGen_ = 0;
+    QString cachedGuestBuvid3_;
 
     MiniWebSocket* liveWs_ = nullptr;
     QTimer* liveHeartbeatTimer_ = nullptr;
     int64_t liveRoomId_ = 0;
     int64_t liveUid_ = 0;
     QString liveToken_;
+    QString liveBuvid_;
 };
 
 } // namespace veyra::media

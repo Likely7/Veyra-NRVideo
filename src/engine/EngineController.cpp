@@ -3079,7 +3079,9 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                     // drifting out of sync.
                     const bool audioUrlExpired=audioPipe.authExpired();
                     if(gateAction==engine::BufferingGate::Action::Reconnect||audioUrlExpired){
+                        EngineWatchdog::ScopedGrace audioReconnectGrace(watchdog_.get(), 35000, "audio-reconnect");
                         const double resumeMs=lastAudioClockMs;
+                        bool updatedFromDemux=false;
                         if(demuxSession){
                             const auto fresh=demuxSession->refreshedAudioEndpoint();
                             if(fresh.version>seenAudioRefreshVersion&&!fresh.audioUrl.empty()){
@@ -3087,9 +3089,12 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                                 activeAudioTarget=fresh.audioUrl;
                                 activeAudioHeaders=fresh.requestHeaders;
                                 activeAudioUa=fresh.userAgent;
+                                updatedFromDemux=true;
                             }
                         }
-                        if(audioUrlExpired&&options.network.refreshCallback&&(*options.network.refreshCallback)){
+                        bool refreshedDirectly=false;
+                        if(audioUrlExpired&&!updatedFromDemux&&options.network.refreshCallback&&(*options.network.refreshCallback)){
+                            refreshedDirectly=true;
                             try{
                                 if(auto refreshed=(*options.network.refreshCallback)(
                                        AVERROR_HTTP_FORBIDDEN,int64_t(std::max(0.0,resumeMs)*1000.0));
@@ -3103,8 +3108,8 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                             }
                         }
                         veyra::log::warn("buffering-gate",std::format(
-                            "reopening the audio address (attempt {}, authExpired={}) at {:.0f} ms",
-                            bufferingGate.reconnects(),audioUrlExpired?1:0,resumeMs));
+                            "reopening the audio address (attempt {}, authExpired={}, fromDemux={}) at {:.0f} ms",
+                            bufferingGate.reconnects(),audioUrlExpired?1:0,updatedFromDemux?1:0,resumeMs));
                         audioPipe.stopThread();
                         bool reopened=false;
                         try{
@@ -3112,7 +3117,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                         }catch(const std::exception& e){
                             veyra::log::error("buffering-gate",std::format("audio reopen threw: {}",e.what()));
                         }
-                        if(!reopened&&!audioUrlExpired&&options.network.refreshCallback&&(*options.network.refreshCallback)){
+                        if(!reopened&&!refreshedDirectly&&options.network.refreshCallback&&(*options.network.refreshCallback)){
                             try{
                                 if(auto refreshed=(*options.network.refreshCallback)(
                                        AVERROR_HTTP_FORBIDDEN,int64_t(std::max(0.0,resumeMs)*1000.0));

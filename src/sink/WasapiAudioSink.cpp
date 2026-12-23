@@ -54,6 +54,7 @@ bool AudioPipeline::open(const std::wstring& path,const std::atomic<bool>* cance
     if(length<=0)return false;
     std::string narrow(static_cast<size_t>(length),'\0');
     WideCharToMultiByte(CP_UTF8,0,path.data(),static_cast<int>(path.size()),narrow.data(),length,nullptr,nullptr);
+    if(fmt_)avformat_close_input(&fmt_);
     fmt_=avformat_alloc_context();
     if(!fmt_)return false;
     // 记下这是不是网络目标：B 站（DASH）的音轨是单独一条 CDN 请求，走这个重载，
@@ -79,7 +80,7 @@ bool AudioPipeline::open(const std::wstring& path,const std::atomic<bool>* cance
     inputInterrupt_.armProbe();
     const int found=avformat_find_stream_info(fmt_,nullptr);
     inputInterrupt_.disarm();
-    if(found<0)return false;
+    if(found<0){avformat_close_input(&fmt_);return false;}
     tracks_.clear();
     for(unsigned i=0;i<fmt_->nb_streams;++i){
         const auto* stream=fmt_->streams[i];const auto* p=stream->codecpar;
@@ -93,9 +94,14 @@ bool AudioPipeline::open(const std::wstring& path,const std::atomic<bool>* cance
     const int si = av_find_best_stream(fmt_, AVMEDIA_TYPE_AUDIO, -1, -1, &codec, 0);
     if (si < 0 || codec == nullptr) {
         veyra::log::info("audio", "no audio stream in source");
+        avformat_close_input(&fmt_);
         return false;
     }
-    return selectTrack(si);
+    if (!selectTrack(si)) {
+        avformat_close_input(&fmt_);
+        return false;
+    }
+    return true;
 }
 
 void AudioPipeline::noteDamagedAudio(int code)
@@ -297,6 +303,25 @@ void AudioPipeline::readerLoop()
             av_packet_unref(scratch);readerCv_.notify_all();continue;
         }
         if(read<0){
+            // Inspect underlying AVIO error BEFORE treating AVERROR_EOF as normal end:
+            // FFmpeg mov/mp4/matroska demuxers turn HTTP 403/401/410 on range reads into
+            // AVERROR_EOF while preserving the real HTTP code in fmt_->pb->error.
+            const int pbErr=(fmt_&&fmt_->pb)?fmt_->pb->error:0;
+            const bool httpExpired=
+                read==AVERROR_HTTP_FORBIDDEN||read==AVERROR_HTTP_UNAUTHORIZED||read==AVERROR_HTTP_OTHER_4XX||
+                pbErr==AVERROR_HTTP_FORBIDDEN||pbErr==AVERROR_HTTP_UNAUTHORIZED||pbErr==AVERROR_HTTP_OTHER_4XX;
+            if((networkTarget_||session_)&&httpExpired){
+                log::warn("audio", std::format(
+                    "audio read hit HTTP expiry code={} pbErr={} at {:.0f} ms; requesting URL refresh",
+                    read, pbErr, lastGoodReadMs_.load()));
+                authExpired_.store(true);
+                readFailureRun_=0;
+                readFailureSince_={};
+                readerEof_=true;
+                readRetrying_=false;
+                readRetryingSince_={};
+                continue;
+            }
             // 只有真正的结束才算 EOF；网络瞬时失败留到下一轮重试，否则一次抖动就会让
             // 预读线程永久停摆。
             // Only a real end counts as EOF; a transient network failure is retried on the
@@ -315,21 +340,6 @@ void AudioPipeline::readerLoop()
                 continue;
             }
             if(networkTarget_||session_){
-                // Signed CDN URL expiry (HTTP 401/403/410): close the track immediately so
-                // EngineController's buffering gate can invoke the refresh callback and reopen
-                // with a freshly signed audio URL instead of retrying a dead URL.
-                if(read==AVERROR_HTTP_FORBIDDEN||read==AVERROR_HTTP_UNAUTHORIZED||read==AVERROR_HTTP_OTHER_4XX){
-                    log::warn("audio", std::format(
-                        "audio read hit HTTP expiry code={} at {:.0f} ms; requesting URL refresh",
-                        read, lastGoodReadMs_.load()));
-                    authExpired_.store(true);
-                    readFailureRun_=0;
-                    readFailureSince_={};
-                    readerEof_=true;
-                    readRetrying_=false;
-                    readRetryingSince_={};
-                    continue;
-                }
                 // Sustained backoff recovery up to 30 s (matching DemuxSession) so temporary
                 // CDN/Wi-Fi hiccups do not permanently kill a separate DASH audio track after
                 // 200 ms, while respecting readerStop_ and seek (readerPaused_) immediately.

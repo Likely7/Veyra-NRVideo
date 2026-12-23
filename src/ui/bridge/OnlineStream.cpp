@@ -122,7 +122,9 @@ QStringList buildYtDlpArgs(const QString& targetUrl, const QString& denoPath,
          << QStringLiteral("--no-progress");
     if (!denoPath.isEmpty() && QFileInfo::exists(denoPath)) {
         args << QStringLiteral("--js-runtimes")
-             << QStringLiteral("deno:%1").arg(denoPath);
+             << QStringLiteral("deno:%1").arg(denoPath)
+             << QStringLiteral("--remote-components")
+             << QStringLiteral("ejs:github");
     }
     if (authMode == QLatin1String("firefox")) {
         args << QStringLiteral("--cookies-from-browser") << QStringLiteral("firefox");
@@ -157,20 +159,6 @@ QString computeFileSha256Hex(const QString& filePath) {
         hash.addData(chunk);
     }
     return QString::fromLatin1(hash.result().toHex()).toLower();
-}
-
-QString parseSha256ForAsset(const QByteArray& sumsBytes, const QString& assetName) {
-    const QString text = QString::fromUtf8(sumsBytes);
-    const QRegularExpression rx(QStringLiteral("^\\s*([0-9a-fA-F]{64})\\s+\\*?(.+?)\\s*$"));
-    for (const QString& line : text.split(QLatin1Char('\n'))) {
-        const auto m = rx.match(line);
-        if (!m.hasMatch()) continue;
-        const QString name = QFileInfo(m.captured(2).trimmed()).fileName();
-        if (name.compare(assetName, Qt::CaseInsensitive) == 0) {
-            return m.captured(1).toLower();
-        }
-    }
-    return {};
 }
 
 QStringList candidateDownloadUrls(const QString& githubUrl, const QString& routePref) {
@@ -224,30 +212,44 @@ std::shared_ptr<media::StreamRefreshCallback> makeBilibiliRefreshCallback(
     const QString author = seed.author;
     const int64_t aid = seed.aid;
     const int64_t cid = seed.cid;
+    const int64_t epId = seed.epId;
     const int64_t roomId = seed.roomId;
     const double durationSec = seed.durationSeconds;
 
     return std::make_shared<media::StreamRefreshCallback>(
-        [platform, sourcePageUrl, title, author, aid, cid, roomId, durationSec,
+        [platform, sourcePageUrl, title, author, aid, cid, epId, roomId, durationSec,
          auth, selectedQn, selectedCodec](int /*httpStatus*/, int64_t /*posUs*/) -> std::optional<media::RefreshedStreamUrls> {
             QMap<QString, QString> hdrs;
             hdrs.insert(QStringLiteral("User-Agent"), media::bilibiliDefaultUserAgent());
             hdrs.insert(QStringLiteral("Referer"), platform == media::OnlineStreamPlatform::BilibiliLive
                 ? QStringLiteral("https://live.bilibili.com/")
                 : QStringLiteral("https://www.bilibili.com/"));
-            const QString cookie = auth.cookieHeader();
+            media::OnlineAuthState effAuth = auth;
+            if (effAuth.buvid3.isEmpty()) {
+                const QByteArray spiBytes = syncHttpGet(
+                    QStringLiteral("https://api.bilibili.com/x/frontend/finger/spi"), hdrs, 6000);
+                const QString b3 = QJsonDocument::fromJson(spiBytes).object()
+                    .value(QStringLiteral("data")).toObject()
+                    .value(QStringLiteral("b_3")).toString().trimmed();
+                if (!b3.isEmpty()) effAuth.buvid3 = b3;
+            }
+            const QString cookie = effAuth.cookieHeader();
             if (!cookie.isEmpty()) hdrs.insert(QStringLiteral("Cookie"), cookie);
 
-            QString imgKey = auth.wbiImgKey;
-            QString subKey = auth.wbiSubKey;
-            if (platform == media::OnlineStreamPlatform::BilibiliVideo && (imgKey.isEmpty() || subKey.isEmpty())) {
+            QString imgKey = effAuth.wbiImgKey;
+            QString subKey = effAuth.wbiSubKey;
+            if (platform == media::OnlineStreamPlatform::BilibiliVideo && !media::isBilibiliWbiKeyFresh(effAuth)) {
                 const QByteArray navBytes = syncHttpGet(
                     QStringLiteral("https://api.bilibili.com/x/web-interface/nav"), hdrs, 8000);
                 const QJsonObject wbi = QJsonDocument::fromJson(navBytes).object()
                     .value(QStringLiteral("data")).toObject()
                     .value(QStringLiteral("wbi_img")).toObject();
-                imgKey = media::extractWbiKeyFromUrl(wbi.value(QStringLiteral("img_url")).toString());
-                subKey = media::extractWbiKeyFromUrl(wbi.value(QStringLiteral("sub_url")).toString());
+                const QString freshImg = media::extractWbiKeyFromUrl(wbi.value(QStringLiteral("img_url")).toString());
+                const QString freshSub = media::extractWbiKeyFromUrl(wbi.value(QStringLiteral("sub_url")).toString());
+                if (!freshImg.isEmpty() && !freshSub.isEmpty()) {
+                    imgKey = freshImg;
+                    subKey = freshSub;
+                }
             }
 
             media::OnlineStreamResult res;
@@ -258,14 +260,20 @@ std::shared_ptr<media::StreamRefreshCallback> makeBilibiliRefreshCallback(
                     .arg(roomId).arg(selectedQn > 0 ? selectedQn : 10000);
                 const QByteArray body = syncHttpGet(playUrl, hdrs, 10000);
                 res = media::parseBilibiliLivePlayInfo(body, sourcePageUrl, roomId, title, author);
-            } else if (platform == media::OnlineStreamPlatform::BilibiliBangumi && cid > 0) {
-                const QString playUrl = QStringLiteral(
-                    "https://api.bilibili.com/pgc/player/web/v2/playurl"
-                    "?cid=%1&fnval=4048&fourk=1&qn=%2&support_multi_audio=true")
-                    .arg(cid).arg(selectedQn > 0 ? selectedQn : 127);
+            } else if (platform == media::OnlineStreamPlatform::BilibiliBangumi && (epId > 0 || cid > 0)) {
+                const QString playUrl = epId > 0
+                    ? QStringLiteral(
+                          "https://api.bilibili.com/pgc/player/web/v2/playurl"
+                          "?ep_id=%1&cid=%2&fnval=4048&fourk=1&qn=%3&support_multi_audio=true")
+                          .arg(epId).arg(cid).arg(selectedQn > 0 ? selectedQn : 127)
+                    : QStringLiteral(
+                          "https://api.bilibili.com/pgc/player/web/v2/playurl"
+                          "?cid=%1&fnval=4048&fourk=1&qn=%2&support_multi_audio=true")
+                          .arg(cid).arg(selectedQn > 0 ? selectedQn : 127);
                 const QByteArray body = syncHttpGet(playUrl, hdrs, 10000);
                 res = media::parseBilibiliDashPlayurl(body, sourcePageUrl, title, author, aid, cid,
-                                                      durationSec, auth.hasBilibiliSession());
+                                                      durationSec, effAuth.hasBilibiliSession());
+                res.epId = epId;
             } else if (aid > 0 && cid > 0) {
                 QMap<QString, QString> params;
                 params.insert(QStringLiteral("avid"), QString::number(aid));
@@ -334,14 +342,17 @@ std::shared_ptr<media::StreamRefreshCallback> makeYtDlpRefreshCallback(
             QByteArray stdoutData;
             QElapsedTimer elapsed;
             elapsed.start();
-            while (proc.state() != QProcess::NotRunning && elapsed.elapsed() < 25000) {
-                proc.waitForReadyRead(200);
+            while (proc.state() != QProcess::NotRunning && elapsed.elapsed() < 20000) {
+                proc.waitForReadyRead(150);
+                // Always drain both pipes so a verbose yt-dlp stderr never blocks the child process.
+                (void)proc.readAllStandardError();
                 stdoutData.append(proc.readAllStandardOutput());
                 if (stdoutData.size() > kYtDlpMaxStdoutBytes) {
                     proc.kill();
                     break;
                 }
             }
+            (void)proc.readAllStandardError();
             stdoutData.append(proc.readAllStandardOutput());
             if (proc.state() != QProcess::NotRunning) {
                 proc.kill();
@@ -367,8 +378,8 @@ std::shared_ptr<media::StreamRefreshCallback> makeYtDlpRefreshCallback(
             media::RefreshedStreamUrls refreshed;
             refreshed.videoUrl = wideOf(q.videoUrl);
             refreshed.audioUrl = wideOf(q.audioUrl);
-            refreshed.requestHeaders = wideOf(parsed.requestHeaders);
-            refreshed.userAgent = wideOf(parsed.userAgent);
+            refreshed.requestHeaders = wideOf(!q.requestHeaders.isEmpty() ? q.requestHeaders : parsed.requestHeaders);
+            refreshed.userAgent = wideOf(!q.userAgent.isEmpty() ? q.userAgent : parsed.userAgent);
             veyra::log::info("online-refresh", std::format("yt-dlp refreshed ok=1 hasAudio={}",
                                                            !q.audioUrl.isEmpty() ? 1 : 0));
             return refreshed;
@@ -392,6 +403,7 @@ struct ManagedToolDownloadSpec {
     QString assetPattern; // exact or substring match for .zip
     QString checksumAssetName;
     QString targetSubDir;
+    QString expectedExe;
 };
 
 QList<ManagedToolDownloadSpec> managedToolSpecs() {
@@ -403,6 +415,7 @@ QList<ManagedToolDownloadSpec> managedToolSpecs() {
             QStringLiteral("yt-dlp_win.zip"),
             QStringLiteral("SHA2-256SUMS"),
             QStringLiteral("yt-dlp"),
+            QStringLiteral("yt-dlp.exe"),
         },
         {
             QStringLiteral("deno"),
@@ -411,6 +424,7 @@ QList<ManagedToolDownloadSpec> managedToolSpecs() {
             QStringLiteral("deno-x86_64-pc-windows-msvc.zip"),
             QStringLiteral("deno-x86_64-pc-windows-msvc.zip.sha256sum"),
             QStringLiteral("deno"),
+            QStringLiteral("deno.exe"),
         },
         {
             QStringLiteral("streamlink"),
@@ -419,6 +433,7 @@ QList<ManagedToolDownloadSpec> managedToolSpecs() {
             QStringLiteral("x86_64.zip"),
             QStringLiteral("checksums.sha256"),
             QStringLiteral("streamlink"),
+            QStringLiteral("streamlink.exe"),
         },
     };
 }
@@ -458,6 +473,14 @@ void QmlPlayerBridge::setupOnlineStream() {
                 impl_->onlineAuth.wbiImgKey = imgKey;
                 impl_->onlineAuth.wbiSubKey = subKey;
                 impl_->onlineAuth.wbiFetchedEpochSec = fetchedAt;
+                if (impl_->onlineAuth.hasBilibiliSession()) {
+                    media::saveOnlineAuth(onlineAuthFilePath(impl_->dataDir), impl_->onlineAuth);
+                }
+            });
+    connect(i.biliClient.get(), &media::BilibiliClient::buvid3Updated, this,
+            [this](const QString& buvid3) {
+                if (buvid3.isEmpty()) return;
+                impl_->onlineAuth.buvid3 = buvid3;
                 if (impl_->onlineAuth.hasBilibiliSession()) {
                     media::saveOnlineAuth(onlineAuthFilePath(impl_->dataDir), impl_->onlineAuth);
                 }
@@ -743,6 +766,7 @@ bool QmlPlayerBridge::openOnlineStreamUrl(const media::ClassifiedOnlineUrl& clas
                     impl_->biliClient->fetchSubtitles(result.aid, result.cid, impl_->onlineAuth, subsDir,
                         [this, gen](QList<media::OnlineSubtitleOption> subs) {
                             if (gen != impl_->onlineResolveGen) return;
+                            impl_->onlineActiveStream.subtitles = subs;
                             QStringList paths;
                             for (const auto& s : subs) {
                                 if (!s.localPath.isEmpty() && QFileInfo::exists(s.localPath)) {
@@ -858,6 +882,7 @@ bool QmlPlayerBridge::openOnlineStreamUrl(const media::ClassifiedOnlineUrl& clas
 
                     QStringList relayArgs;
                     relayArgs << QStringLiteral("--player-external-http")
+                              << QStringLiteral("--player-external-http-continuous=true")
                               << QStringLiteral("--player-external-http-interface") << QStringLiteral("127.0.0.1")
                               << QStringLiteral("--player-external-http-port") << QString::number(port)
                               << QStringLiteral("--twitch-low-latency")
@@ -866,6 +891,42 @@ bool QmlPlayerBridge::openOnlineStreamUrl(const media::ClassifiedOnlineUrl& clas
                               << impl_->onlineActiveStream.qualities[0].formatId;
 
                     impl_->streamlinkRelayProcess = new QProcess(this);
+                    auto relayOpened = std::make_shared<bool>(false);
+                    auto relayLogTail = std::make_shared<QByteArray>();
+                    auto asyncProbeActive = std::make_shared<bool>(false);
+                    const QString expectedBind = QStringLiteral("127.0.0.1:%1").arg(port);
+                    auto markRelayReady = [this, gen, classified, relayOpened] {
+                        if (*relayOpened || gen != impl_->onlineResolveGen) return;
+                        *relayOpened = true;
+                        if (impl_->streamlinkReadyTimer) impl_->streamlinkReadyTimer->stop();
+                        impl_->onlineResolving = false;
+                        impl_->onlineResolveStatus.clear();
+                        auto readyStream = impl_->onlineActiveStream;
+                        openResolvedOnlineStream(readyStream, -1.0, {});
+                        if (impl_->twitchChat && !classified.videoId.isEmpty()) {
+                            impl_->twitchChat->connectToChannel(classified.videoId);
+                        }
+                    };
+                    auto drainRelayPipe = [this, gen, relayOpened, relayLogTail, expectedBind, markRelayReady](const QByteArray& chunk) {
+                        if (chunk.isEmpty() || gen != impl_->onlineResolveGen) return;
+                        if (!*relayOpened) {
+                            relayLogTail->append(chunk);
+                            if (relayLogTail->size() > 4096) {
+                                *relayLogTail = relayLogTail->right(2048);
+                            }
+                            const QString text = QString::fromUtf8(*relayLogTail);
+                            if (text.contains(QLatin1String("Starting server"), Qt::CaseInsensitive) ||
+                                text.contains(expectedBind, Qt::CaseInsensitive)) {
+                                markRelayReady();
+                            }
+                        }
+                    };
+                    connect(impl_->streamlinkRelayProcess, &QProcess::readyReadStandardOutput, this, [this, drainRelayPipe] {
+                        if (impl_->streamlinkRelayProcess) drainRelayPipe(impl_->streamlinkRelayProcess->readAllStandardOutput());
+                    });
+                    connect(impl_->streamlinkRelayProcess, &QProcess::readyReadStandardError, this, [this, drainRelayPipe] {
+                        if (impl_->streamlinkRelayProcess) drainRelayPipe(impl_->streamlinkRelayProcess->readAllStandardError());
+                    });
                     if (!startWindowlessProcess(impl_->streamlinkRelayProcess, impl_->streamlinkRelayJob,
                                                 streamlinkPath, relayArgs)) {
                         terminateChildProcess(impl_->streamlinkRelayProcess, impl_->streamlinkRelayJob, false);
@@ -876,23 +937,24 @@ bool QmlPlayerBridge::openOnlineStreamUrl(const media::ClassifiedOnlineUrl& clas
                         return;
                     }
 
-                    // Poll loopback TCP port asynchronously until Streamlink accepts HTTP clients.
+                    // Watch for early exit, timeout, or non-blocking loopback probe if Streamlink stays quiet.
                     if (!impl_->streamlinkReadyTimer) {
                         impl_->streamlinkReadyTimer = new QTimer(this);
-                        impl_->streamlinkReadyTimer->setInterval(150);
+                        impl_->streamlinkReadyTimer->setInterval(250);
                     }
                     impl_->streamlinkReadyTimer->disconnect();
                     auto startedAt = std::make_shared<QElapsedTimer>();
                     startedAt->start();
                     connect(impl_->streamlinkReadyTimer, &QTimer::timeout, this,
-                            [this, gen, port, classified, startedAt, startupFullscreen] {
-                                if (gen != impl_->onlineResolveGen) {
+                            [this, gen, port, startedAt, relayOpened, asyncProbeActive, markRelayReady] {
+                                if (*relayOpened || gen != impl_->onlineResolveGen) {
                                     impl_->streamlinkReadyTimer->stop();
                                     return;
                                 }
                                 if (!impl_->streamlinkRelayProcess ||
                                     impl_->streamlinkRelayProcess->state() == QProcess::NotRunning) {
                                     impl_->streamlinkReadyTimer->stop();
+                                    terminateChildProcess(impl_->streamlinkRelayProcess, impl_->streamlinkRelayJob, false);
                                     impl_->onlineResolving = false;
                                     impl_->onlineResolveStatus.clear();
                                     emit onlineStreamChanged();
@@ -908,24 +970,33 @@ bool QmlPlayerBridge::openOnlineStreamUrl(const media::ClassifiedOnlineUrl& clas
                                     emit notice(tr("等待 Twitch 直播流就绪超时"), true);
                                     return;
                                 }
-                                QTcpSocket probe;
-                                probe.connectToHost(QHostAddress::LocalHost, port);
-                                if (probe.waitForConnected(40)) {
-                                    probe.abort();
-                                    impl_->streamlinkReadyTimer->stop();
-                                    impl_->onlineResolving = false;
-                                    impl_->onlineResolveStatus.clear();
-                                    auto readyStream = impl_->onlineActiveStream;
-                                    openResolvedOnlineStream(readyStream, -1.0, {});
-                                    if (impl_->twitchChat && !classified.videoId.isEmpty()) {
-                                        impl_->twitchChat->connectToChannel(classified.videoId);
-                                    }
+                                if (startedAt->elapsed() >= 2000 && !*asyncProbeActive) {
+                                    *asyncProbeActive = true;
+                                    auto* probe = new QTcpSocket(this);
+                                    connect(probe, &QTcpSocket::connected, this,
+                                            [probe, asyncProbeActive, markRelayReady] {
+                                                *asyncProbeActive = false;
+                                                probe->abort();
+                                                probe->deleteLater();
+                                                markRelayReady();
+                                            });
+                                    connect(probe, &QTcpSocket::errorOccurred, this,
+                                            [probe, asyncProbeActive](QAbstractSocket::SocketError) {
+                                                *asyncProbeActive = false;
+                                                probe->deleteLater();
+                                            });
+                                    probe->connectToHost(QHostAddress::LocalHost, port);
                                 }
                             });
                     impl_->streamlinkReadyTimer->start();
                 });
 
-        const QStringList probeArgs = {QStringLiteral("--json"), QStringLiteral("--"), classified.canonicalUrl};
+        const QStringList probeArgs = {
+            QStringLiteral("--json"),
+            QStringLiteral("--twitch-supported-codecs=h264,h265,av1"),
+            QStringLiteral("--"),
+            classified.canonicalUrl,
+        };
         if (!startWindowlessProcess(i.streamlinkProbeProcess, i.streamlinkProbeJob, streamlinkPath, probeArgs)) {
             terminateChildProcess(i.streamlinkProbeProcess, i.streamlinkProbeJob, false);
             i.onlineResolving = false;
@@ -1041,7 +1112,12 @@ bool QmlPlayerBridge::openOnlineStreamUrl(const media::ClassifiedOnlineUrl& clas
                             QSaveFile f(filePath);
                             if (f.open(QIODevice::WriteOnly)) {
                                 f.write(bytes);
-                                if (f.commit()) queueResolvedSubtitles({filePath});
+                                if (f.commit()) {
+                                    if (k >= 0 && k < impl_->onlineActiveStream.subtitles.size()) {
+                                        impl_->onlineActiveStream.subtitles[k].localPath = filePath;
+                                    }
+                                    queueResolvedSubtitles({filePath});
+                                }
                             }
                         });
                     }
@@ -1110,10 +1186,12 @@ bool QmlPlayerBridge::openResolvedOnlineStream(
     options.network.timeshiftSeconds = i.prefInt("networkTimeshift", 0);
     options.network.corrupt = media::corruptPolicyFromId(i.prefString("networkCorrupt").toStdString());
 
-    // Wire separate DASH audio URL, sanitized HTTP headers, UA, and 403 refresh callback.
+    // Wire separate DASH audio URL, per-quality sanitized HTTP headers, UA, and 403 refresh callback.
     options.audioPath = wideOf(q->audioUrl);
-    options.network.userAgent = wideOf(result.userAgent);
-    options.network.requestHeaders = wideOf(result.requestHeaders);
+    const QString effectiveUa = !q->userAgent.isEmpty() ? q->userAgent : result.userAgent;
+    const QString effectiveHeaders = !q->requestHeaders.isEmpty() ? q->requestHeaders : result.requestHeaders;
+    options.network.userAgent = wideOf(effectiveUa);
+    options.network.requestHeaders = wideOf(effectiveHeaders);
     options.network.refreshCallback = std::move(customRefresh);
     options.iptvHlgMode = static_cast<source::IptvHlgMode>(iptvHlgMode());
 
@@ -1183,6 +1261,7 @@ bool QmlPlayerBridge::selectOnlineQuality(int index) {
         const uint64_t gen = ++i.onlineResolveGen;
         QStringList relayArgs;
         relayArgs << QStringLiteral("--player-external-http")
+                  << QStringLiteral("--player-external-http-continuous=true")
                   << QStringLiteral("--player-external-http-interface") << QStringLiteral("127.0.0.1")
                   << QStringLiteral("--player-external-http-port") << QString::number(port)
                   << QStringLiteral("--twitch-low-latency")
@@ -1190,6 +1269,36 @@ bool QmlPlayerBridge::selectOnlineQuality(int index) {
                   << QStringLiteral("--") << i.onlineActiveStream.sourcePageUrl << q.formatId;
 
         i.streamlinkRelayProcess = new QProcess(this);
+        auto relayOpened = std::make_shared<bool>(false);
+        auto relayLogTail = std::make_shared<QByteArray>();
+        auto asyncProbeActive = std::make_shared<bool>(false);
+        const QString expectedBind = QStringLiteral("127.0.0.1:%1").arg(port);
+        auto markRelayReady = [this, gen, relayOpened] {
+            if (*relayOpened || gen != impl_->onlineResolveGen) return;
+            *relayOpened = true;
+            if (impl_->streamlinkReadyTimer) impl_->streamlinkReadyTimer->stop();
+            impl_->onlineResolving = false;
+            impl_->onlineResolveStatus.clear();
+            openResolvedOnlineStream(impl_->onlineActiveStream, -1.0, {});
+        };
+        auto drainRelayPipe = [this, gen, relayOpened, relayLogTail, expectedBind, markRelayReady](const QByteArray& chunk) {
+            if (chunk.isEmpty() || gen != impl_->onlineResolveGen) return;
+            if (!*relayOpened) {
+                relayLogTail->append(chunk);
+                if (relayLogTail->size() > 4096) *relayLogTail = relayLogTail->right(2048);
+                const QString text = QString::fromUtf8(*relayLogTail);
+                if (text.contains(QLatin1String("Starting server"), Qt::CaseInsensitive) ||
+                    text.contains(expectedBind, Qt::CaseInsensitive)) {
+                    markRelayReady();
+                }
+            }
+        };
+        connect(i.streamlinkRelayProcess, &QProcess::readyReadStandardOutput, this, [this, drainRelayPipe] {
+            if (impl_->streamlinkRelayProcess) drainRelayPipe(impl_->streamlinkRelayProcess->readAllStandardOutput());
+        });
+        connect(i.streamlinkRelayProcess, &QProcess::readyReadStandardError, this, [this, drainRelayPipe] {
+            if (impl_->streamlinkRelayProcess) drainRelayPipe(impl_->streamlinkRelayProcess->readAllStandardError());
+        });
         if (!startWindowlessProcess(i.streamlinkRelayProcess, i.streamlinkRelayJob, streamlinkPath, relayArgs)) {
             terminateChildProcess(i.streamlinkRelayProcess, i.streamlinkRelayJob, false);
             i.onlineResolving = false;
@@ -1199,34 +1308,45 @@ bool QmlPlayerBridge::selectOnlineQuality(int index) {
         }
         if (!i.streamlinkReadyTimer) {
             i.streamlinkReadyTimer = new QTimer(this);
-            i.streamlinkReadyTimer->setInterval(150);
+            i.streamlinkReadyTimer->setInterval(250);
         }
         i.streamlinkReadyTimer->disconnect();
         auto startedAt = std::make_shared<QElapsedTimer>();
         startedAt->start();
-        connect(i.streamlinkReadyTimer, &QTimer::timeout, this, [this, gen, port, startedAt] {
-            if (gen != impl_->onlineResolveGen) {
-                impl_->streamlinkReadyTimer->stop();
-                return;
-            }
-            if (startedAt->elapsed() > kStreamlinkReadyTimeoutMs || !impl_->streamlinkRelayProcess ||
-                impl_->streamlinkRelayProcess->state() == QProcess::NotRunning) {
-                impl_->streamlinkReadyTimer->stop();
-                impl_->onlineResolving = false;
-                impl_->onlineResolveStatus.clear();
-                emit onlineStreamChanged();
-                return;
-            }
-            QTcpSocket probe;
-            probe.connectToHost(QHostAddress::LocalHost, port);
-            if (probe.waitForConnected(40)) {
-                probe.abort();
-                impl_->streamlinkReadyTimer->stop();
-                impl_->onlineResolving = false;
-                impl_->onlineResolveStatus.clear();
-                openResolvedOnlineStream(impl_->onlineActiveStream, -1.0, {});
-            }
-        });
+        connect(i.streamlinkReadyTimer, &QTimer::timeout, this,
+                [this, gen, port, startedAt, relayOpened, asyncProbeActive, markRelayReady] {
+                    if (*relayOpened || gen != impl_->onlineResolveGen) {
+                        impl_->streamlinkReadyTimer->stop();
+                        return;
+                    }
+                    if (startedAt->elapsed() > kStreamlinkReadyTimeoutMs || !impl_->streamlinkRelayProcess ||
+                        impl_->streamlinkRelayProcess->state() == QProcess::NotRunning) {
+                        impl_->streamlinkReadyTimer->stop();
+                        terminateChildProcess(impl_->streamlinkRelayProcess, impl_->streamlinkRelayJob, false);
+                        impl_->onlineResolving = false;
+                        impl_->onlineResolveStatus.clear();
+                        emit onlineStreamChanged();
+                        emit notice(tr("切换 Twitch 直播画质超时或中继退出"), true);
+                        return;
+                    }
+                    if (startedAt->elapsed() >= 2000 && !*asyncProbeActive) {
+                        *asyncProbeActive = true;
+                        auto* probe = new QTcpSocket(this);
+                        connect(probe, &QTcpSocket::connected, this,
+                                [probe, asyncProbeActive, markRelayReady] {
+                                    *asyncProbeActive = false;
+                                    probe->abort();
+                                    probe->deleteLater();
+                                    markRelayReady();
+                                });
+                        connect(probe, &QTcpSocket::errorOccurred, this,
+                                [probe, asyncProbeActive](QAbstractSocket::SocketError) {
+                                    *asyncProbeActive = false;
+                                    probe->deleteLater();
+                                });
+                        probe->connectToHost(QHostAddress::LocalHost, port);
+                    }
+                });
         i.streamlinkReadyTimer->start();
         return true;
     }
@@ -1394,11 +1514,18 @@ void QmlPlayerBridge::installOnlineResolverTools() {
     auto downloadFile = std::make_shared<std::function<void(
         const QStringList&, int, const QString&, const QString&,
         std::function<void(bool, const QString&)>)>>();
+    auto breakCycles = [processNext, downloadFile]() {
+        *processNext = {};
+        *downloadFile = {};
+    };
 
-    *downloadFile = [this, gen, downloadFile](
+    *downloadFile = [this, gen, downloadFile, breakCycles](
         const QStringList& urls, int urlIdx, const QString& destPath, const QString& label,
         std::function<void(bool, const QString&)> done) {
-        if (gen != impl_->onlineToolsGen || impl_->onlineToolsCancel) return;
+        if (gen != impl_->onlineToolsGen || impl_->onlineToolsCancel) {
+            breakCycles();
+            return;
+        }
         if (urlIdx >= urls.size()) {
             done(false, tr("%1 下载失败").arg(label));
             return;
@@ -1435,13 +1562,14 @@ void QmlPlayerBridge::installOnlineResolverTools() {
             }
         });
         connect(reply, &QNetworkReply::finished, this,
-                [this, gen, reply, file, urls, urlIdx, destPath, label, done, downloadFile] {
+                [this, gen, reply, file, urls, urlIdx, destPath, label, done, downloadFile, breakCycles] {
                     if (impl_->onlineToolReply == reply) impl_->onlineToolReply = nullptr;
                     const auto err = reply->error();
                     const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
                     reply->deleteLater();
                     if (gen != impl_->onlineToolsGen || impl_->onlineToolsCancel) {
                         file->cancelWriting();
+                        breakCycles();
                         return;
                     }
                     if (err != QNetworkReply::NoError || (status >= 400 && status != 0)) {
@@ -1457,8 +1585,11 @@ void QmlPlayerBridge::installOnlineResolverTools() {
                 });
     };
 
-    *processNext = [this, gen, st, processNext, downloadFile] {
-        if (gen != impl_->onlineToolsGen || impl_->onlineToolsCancel) return;
+    *processNext = [this, gen, st, processNext, downloadFile, breakCycles] {
+        if (gen != impl_->onlineToolsGen || impl_->onlineToolsCancel) {
+            breakCycles();
+            return;
+        }
         if (st->index >= st->specs.size()) {
             impl_->onlineToolsBusy = false;
             impl_->onlineToolsPercent = 100;
@@ -1472,6 +1603,7 @@ void QmlPlayerBridge::installOnlineResolverTools() {
                 emit notice(impl_->onlineToolsStatus, true);
             }
             emit onlineToolsChanged();
+            breakCycles();
             return;
         }
 
@@ -1488,12 +1620,15 @@ void QmlPlayerBridge::installOnlineResolverTools() {
         impl_->onlineToolReply = apiReply;
 
         connect(apiReply, &QNetworkReply::finished, this,
-                [this, gen, st, spec, apiReply, processNext, downloadFile] {
+                [this, gen, st, spec, apiReply, processNext, downloadFile, breakCycles] {
                     if (impl_->onlineToolReply == apiReply) impl_->onlineToolReply = nullptr;
                     const auto err = apiReply->error();
                     const QByteArray payload = apiReply->readAll();
                     apiReply->deleteLater();
-                    if (gen != impl_->onlineToolsGen || impl_->onlineToolsCancel) return;
+                    if (gen != impl_->onlineToolsGen || impl_->onlineToolsCancel) {
+                        breakCycles();
+                        return;
+                    }
 
                     if (err != QNetworkReply::NoError) {
                         st->failedNames << spec.displayName;
@@ -1502,8 +1637,9 @@ void QmlPlayerBridge::installOnlineResolverTools() {
                         return;
                     }
 
-                    const QJsonArray assets = QJsonDocument::fromJson(payload).object()
-                        .value(QStringLiteral("assets")).toArray();
+                    const QJsonObject releaseObj = QJsonDocument::fromJson(payload).object();
+                    const QString releaseBody = releaseObj.value(QStringLiteral("body")).toString();
+                    const QJsonArray assets = releaseObj.value(QStringLiteral("assets")).toArray();
                     QString assetUrl;
                     QString assetName;
                     QString expectedSha256;
@@ -1527,6 +1663,9 @@ void QmlPlayerBridge::installOnlineResolverTools() {
                             checksumUrl = dl;
                         }
                     }
+                    if (expectedSha256.isEmpty() && !assetName.isEmpty()) {
+                        expectedSha256 = media::extractSha256FromReleaseBody(releaseBody, assetName);
+                    }
 
                     if (assetUrl.isEmpty()) {
                         st->failedNames << spec.displayName;
@@ -1536,87 +1675,133 @@ void QmlPlayerBridge::installOnlineResolverTools() {
                     }
 
                     const QString zipDest = QDir(st->stagingDir).filePath(assetName);
-                    auto extractAndFinish = [this, gen, st, spec, zipDest, assetName, processNext](
-                                                const QString& verifiedExpectedSha) {
-                        if (gen != impl_->onlineToolsGen || impl_->onlineToolsCancel) return;
-                        if (!verifiedExpectedSha.isEmpty()) {
-                            const QString actual = computeFileSha256Hex(zipDest);
-                            if (actual != verifiedExpectedSha) {
-                                veyra::log::warn("online-tools", std::format(
-                                    "sha256 mismatch tool={} expected={} actual={}",
-                                    spec.id.toStdString(), verifiedExpectedSha.toStdString(), actual.toStdString()));
-                                QFile::remove(zipDest);
-                                st->failedNames << tr("%1（校验失败）").arg(spec.displayName);
-                                ++st->index;
-                                (*processNext)();
-                                return;
-                            }
+                    auto downloadAndInstallWithSha = [this, gen, st, spec, assetUrl, zipDest,
+                                                      downloadFile, processNext, breakCycles](
+                                                         const QString& verifiedExpectedSha) {
+                        if (gen != impl_->onlineToolsGen || impl_->onlineToolsCancel) {
+                            breakCycles();
+                            return;
                         }
+                        // Security: NEVER download from third-party mirrors without a verified SHA-256 checksum!
+                        const QStringList dlUrls = !verifiedExpectedSha.isEmpty()
+                            ? candidateDownloadUrls(assetUrl, st->routePref)
+                            : QStringList{assetUrl};
 
-                        const QString targetDir = QDir(st->rootDir).filePath(spec.targetSubDir);
-                        QDir(targetDir).removeRecursively();
-                        QDir().mkpath(targetDir);
-
-                        impl_->onlineToolsStatus = tr("正在解压 %1…").arg(spec.displayName);
-                        emit onlineToolsChanged();
-
-                        impl_->onlineToolExtract = new QProcess(this);
-                        connect(impl_->onlineToolExtract, &QProcess::finished, this,
-                                [this, gen, st, spec, zipDest, processNext](int code, QProcess::ExitStatus status) {
-                                    terminateChildProcess(impl_->onlineToolExtract, impl_->onlineToolExtractJob, false);
-                                    QFile::remove(zipDest);
-                                    if (gen != impl_->onlineToolsGen || impl_->onlineToolsCancel) return;
-                                    if (status == QProcess::NormalExit && code == 0) {
-                                        ++st->succeeded;
-                                    } else {
-                                        st->failedNames << spec.displayName;
-                                    }
+                        (*downloadFile)(dlUrls, 0, zipDest, spec.displayName,
+                            [this, gen, st, spec, zipDest, verifiedExpectedSha, processNext, breakCycles](
+                                bool ok, const QString&) {
+                                if (gen != impl_->onlineToolsGen || impl_->onlineToolsCancel) {
+                                    breakCycles();
+                                    return;
+                                }
+                                if (!ok) {
+                                    st->failedNames << spec.displayName;
                                     ++st->index;
                                     (*processNext)();
+                                    return;
+                                }
+                                if (!verifiedExpectedSha.isEmpty()) {
+                                    const QString actual = computeFileSha256Hex(zipDest);
+                                    if (actual != verifiedExpectedSha) {
+                                        veyra::log::warn("online-tools", std::format(
+                                            "sha256 mismatch tool={} expected={} actual={}",
+                                            spec.id.toStdString(), verifiedExpectedSha.toStdString(), actual.toStdString()));
+                                        QFile::remove(zipDest);
+                                        st->failedNames << tr("%1（校验失败）").arg(spec.displayName);
+                                        ++st->index;
+                                        (*processNext)();
+                                        return;
+                                    }
+                                }
+
+                                // Atomic extraction into `<targetDir>.new`, verified before swapping over `<targetDir>`.
+                                const QString targetDir = QDir(st->rootDir).filePath(spec.targetSubDir);
+                                const QString newDir = targetDir + QStringLiteral(".new");
+                                const QString oldDir = targetDir + QStringLiteral(".old");
+                                QDir(newDir).removeRecursively();
+                                QDir().mkpath(newDir);
+
+                                impl_->onlineToolsStatus = tr("正在解压 %1…").arg(spec.displayName);
+                                emit onlineToolsChanged();
+
+                                impl_->onlineToolExtract = new QProcess(this);
+                                connect(impl_->onlineToolExtract, &QProcess::readyReadStandardOutput, this, [this] {
+                                    if (impl_->onlineToolExtract) (void)impl_->onlineToolExtract->readAllStandardOutput();
                                 });
-                        // Windows 10/11 ships bsdtar (`tar.exe`) which extracts .zip cleanly with zero PowerShell console.
-                        const QString tarExe = QStandardPaths::findExecutable(QStringLiteral("tar.exe"));
-                        const QString prog = tarExe.isEmpty() ? QStringLiteral("tar.exe") : tarExe;
-                        const QStringList tarArgs = {QStringLiteral("-xf"), zipDest, QStringLiteral("-C"), targetDir};
-                        if (!startWindowlessProcess(impl_->onlineToolExtract, impl_->onlineToolExtractJob, prog, tarArgs)) {
-                            terminateChildProcess(impl_->onlineToolExtract, impl_->onlineToolExtractJob, false);
-                            QFile::remove(zipDest);
-                            st->failedNames << spec.displayName;
-                            ++st->index;
-                            (*processNext)();
-                        }
+                                connect(impl_->onlineToolExtract, &QProcess::readyReadStandardError, this, [this] {
+                                    if (impl_->onlineToolExtract) (void)impl_->onlineToolExtract->readAllStandardError();
+                                });
+                                connect(impl_->onlineToolExtract, &QProcess::finished, this,
+                                        [this, gen, st, spec, zipDest, targetDir, newDir, oldDir, processNext, breakCycles](
+                                            int code, QProcess::ExitStatus status) {
+                                            terminateChildProcess(impl_->onlineToolExtract, impl_->onlineToolExtractJob, false);
+                                            QFile::remove(zipDest);
+                                            if (gen != impl_->onlineToolsGen || impl_->onlineToolsCancel) {
+                                                QDir(newDir).removeRecursively();
+                                                breakCycles();
+                                                return;
+                                            }
+                                            bool installedOk = false;
+                                            if (status == QProcess::NormalExit && code == 0 &&
+                                                !findFileRecursive(newDir, spec.expectedExe, 3).isEmpty()) {
+                                                QDir(oldDir).removeRecursively();
+                                                QDir parentDir(st->rootDir);
+                                                const bool hadExisting = QFileInfo::exists(targetDir);
+                                                bool movedOld = !hadExisting || parentDir.rename(targetDir, oldDir);
+                                                if (movedOld && parentDir.rename(newDir, targetDir)) {
+                                                    if (hadExisting) QDir(oldDir).removeRecursively();
+                                                    installedOk = true;
+                                                } else {
+                                                    // Restore previous working install if swap failed (e.g. locked exe).
+                                                    if (hadExisting && movedOld && QFileInfo::exists(oldDir) && !QFileInfo::exists(targetDir)) {
+                                                        parentDir.rename(oldDir, targetDir);
+                                                    }
+                                                    QDir(newDir).removeRecursively();
+                                                }
+                                            } else {
+                                                QDir(newDir).removeRecursively();
+                                            }
+                                            if (installedOk) ++st->succeeded;
+                                            else st->failedNames << spec.displayName;
+                                            ++st->index;
+                                            (*processNext)();
+                                        });
+                                // Windows 10/11 ships bsdtar (`tar.exe`) which extracts .zip cleanly with zero PowerShell console.
+                                const QString tarExe = QStandardPaths::findExecutable(QStringLiteral("tar.exe"));
+                                const QString prog = tarExe.isEmpty() ? QStringLiteral("tar.exe") : tarExe;
+                                const QStringList tarArgs = {QStringLiteral("-xf"), zipDest, QStringLiteral("-C"), newDir};
+                                if (!startWindowlessProcess(impl_->onlineToolExtract, impl_->onlineToolExtractJob, prog, tarArgs)) {
+                                    terminateChildProcess(impl_->onlineToolExtract, impl_->onlineToolExtractJob, false);
+                                    QFile::remove(zipDest);
+                                    QDir(newDir).removeRecursively();
+                                    st->failedNames << spec.displayName;
+                                    ++st->index;
+                                    (*processNext)();
+                                }
+                            });
                     };
 
-                    const QStringList dlUrls = candidateDownloadUrls(assetUrl, st->routePref);
-                    (*downloadFile)(dlUrls, 0, zipDest, spec.displayName,
-                        [this, gen, st, spec, checksumUrl, assetName, expectedSha256,
-                         extractAndFinish, downloadFile, processNext](bool ok, const QString&) {
-                            if (gen != impl_->onlineToolsGen || impl_->onlineToolsCancel) return;
-                            if (!ok) {
-                                st->failedNames << spec.displayName;
-                                ++st->index;
-                                (*processNext)();
+                    if (!expectedSha256.isEmpty() || checksumUrl.isEmpty()) {
+                        downloadAndInstallWithSha(expectedSha256);
+                        return;
+                    }
+                    // Fetch checksum manifest ONLY from official GitHub (never unverified mirror).
+                    const QString sumDest = QDir(st->stagingDir).filePath(spec.id + QStringLiteral(".sha256"));
+                    (*downloadFile)(QStringList{checksumUrl}, 0, sumDest, spec.displayName + QStringLiteral(" SHA-256"),
+                        [this, gen, sumDest, assetName, downloadAndInstallWithSha, breakCycles](bool sumOk, const QString&) {
+                            if (gen != impl_->onlineToolsGen || impl_->onlineToolsCancel) {
+                                breakCycles();
                                 return;
                             }
-                            if (!expectedSha256.isEmpty() || checksumUrl.isEmpty()) {
-                                extractAndFinish(expectedSha256);
-                                return;
+                            QString sha;
+                            if (sumOk) {
+                                QFile f(sumDest);
+                                if (f.open(QIODevice::ReadOnly)) {
+                                    sha = media::parseSha256ForAsset(f.read(262144), assetName);
+                                }
+                                QFile::remove(sumDest);
                             }
-                            const QString sumDest = QDir(st->stagingDir).filePath(spec.id + QStringLiteral(".sha256"));
-                            const QStringList sumUrls = candidateDownloadUrls(checksumUrl, st->routePref);
-                            (*downloadFile)(sumUrls, 0, sumDest, spec.displayName + QStringLiteral(" SHA-256"),
-                                [this, gen, sumDest, assetName, extractAndFinish](bool sumOk, const QString&) {
-                                    if (gen != impl_->onlineToolsGen || impl_->onlineToolsCancel) return;
-                                    QString sha;
-                                    if (sumOk) {
-                                        QFile f(sumDest);
-                                        if (f.open(QIODevice::ReadOnly)) {
-                                            sha = parseSha256ForAsset(f.read(262144), assetName);
-                                        }
-                                        QFile::remove(sumDest);
-                                    }
-                                    extractAndFinish(sha);
-                                });
+                            downloadAndInstallWithSha(sha);
                         });
                 });
     };
