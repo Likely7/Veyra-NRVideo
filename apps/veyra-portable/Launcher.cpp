@@ -312,6 +312,7 @@ bool activateStableSwap(const fs::path& root, InstalledVersions& state) {
         if (hadRollback) MoveFileExW(failedRollback.c_str(), rollbackDir.c_str(), MOVEFILE_WRITE_THROUGH);
         return false;
     }
+    restoreInheritedDacl(stableDir);
 
     const InstalledVersions nextState{newVersion, std::string(versionFromDirectory(state.current))};
     if (!setInstalledVersions(root, nextState)) {
@@ -459,12 +460,14 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         instance::clearOwnerStamp(currentProfile);
         const auto started = GetTickCount64();
         const auto activeDir = activeVersionDirectory(root, state);
+        if (!activeDir.empty()) repairProtectedDaclIfNeeded(activeDir);
         const auto program = activeDir / playerName;
         const bool updateProbe = std::find(playerArgs.begin(), playerArgs.end(), L"--portable-update-probe") != playerArgs.end();
         if (!updateProbe) {
-            // Configure NVIDIA per-app PREFERRED_PSTATE=PREFER_MAX before launching
-            // veyra_qml_ui.exe so D3D12/CUDA pick it up immediately on launch #1.
-            (void)veyra::base::ensureNvidiaPreferMaxPowerProfile(program.native());
+            // Configure NVIDIA per-app PREFERRED_PSTATE=PREFER_MAX + matching VRR_APP_OVERRIDE (#707)
+            // before launching veyra_qml_ui.exe so D3D12/CUDA pick it up immediately on launch #1.
+            const bool wantVrr = veyra::base::readSavedVrrPreference(currentProfile);
+            (void)veyra::base::ensureNvidiaPreferMaxPowerProfile(program.native(), wantVrr);
         }
         auto result = run(program, playerArgs);
         if (!result.failure && (result.exitCode == kInvalidImage || result.exitCode == kInvalidImageNotMz

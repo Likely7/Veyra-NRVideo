@@ -1,0 +1,27 @@
+diff --git a/lib/src/packetstats.c b/lib/src/packetstats.c
+index 58ef4c6..6e95cb8 100644
+--- a/lib/src/packetstats.c
++++ b/lib/src/packetstats.c
+@@ -50,9 +50,11 @@ CHIAKI_EXPORT void chiaki_packet_stats_push_generation(ChiakiPacketStats *stats,
+ 
+ CHIAKI_EXPORT void chiaki_packet_stats_push_seq(ChiakiPacketStats *stats, ChiakiSeqNum16 seq_num)
+ {
++	chiaki_mutex_lock(&stats->mutex);
+ 	stats->seq_received++;
+ 	if(chiaki_seq_num_16_gt(seq_num, stats->seq_max))
+ 		stats->seq_max = seq_num;
++	chiaki_mutex_unlock(&stats->mutex);
+ }
+ 
+ CHIAKI_EXPORT void chiaki_packet_stats_get(ChiakiPacketStats *stats, bool reset, uint64_t *received, uint64_t *lost)
+@@ -68,8 +70,8 @@ CHIAKI_EXPORT void chiaki_packet_stats_get(ChiakiPacketStats *stats, bool reset,
+ 	//		(unsigned long long)stats->gen_lost);
+ 
+ 	// seq
+-	uint64_t seq_diff = stats->seq_max - stats->seq_min; // overflow on purpose if max < min
+-	uint64_t seq_lost = stats->seq_received > seq_diff ? seq_diff : seq_diff - stats->seq_received;
++	uint64_t seq_diff = (ChiakiSeqNum16)(stats->seq_max - stats->seq_min);
++	uint64_t seq_lost = stats->seq_received > seq_diff ? 0 : seq_diff - stats->seq_received;
+ 	*received += stats->seq_received;
+ 	*lost += seq_lost;
+ 

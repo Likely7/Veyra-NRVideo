@@ -124,7 +124,9 @@ bool QmlPlayerBridge::submitFpsKnown() const { return xessPresenting(impl_->snap
 // intervals between them are not observed here, so there is no 1% low.
 double QmlPlayerBridge::submitLowFps() const { return submitLowFpsKnown() ? *impl_->snapshot.submissionLow1Fps : 0.0; }
 bool QmlPlayerBridge::submitLowFpsKnown() const { return !xessPresenting(impl_->snapshot) && impl_->snapshot.submissionLow1Fps.has_value(); }
-QString QmlPlayerBridge::submitFpsLabel() const { return xessPresenting(impl_->snapshot) ? tr("SDK 提交") : tr("提交"); }
+// "fps": the frame rate we submitted, not the verb 提交 of a form (the catalog
+// lookup ignores context unless an entry has one).
+QString QmlPlayerBridge::submitFpsLabel() const { return xessPresenting(impl_->snapshot) ? tr("SDK 提交", "fps") : tr("提交", "fps"); }
 bool QmlPlayerBridge::scanoutStatsActive() const {
     const auto& s = impl_->snapshot;
     return !xessPresenting(s) && s.scanoutStatsSupported && s.scanoutFps.has_value();
@@ -487,7 +489,14 @@ void QmlPlayerBridge::openDirectPath(const QString& path, bool startupFullscreen
     // 1x1 swapchain.
     if (impl_->currentPage.isEmpty() || impl_->currentPage == QLatin1String("home"))
         emit navigate(QStringLiteral("pro"));
-    if(!network || fromLocalStrm)rememberSource(QStringLiteral("file"), path);
+    if(!network || fromLocalStrm) {
+        rememberSource(QStringLiteral("file"), path);
+    } else if (const auto protectedAddr = ProtectedNetworkAddress::protect(wide)) {
+        const QString summaryLabel = (channelInfo.hasCustomTitle && !channelInfo.title.isEmpty())
+            ? channelInfo.title
+            : PlaylistModel::networkLabel(openTarget);
+        rememberSource(QStringLiteral("network"), summaryLabel, utf8Of(protectedAddr->storage()));
+    }
     if (impl_->preOpen) impl_->preOpen();
     auto options = impl_->options;
     options.softwareDecode = impl_->prefString("decode") == QLatin1String("software");

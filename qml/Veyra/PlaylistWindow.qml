@@ -1,4 +1,4 @@
-// Native owned window: the D3D12 video HWND cannot cover the playlist.
+// Native window: unpinned can go behind the main window; pinned stays owned and on top.
 import QtQuick
 import QtQuick.Window
 import QtQuick.Controls
@@ -27,7 +27,9 @@ Window {
     signal importM3uUrl(string address)
     signal refreshM3uSource(string sourceId)
     signal removeM3uSource(string sourceId)
-    transientParent: owner
+    // Only bind Win32 owner (transientParent) while pinned so an unpinned playlist can
+    // naturally drop behind the main window when the user clicks back on the video (#569).
+    transientParent: pinned ? owner : null
     flags: Qt.Tool | Qt.FramelessWindowHint | (pinned ? Qt.WindowStaysOnTopHint : 0)
     onPinnedChanged: if (visible) Qt.callLater(function() { if (visible) { show(); raise() } })
     color: "transparent"

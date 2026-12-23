@@ -23,6 +23,9 @@
 #include <cstdio>
 #include <filesystem>
 #include <memory>
+#ifdef _WIN32
+#include <windows.h>
+#endif
 
 namespace {
 int assertions = 0, failures = 0;
@@ -211,6 +214,45 @@ int main(int argc, char** argv) {
         check(!recent.at(1).toMap().value("exists").toBool() && recent.at(2).toMap().value("exists").toBool(),
               "legacy local presence checks are unchanged");
     }
+    // Issue #720: opening a network/IPTV URL remembers lastSource using DPAPI encryption
+    // (never plaintext credentials/query on disk) and restores cleanly across restart.
+    {
+        const QString netProfile = path + "/network-resume";
+        QDir().mkpath(netProfile);
+        const std::filesystem::path netDir(netProfile.toStdWString());
+        veyra::engine::EngineController netEngine;
+        {
+            veyra::ui::QmlPlayerBridge netBridge(netEngine, netDir);
+            check(netBridge.openNetworkAddress(address), "network resume fixture opens authenticated URL");
+            netBridge.stopPlayback();
+            const auto last = netBridge.lastSource();
+            check(last.value("kind").toString() == QLatin1String("network") &&
+                  last.value("summary").toString().contains(QStringLiteral("https://history.example:8443")) &&
+                  !last.contains(QStringLiteral("protectedAddress")),
+                  "lastSource records network kind with redacted summary and no raw protected token");
+        }
+        {
+            QFile prefsFile(netProfile + "/qml-preferences.v1.json");
+            check(prefsFile.open(QIODevice::ReadOnly), "read persisted preferences for network lastSource");
+            const auto bytes = prefsFile.readAll();
+            check(bytes.contains("\"protectedAddress\"") && bytes.contains("https://history.example:8443") &&
+                  !bytes.contains("synthetic-user") && !bytes.contains("synthetic-password") &&
+                  !bytes.contains("synthetic-path") && !bytes.contains("MiXeD"),
+                  "persisted network lastSource uses DPAPI without leaking credentials or query");
+        }
+        {
+            veyra::ui::QmlPlayerBridge reloadedNet(netEngine, netDir);
+            const auto last = reloadedNet.lastSource();
+            check(last.value("kind").toString() == QLatin1String("network") &&
+                  last.value("summary").toString().contains(QStringLiteral("https://history.example:8443")),
+                  "fresh bridge restores network lastSource summary after restart");
+            check(reloadedNet.setPreference(QStringLiteral("autoResume"), true), "enable autoResume for network source");
+            reloadedNet.autoResumeLastSource(true);
+            check(reloadedNet.openingSource() || reloadedNet.sourceKind() == QLatin1String("url"),
+                  "autoResumeLastSource launches remembered network source");
+            reloadedNet.stopPlayback();
+        }
+    }
     model.setPlayback(playing, "playing");
     QString requested;
     QObject::connect(&model, &veyra::ui::PlaylistModel::playRequested, [&](const auto& selected) { requested = selected; });
@@ -238,10 +280,15 @@ Window {
     if (!object) { std::fprintf(stderr, "%s\n", component.errorString().toUtf8().constData()); return 1; }
     auto* owner = qobject_cast<QQuickWindow*>(object.get());
     auto* win = object->findChild<QQuickWindow*>("playlistWindow");
-    check(win && owner && win->transientParent() == owner, "independent window belongs to player");
+    check(win && owner && win->transientParent() == nullptr && !(win->flags() & Qt::WindowStaysOnTopHint),
+          "unpinned playlist window omits transientParent so it can go behind player");
     if (!win) return 1;
     QMetaObject::invokeMethod(win, "open");
     check(QTest::qWaitForWindowExposed(win), "playlist window opens");
+#ifdef _WIN32
+    check(GetWindow(reinterpret_cast<HWND>(win->winId()), GW_OWNER) == nullptr,
+          "unpinned playlist HWND has no Win32 owner window");
+#endif
     QTest::qWait(250);
     auto* badge = find(win->contentItem(), "playlist-state-0");
     check(badge && badge->property("text").toString() == QString::fromUtf8("正在播放"), "real model state shown in row");
@@ -376,12 +423,23 @@ Window {
           "reopen after close preserves flushed size");
     click(win, "playlist-pin");
     check(QTest::qWaitFor([&] {
-        return win->property("pinned").toBool() && (win->flags() & Qt::WindowStaysOnTopHint) && win->isVisible();
-    }), "pin toggles WindowStaysOnTopHint while remaining visible");
+        return win->property("pinned").toBool() && (win->flags() & Qt::WindowStaysOnTopHint) &&
+               win->transientParent() == owner && win->isVisible();
+    }), "pin enables WindowStaysOnTopHint and transientParent while remaining visible");
+#ifdef _WIN32
+    check((GetWindowLongPtrW(reinterpret_cast<HWND>(win->winId()), GWL_EXSTYLE) & WS_EX_TOPMOST) != 0,
+          "pinned playlist HWND carries WS_EX_TOPMOST");
+#endif
     click(win, "playlist-pin");
     check(QTest::qWaitFor([&] {
-        return !win->property("pinned").toBool() && !(win->flags() & Qt::WindowStaysOnTopHint) && win->isVisible();
-    }), "unpin clears WindowStaysOnTopHint while remaining visible");
+        return !win->property("pinned").toBool() && !(win->flags() & Qt::WindowStaysOnTopHint) &&
+               win->transientParent() == nullptr && win->isVisible();
+    }), "unpin clears WindowStaysOnTopHint and transientParent while remaining visible");
+#ifdef _WIN32
+    check(GetWindow(reinterpret_cast<HWND>(win->winId()), GW_OWNER) == nullptr &&
+          (GetWindowLongPtrW(reinterpret_cast<HWND>(win->winId()), GWL_EXSTYLE) & WS_EX_TOPMOST) == 0,
+          "unpinned playlist HWND has no Win32 owner and clears WS_EX_TOPMOST");
+#endif
     check(warnings.isEmpty(), "no QML binding/import/runtime warnings");
     win->grabWindow().save(path + "/playlist.png");
     owner->close(); QTest::qWait(100);
@@ -413,8 +471,8 @@ Window {
                find(shell->contentItem(), "pro-playlist");
     }), "wide Professional transport is laid out");
     if (click(shell, "pro-playlist"))
-        check(shellPlaylist->isVisible() && shellPlaylist->transientParent() == shell,
-              "Professional button opens the owned playlist");
+        check(shellPlaylist->isVisible() && shellPlaylist->transientParent() == nullptr,
+              "Professional button opens the unpinned playlist");
     activate();
     QTest::keyClick(shell, Qt::Key_P, Qt::ControlModifier);
     check(QTest::qWaitFor([&] { return shellPlaylist->isVisible(); }), "default Ctrl+P opens the playlist");
@@ -434,16 +492,18 @@ Window {
     check(QTest::qWaitFor([&] {
         return shellPlaylist->property("pinned").toBool() &&
                (shellPlaylist->flags() & Qt::WindowStaysOnTopHint) &&
+               shellPlaylist->transientParent() == shell &&
                shellPlaylist->isVisible();
     }) && historyBridge.preferences().value("playlistPinned").toBool(),
-          "shell pin enables WindowStaysOnTopHint, stays visible, and persists preference");
+          "shell pin enables WindowStaysOnTopHint, transientParent, stays visible, and persists preference");
     click(shellPlaylist, "playlist-pin");
     check(QTest::qWaitFor([&] {
         return !shellPlaylist->property("pinned").toBool() &&
                !(shellPlaylist->flags() & Qt::WindowStaysOnTopHint) &&
+               shellPlaylist->transientParent() == nullptr &&
                shellPlaylist->isVisible();
     }) && !historyBridge.preferences().value("playlistPinned").toBool(),
-          "shell unpin clears WindowStaysOnTopHint, stays visible, and persists preference");
+          "shell unpin clears WindowStaysOnTopHint, transientParent, stays visible, and persists preference");
     shellPlaylist->resize(680, 520);
     QTest::qWait(50);
     shellPlaylist->hide();

@@ -330,7 +330,8 @@ VPage {
                                     { id: "de", label: "Deutsch" },
                                     { id: "pt-BR", label: "Português (Brasil)" },
                                     { id: "ru", label: "Русский" },
-                                    { id: "tr", label: "Türkçe" }
+                                    { id: "tr", label: "Türkçe" },
+                                    { id: "pl", label: "Polski" }
                                 ]
                                 value: (options.find(o => o.id === (veyra.preferences.language || "auto")) || options[0]).label
                                 onPicked: id => veyra.setPreference("language", id)
@@ -472,6 +473,21 @@ VPage {
                             label: qsTr("HDR 输出格式")
                             hint: qsTr("HDR10（推荐，兼容全部补帧）；高精度浮点仅用于无补帧精细调色，均需开启 Windows HDR")
                             VSeg { options: [{id:"0",label:"HDR10"},{id:"1",label:qsTr("高精度浮点")}]; current: String(veyra.hdrOutputMode); onPicked: id => veyra.hdrOutputMode = Number(id) }
+                        }
+                        VRow {
+                            label: qsTr("HDR 字幕 / HUD 亮度")
+                            hint: qsTr("调节 HDR 画面下字幕与 GameSub HUD 的参考白亮度（默认 203 nits，范围 100–500 nits；双击右侧数值可直接输入）")
+                            value: Math.round(hdrOverlayNitsSlider.displayedValue) + " nits"
+                            VSlider {
+                                id: hdrOverlayNitsSlider
+                                objectName: "set-hdr-overlay-nits"
+                                implicitWidth: 160
+                                from: 100; to: 500; stepSize: 1
+                                value: veyra.preferences.hdrOverlayNits !== undefined ? Number(veyra.preferences.hdrOverlayNits) : 203
+                                valueFromModel: true
+                                resettable: true; defaultValue: 203
+                                onMoved: nits => veyra.setPreference("hdrOverlayNits", Math.round(nits))
+                            }
                         }
                         VRow {
                             label: qsTr("HDR 亮度曲线与杜比视界")
@@ -722,6 +738,15 @@ VPage {
                                 objectName: "set-rec-gamesub-hud"
                                 checked: veyra.preferences.recordGameSubHud !== false
                                 onToggled: v => veyra.setPreference("recordGameSubHud", v)
+                            }
+                        }
+                        VRow {
+                            label: qsTr("全屏录制计时浮窗")
+                            hint: qsTr("全屏录制时显示可拖动的录制时长与暂停浮窗（不会录进视频）；拖动后会自动记住位置")
+                            VSwitch {
+                                objectName: "set-rec-timer-visible"
+                                checked: veyra.preferences.recordingTimerVisible !== false
+                                onToggled: v => veyra.setPreference("recordingTimerVisible", v)
                             }
                         }
                         VRow {

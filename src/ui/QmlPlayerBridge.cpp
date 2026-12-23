@@ -227,6 +227,7 @@ QmlPlayerBridge::QmlPlayerBridge(engine::EngineController& engine, std::filesyst
     applyPreference(QStringLiteral("audioDevice"));
     applyPreference(QStringLiteral("audioForceStereo"));
     applyPreference(QStringLiteral("magewellLowLatency"));
+    applyPreference(QStringLiteral("hdrOverlayNits"));
     const bool presetsLoaded = impl_->facade.importLegacyStores();
     const auto presetNotice = uiText(impl_->facade.error());
     if (!presetNotice.isEmpty())
@@ -733,7 +734,13 @@ QmlPlayerBridge::QmlPlayerBridge(engine::EngineController& engine, std::filesyst
                 const bool reconnect = s.gpuFailed && !s.remotePlay && impl_->liveKind == QLatin1String("capture") &&
                     (impl_->gpuReconnectLast == std::chrono::steady_clock::time_point{} || now - impl_->gpuReconnectLast > std::chrono::minutes(10));
                 if (s.gpuFailed) veyra::log::warn("gpu-reconnect", std::format("session={} kind={} automatic={}", s.sessionId, impl_->liveKind.toStdString(), reconnect));
-                if (reconnect) { impl_->gpuReconnectSession = s.sessionId; impl_->gpuReconnectDue = {}; text += QStringLiteral("；") + tr("将自动重新连接采集卡一次"); }
+                if (reconnect) {
+                    impl_->gpuReconnectSession = s.sessionId;
+                    impl_->gpuReconnectDue = {};
+                    text += QStringLiteral("；") + (fgEnabled()
+                        ? tr("将暂时关闭补帧并自动重新连接采集卡一次")
+                        : tr("将自动重新连接采集卡一次"));
+                }
                 emit notice(text, true);
                 if (!reconnect && impl_->currentPage == QLatin1String("min")) emit navigate(QStringLiteral("home"));
             }
@@ -848,8 +855,15 @@ QmlPlayerBridge::QmlPlayerBridge(engine::EngineController& engine, std::filesyst
                 if (impl_->gpuReconnectDue == std::chrono::steady_clock::time_point{}) impl_->gpuReconnectDue = now + std::chrono::seconds(3);
                 else if (now >= impl_->gpuReconnectDue) {
                     impl_->gpuReconnectSession = 0; impl_->gpuReconnectLast = now;
+                    const bool disabledFg = fgEnabled();
+                    if (disabledFg) {
+                        setFgEnabled(false);
+                        veyra::log::warn("gpu-reconnect", "disabled frame generation before capture reconnect after GPU failure");
+                    }
                     veyra::log::warn("gpu-reconnect", "reconnecting the capture card after the GPU failure");
-                    emit notice(tr("正在自动重新连接采集卡"), false);
+                    emit notice(disabledFg
+                        ? tr("已暂时关闭补帧以避免再次卡死，正在自动重新连接采集卡")
+                        : tr("正在自动重新连接采集卡"), false);
                     resumeCaptureSession();
                 }
             }

@@ -105,11 +105,11 @@ QVariantList QmlPlayerBridge::readComponentList() const {
         {"loaded",rifeInstalled},{"experimental",true}};
     const auto vfgDirectory=pipeline::VfgBackend::runtimeDirectory(runtime::localRuntimeDirectory().wstring());
     const bool vfgAvailable=pipeline::VfgBackend::runtimeAvailable(runtime::localRuntimeDirectory().wstring());
-    out<<QVariantMap{{"name",QStringLiteral("VFG (CUDA 原版)")},{"detail",QString::fromStdWString(vfgDirectory)},
+    out<<QVariantMap{{"name",tr("VFG (CUDA 原版)")},{"detail",QString::fromStdWString(vfgDirectory)},
         {"loaded",vfgAvailable},{"experimental",true}};
     const auto amdVfgDirectory=pipeline::VfgAmdDmlBackend::runtimeDirectory(runtime::localRuntimeDirectory().wstring());
     const bool amdVfgAvailable=pipeline::VfgAmdDmlBackend::runtimeAvailable(runtime::localRuntimeDirectory().wstring());
-    out<<QVariantMap{{"name",QStringLiteral("VFG (性能优化版 · DirectML)")},{"detail",QString::fromStdWString(amdVfgDirectory)},
+    out<<QVariantMap{{"name",tr("VFG (性能优化版 · DirectML)")},{"detail",QString::fromStdWString(amdVfgDirectory)},
         {"loaded",amdVfgAvailable},{"experimental",true}};
     const auto manifest = runtime::localRuntimeDirectory() / L"release-runtime-manifest.json";
     QFile file(QString::fromWCharArray(manifest.c_str()));
@@ -413,8 +413,11 @@ bool QmlPlayerBridge::setPreference(const QString& key, const QVariant& value) {
         {"vfgFlowResolution", {540, 1080}},
         {"vfgHighFlowResolution", {384, 540}},
         {"vsrStrength", {0, 100}},
-        {"nisSharpness", {0, 100}}};
-    static const QStringList flags{"gameSubEnabled", "recordHevc", "recordCfr", "recordAudio", "recordGameSubHud", "virtualCameraSubtitles", "recordMic", "recordMicTrack", "replayEnabled", "subtitleEnabled", "subtitleBackground", "subtitleFit",
+        {"nisSharpness", {0, 100}},
+        {"hdrOverlayNits", {100, 500}},
+        {"recordingTimerOffsetX", {-8192, 8192}},
+        {"recordingTimerOffsetY", {-8192, 8192}}};
+    static const QStringList flags{"gameSubEnabled", "recordHevc", "recordCfr", "recordAudio", "recordGameSubHud", "recordingTimerVisible", "virtualCameraSubtitles", "recordMic", "recordMicTrack", "replayEnabled", "subtitleEnabled", "subtitleBackground", "subtitleFit",
                                    "subtitleSecondLanguage", "audioForceStereo", "captureAudioMonitor", "captureHdmiPassthrough", "holdCompare",
                                    "magewellLowLatency", "blackmagicNativeCapture", "captureShowAllFrameRates", "cinePillHidden", "exportStopsPlayback", "obsGameCapture", "autoResume", "startFullscreen", "fullscreenMemoryProtection", "prewarmEnhancement", "prewarmNgxCore", "processAtDisplaySize", "hdrFgCompatibility", "computeOnMonitorGpu", "deinterlace", "networkAutoReconnect",
                                    // 设置 → 外观 → 启动动画 / 剔除遮罩（2.1.9）
@@ -528,7 +531,7 @@ bool QmlPlayerBridge::setPreference(const QString& key, const QVariant& value) {
         stored = name;
     } else if (key == QLatin1String("language")) {
         const QString v = value.toString();
-        static const QStringList languages{"auto", "zh-CN", "zh-TW", "en", "ja", "ko", "es", "fr", "de", "pt-BR", "ru", "tr"};
+        static const QStringList languages{"auto", "zh-CN", "zh-TW", "en", "ja", "ko", "es", "fr", "de", "pt-BR", "ru", "tr", "pl"};
         if (!languages.contains(v)) return false;
         stored = v;
     } else if (key == QLatin1String("monitorGpu")) {
@@ -639,6 +642,12 @@ void QmlPlayerBridge::applyPreference(const QString& key) {
     static const QStringList replayKeys{"replayEnabled", "replaySeconds", "recordBitrateMbps", "recordFps", "recordHevc", "recordCfr",
                                         "recordAudio", "recordMic", "recordMicDevice", "recordMicTrack", "recordMultipass", "recordPsychoAq"};
     if (replayKeys.contains(key)) syncReplay();
+    if(key==QLatin1String("hdrOverlayNits")){
+        const float nits = float(std::clamp(impl_->prefInt("hdrOverlayNits", 203), 100, 500));
+        impl_->engine.displayOverlays().hdrOverlayNits.store(nits, std::memory_order_relaxed);
+        impl_->engine.captureOverlays().hdrOverlayNits.store(nits, std::memory_order_relaxed);
+        return;
+    }
     if(key==QLatin1String("hdrFgCompatibility")){
         impl_->presentation.hdrFgCompatibility=impl_->prefBool("hdrFgCompatibility",false);
         impl_->engine.requestPresentation(impl_->presentation);
@@ -810,7 +819,7 @@ QString QmlPlayerBridge::audioOutputStatus() const {
     }
     const auto& a = impl_->audioActive;
     if (!a.valid) return tr("尚未打开音频输出");
-    QString text = QString::fromStdWString(a.name.empty() ? L"(未命名设备)" : a.name) + tr(" · %1 声道").arg(a.channels);
+    QString text = (a.name.empty() ? tr("(未命名设备)") : QString::fromStdWString(a.name)) + tr(" · %1 声道").arg(a.channels);
     if (a.downmix) text += tr(" · 下混");
     if (a.fallback) text = tr("所选设备不可用，已回落到系统默认：") + text;
     return text;

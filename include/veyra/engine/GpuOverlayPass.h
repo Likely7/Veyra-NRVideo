@@ -13,6 +13,7 @@ public:
     struct FrameOverlays {
         std::shared_ptr<const GpuOverlayImage> subtitles;
         std::shared_ptr<const GpuOverlayImage> gameSubHud;
+        float hdrOverlayNits = 203.0f;
 
         bool empty() const noexcept { return !subtitles && !gameSubHud; }
         uint64_t subtitleSerial() const noexcept { return subtitles ? subtitles->serial : 0; }

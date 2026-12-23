@@ -1,7 +1,9 @@
 // QML bridge: FrameGeneration responsibilities.
+#include "veyra/base/NvidiaPowerProfile.h"
 #include "veyra/engine/DisplayFgBudget.h"
 #include "veyra/pipeline/VfgAmdDmlBackend.h"
 #include "../QmlPlayerBridge_p.h"
+#include <QThread>
 
 namespace veyra::ui {
 // --- frame generation --------------------------------------------------------
@@ -306,6 +308,10 @@ void QmlPlayerBridge::setFgLowQueue(bool value) {
 }
 int QmlPlayerBridge::nvidiaLowLatency()const{return int(impl_->presentation.nvidiaLowLatency);}
 bool QmlPlayerBridge::nvidiaLowLatencyAvailable()const{return primaryGpuVendor()==0x10de;}
+bool QmlPlayerBridge::nvidiaLowLatencyActive()const{
+    const auto& s=impl_->snapshot;
+    return s.running&&s.presentationEffective.nvidiaLowLatency!=engine::NvidiaLowLatency::Off;
+}
 void QmlPlayerBridge::setNvidiaLowLatency(int value){
     const bool nvidia=nvidiaLowLatencyAvailable();
     if(value<0||value>2||(!nvidia&&value!=0))return;
@@ -600,6 +606,23 @@ void QmlPlayerBridge::setVariableRefresh(bool value) {
     // Turning it on reads the monitor again: the driver setting may have changed.
     if (value) impl_->engine.displayStates().invalidate("vrr-switch-on");
     applyPresentation();
+    // Keep the isolated NVIDIA DRS profile's Monitor Technology override aligned
+    // with Veyra's VRR switch (#707) on a background thread so UI stays non-blocking.
+    if (primaryGpuVendor() == 0x10de) {
+        const auto selfPath = QCoreApplication::applicationFilePath().toStdWString();
+        auto result = std::make_shared<base::NvidiaPowerProfileResult>();
+        auto* worker = QThread::create([selfPath, value, result] {
+            *result = base::ensureNvidiaPreferMaxPowerProfile(selfPath, value);
+        });
+        connect(worker, &QThread::finished, this, [this, result] {
+            log::info("gpu-power-profile", base::formatNvidiaPowerProfileDiagnostic(*result));
+            if (result->changed && result->status == base::NvidiaPowerProfileStatus::Applied) {
+                emit notice(tr("已同步 NVIDIA 驱动刷新率配置，重启 Veyra 后生效"), false);
+            }
+        });
+        connect(worker, &QThread::finished, worker, &QObject::deleteLater);
+        worker->start();
+    }
 }
 int QmlPlayerBridge::vrrState() const { return impl_->vrrState; }
 int QmlPlayerBridge::displayHdr() const { return impl_->displayHdr; }

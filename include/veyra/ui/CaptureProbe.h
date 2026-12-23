@@ -12,8 +12,10 @@ struct CaptureProbeResult {
     source::CaptureFormatQueryInfo info;
     bool virtualAudioInstalled = false;
     unsigned surroundMask = 0;
+    int exitCode = 0;
 };
 constexpr int probeEmbeddedAudio = 6, probeSeparateAudio = 7;
+bool writeCaptureProbeFile(const QString& path, const CaptureProbeResult& result);
 int captureProbeMain(int argc, char** argv);
 CaptureProbeResult runCaptureProbe(const QString& executable, int kind, const std::wstring& device,
                                     const std::wstring& preferred = {}, const std::wstring& requested = {});

@@ -185,6 +185,8 @@ private:
 struct OverlayStack {
     GpuOverlayMailbox subtitles;
     GpuOverlayMailbox gameSubHud;
+    // Reference white level (nits) used when compositing sRGB overlays onto HDR targets.
+    std::atomic<float> hdrOverlayNits{203.0f};
 };
 
 } // namespace veyra::engine

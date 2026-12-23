@@ -12,7 +12,9 @@
 #include <algorithm>
 #include <cstdint>
 #include <cwctype>
+#include <filesystem>
 #include <format>
+#include <fstream>
 #include <memory>
 #include <mutex>
 #include <optional>
@@ -35,6 +37,11 @@ namespace veyra::base {
 // without altering global power settings, desktop idle power, or user overrides.
 inline constexpr uint32_t kNvidiaPreferredPstateId = 0x1057EB71u; // PREFERRED_PSTATE_ID
 inline constexpr uint32_t kNvidiaPreferredPstatePreferMax = 0x00000001u; // PREFERRED_PSTATE_PREFER_MAX
+inline constexpr uint32_t kNvidiaVrrModeId = 0x1194F158u; // VRR_MODE_ID
+inline constexpr uint32_t kNvidiaVrrRequestStateId = 0x1094F1F7u; // VRRREQUESTSTATE_ID
+inline constexpr uint32_t kNvidiaVrrAppOverrideId = 0x10A879CFu; // VRR_APP_OVERRIDE_ID ("Monitor Technology")
+inline constexpr uint32_t kNvidiaVrrAppOverrideRequestStateId = 0x10A879ACu; // VRR_APP_OVERRIDE_REQUEST_STATE_ID
+inline constexpr uint32_t kNvidiaVrrAppOverrideFixedRefresh = 0x00000004u; // VRR_APP_OVERRIDE_FIXED_REFRESH
 inline constexpr int kNvidiaDrsAccessDenied = -175;
 
 enum class NvidiaPowerProfileStatus {
@@ -62,13 +69,33 @@ struct NvidiaPowerProfileState {
     bool appLocal = false;
     std::optional<uint32_t> globalValue;
     bool globalLocal = false;
+    // VRR policy alignment (#707): creating a bare DRS profile on G-Sync Compatible
+    // displays causes NVIDIA drivers to engage windowed G-SYNC on the focused window
+    // unless Monitor Technology is pinned to Fixed Refresh while Veyra VRR is off.
+    bool wantVrr = false;
+    std::optional<uint32_t> vrrModeValue;
+    bool vrrModeLocal = false;
+    std::optional<uint32_t> vrrRequestValue;
+    bool vrrRequestLocal = false;
+    std::optional<uint32_t> vrrAppOverrideValue;
+    bool vrrAppOverrideLocal = false;
+    std::optional<uint32_t> vrrAppOverrideRequestValue;
+    bool vrrAppOverrideRequestLocal = false;
+
+    bool vrrProfileConfiguredLocally() const noexcept {
+        return (vrrModeLocal && vrrModeValue == 2u) || (vrrRequestLocal && vrrRequestValue == 2u);
+    }
 };
 
 struct NvidiaPowerProfilePlan {
     NvidiaPowerProfileStatus status = NvidiaPowerProfileStatus::InvalidPath;
     bool createProfile = false;
     bool setPreferMax = false;
-    bool changes() const noexcept { return createProfile || setPreferMax; }
+    bool setFixedRefresh = false;
+    bool clearFixedRefresh = false;
+    bool changes() const noexcept {
+        return createProfile || setPreferMax || setFixedRefresh || clearFixedRefresh;
+    }
 };
 
 struct NvidiaPowerProfileResult {
@@ -86,26 +113,67 @@ struct NvidiaPowerProfileResult {
 
 // Pure policy decision (no I/O, exhaustively unit-tested).
 // Never mutates global/base/predefined/shared/basename profiles and never
-// overwrites an explicit local PREFERRED_PSTATE override set by the user.
+// overwrites an explicit local PREFERRED_PSTATE or non-Veyra VRR_APP_OVERRIDE
+// override set by the user.
 inline NvidiaPowerProfilePlan planNvidiaPowerProfile(const NvidiaPowerProfileState& state) noexcept {
     NvidiaPowerProfilePlan plan;
     if (state.executable.empty() || state.profileName.empty() || state.profileName.size() >= 2048) {
         plan.status = NvidiaPowerProfileStatus::InvalidPath;
         return plan;
     }
-    if (state.exists && state.appLocal && state.appValue.has_value()) {
-        plan.status = (*state.appValue == kNvidiaPreferredPstatePreferMax)
-            ? NvidiaPowerProfileStatus::AlreadyConfigured
-            : NvidiaPowerProfileStatus::UserOverridePreserved;
+    const bool pstateHasLocal = state.exists && state.appLocal && state.appValue.has_value();
+    if (pstateHasLocal && *state.appValue != kNvidiaPreferredPstatePreferMax) {
+        plan.status = NvidiaPowerProfileStatus::UserOverridePreserved;
         return plan;
     }
     if (!state.isolated) {
-        plan.status = NvidiaPowerProfileStatus::SharedProfileSkipped;
+        plan.status = pstateHasLocal
+            ? NvidiaPowerProfileStatus::AlreadyConfigured
+            : NvidiaPowerProfileStatus::SharedProfileSkipped;
+        return plan;
+    }
+
+    const bool needPstate = !pstateHasLocal;
+    const bool allowVrr = state.wantVrr || state.vrrProfileConfiguredLocally();
+    bool needFixedRefresh = false;
+    bool needClearFixedRefresh = false;
+
+    if (!allowVrr) {
+        // Pin Monitor Technology = Fixed Refresh when neither setting carries a user
+        // override away from Fixed Refresh. Also repairs half-baked 2.2.6 profiles
+        // that wrote PREFERRED_PSTATE without VRR_APP_OVERRIDE (#707).
+        const bool userOverrodeApp = state.vrrAppOverrideLocal
+            && state.vrrAppOverrideValue != kNvidiaVrrAppOverrideFixedRefresh;
+        const bool userOverrodeReq = state.vrrAppOverrideRequestLocal
+            && state.vrrAppOverrideRequestValue != kNvidiaVrrAppOverrideFixedRefresh;
+        const bool alreadyFixed = state.vrrAppOverrideLocal
+            && state.vrrAppOverrideValue == kNvidiaVrrAppOverrideFixedRefresh
+            && state.vrrAppOverrideRequestLocal
+            && state.vrrAppOverrideRequestValue == kNvidiaVrrAppOverrideFixedRefresh;
+        if (!userOverrodeApp && !userOverrodeReq && !alreadyFixed) {
+            needFixedRefresh = true;
+        }
+    } else {
+        // User wants VRR in Veyra (or configured NvidiaVrrProfile): remove Fixed Refresh
+        // if Veyra previously wrote it, without touching unrelated user overrides (e.g. ULMB).
+        const bool hasFixedApp = state.vrrAppOverrideLocal
+            && state.vrrAppOverrideValue == kNvidiaVrrAppOverrideFixedRefresh;
+        const bool hasFixedReq = state.vrrAppOverrideRequestLocal
+            && state.vrrAppOverrideRequestValue == kNvidiaVrrAppOverrideFixedRefresh;
+        if (hasFixedApp || hasFixedReq) {
+            needClearFixedRefresh = true;
+        }
+    }
+
+    if (!needPstate && !needFixedRefresh && !needClearFixedRefresh) {
+        plan.status = NvidiaPowerProfileStatus::AlreadyConfigured;
         return plan;
     }
     plan.status = NvidiaPowerProfileStatus::NeedsConfiguration;
     plan.createProfile = !state.exists;
-    plan.setPreferMax = true;
+    plan.setPreferMax = needPstate;
+    plan.setFixedRefresh = needFixedRefresh;
+    plan.clearFixedRefresh = needClearFixedRefresh;
     return plan;
 }
 
@@ -139,17 +207,79 @@ inline std::string nvidiaPreferredPstateDescription(const std::optional<uint32_t
     }
 }
 
+inline std::string nvidiaVrrOverrideDescription(const std::optional<uint32_t>& value, bool local) {
+    if (!value) return "unset";
+    const char* name = "unknown";
+    switch (*value) {
+    case 0u: name = "allow"; break;
+    case 1u: name = "force-off"; break;
+    case 2u: name = "disallow"; break;
+    case 3u: name = "ulmb"; break;
+    case 4u: name = "fixed-refresh"; break;
+    }
+    return std::format("{}({},{})", name, *value, local ? "local" : "inherited");
+}
+
 inline std::string formatNvidiaPowerProfileDiagnostic(const NvidiaPowerProfileResult& result) {
     return std::format(
-        "status={} created={} changed={} isolated={} app={} appLocal={} global={} driverStatus={}",
+        "status={} created={} changed={} isolated={} wantVrr={} app={} appLocal={} global={} vrrOverride={} vrrOverrideReq={} driverStatus={}",
         nvidiaPowerProfileStatusName(result.status),
         result.createdProfile ? 1 : 0,
         result.changed ? 1 : 0,
         result.state.isolated ? 1 : 0,
+        result.state.wantVrr ? 1 : 0,
         nvidiaPreferredPstateDescription(result.state.appValue),
         result.state.appLocal ? 1 : 0,
         nvidiaPreferredPstateDescription(result.state.globalValue),
+        nvidiaVrrOverrideDescription(result.state.vrrAppOverrideValue, result.state.vrrAppOverrideLocal),
+        nvidiaVrrOverrideDescription(result.state.vrrAppOverrideRequestValue, result.state.vrrAppOverrideRequestLocal),
         result.driverStatus);
+}
+
+// Lightweight dependency-free reader for presentation.vrr inside qml-preferences.v1.json,
+// used by the Win32 portable launcher before launching veyra_qml_ui.exe.
+inline bool readSavedVrrPreference(const std::filesystem::path& dataDir) noexcept {
+    if (dataDir.empty()) return false;
+    try {
+        std::ifstream file(dataDir / L"qml-preferences.v1.json", std::ios::binary);
+        if (!file) return false;
+        std::string text;
+        text.resize(262144);
+        file.read(text.data(), static_cast<std::streamsize>(text.size()));
+        text.resize(static_cast<size_t>(file.gcount()));
+        const auto presPos = text.find("\"presentation\"");
+        if (presPos == std::string::npos) return false;
+        const auto braceStart = text.find('{', presPos);
+        if (braceStart == std::string::npos) return false;
+        int depth = 0;
+        bool inString = false;
+        bool escaped = false;
+        size_t braceEnd = std::string::npos;
+        for (size_t i = braceStart; i < text.size(); ++i) {
+            const char ch = text[i];
+            if (inString) {
+                if (escaped) escaped = false;
+                else if (ch == '\\') escaped = true;
+                else if (ch == '"') inString = false;
+                continue;
+            }
+            if (ch == '"') { inString = true; continue; }
+            if (ch == '{') ++depth;
+            else if (ch == '}' && --depth == 0) { braceEnd = i; break; }
+        }
+        if (braceEnd == std::string::npos) return false;
+        const auto block = std::string_view(text).substr(braceStart, braceEnd - braceStart + 1);
+        const auto vrrPos = block.find("\"vrr\"");
+        if (vrrPos == std::string_view::npos) return false;
+        const auto colon = block.find(':', vrrPos + 5);
+        if (colon == std::string_view::npos) return false;
+        size_t val = colon + 1;
+        while (val < block.size() && (block[val] == ' ' || block[val] == '\t' || block[val] == '\r' || block[val] == '\n'))
+            ++val;
+        return block.substr(val, 4) == "true";
+    } catch (...) {
+        return false;
+    }
 }
 
 namespace detail {
@@ -367,8 +497,9 @@ public:
         return true;
     }
 
-    NvidiaPowerProfileState readState(const std::wstring& executablePath) {
+    NvidiaPowerProfileState readState(const std::wstring& executablePath, bool wantVrr) {
         NvidiaPowerProfileState state;
+        state.wantVrr = wantVrr;
         state.executable = normalizeDrsExecutablePath(executablePath);
         if (state.executable.empty()) throw DrsFailure{NvidiaPowerProfileStatus::InvalidPath, 0};
         state.profileName = L"Veyra - " + state.executable;
@@ -402,7 +533,41 @@ public:
         }
         state.appValue = appEntry.value;
         state.appLocal = appEntry.local;
+
+        const auto vrrMode = readDword(profile, kNvidiaVrrModeId);
+        if (!vrrMode.typeMismatch) {
+            state.vrrModeValue = vrrMode.value;
+            state.vrrModeLocal = vrrMode.local;
+        }
+        const auto vrrReq = readDword(profile, kNvidiaVrrRequestStateId);
+        if (!vrrReq.typeMismatch) {
+            state.vrrRequestValue = vrrReq.value;
+            state.vrrRequestLocal = vrrReq.local;
+        }
+        const auto vrrOverride = readDword(profile, kNvidiaVrrAppOverrideId);
+        if (!vrrOverride.typeMismatch) {
+            state.vrrAppOverrideValue = vrrOverride.value;
+            state.vrrAppOverrideLocal = vrrOverride.local;
+        }
+        const auto vrrOverrideReq = readDword(profile, kNvidiaVrrAppOverrideRequestStateId);
+        if (!vrrOverrideReq.typeMismatch) {
+            state.vrrAppOverrideRequestValue = vrrOverrideReq.value;
+            state.vrrAppOverrideRequestLocal = vrrOverrideReq.local;
+        }
         return state;
+    }
+
+    void setDword(DrsU32 settingId, uint32_t value) {
+        auto setting = makeVersionedDrs<DrsSetting>();
+        setting->id = settingId;
+        setting->type = 0u; // NVDRS_DWORD_TYPE
+        setting->current.dword = value;
+        checkDrs(call<DrsHandle, DrsHandle, DrsSetting*>(0x577DD202u, session, profile, setting.get()));
+    }
+
+    void deleteSetting(DrsU32 settingId) {
+        const int code = call<DrsHandle, DrsHandle, DrsU32>(0xE4A26362u, session, profile, settingId);
+        if (code != kDrsSettingNotFound) checkDrs(code);
     }
 
     void applyPlan(const NvidiaPowerProfileState& state, const NvidiaPowerProfilePlan& plan) {
@@ -421,11 +586,18 @@ public:
             checkDrs(call<DrsHandle, DrsHandle, DrsApplication*>(0x4347A9DEu, session, profile, app.get()));
         }
         if (plan.setPreferMax) {
-            auto setting = makeVersionedDrs<DrsSetting>();
-            setting->id = kNvidiaPreferredPstateId;
-            setting->type = 0u; // NVDRS_DWORD_TYPE
-            setting->current.dword = kNvidiaPreferredPstatePreferMax;
-            checkDrs(call<DrsHandle, DrsHandle, DrsSetting*>(0x577DD202u, session, profile, setting.get()));
+            setDword(kNvidiaPreferredPstateId, kNvidiaPreferredPstatePreferMax);
+        }
+        if (plan.setFixedRefresh) {
+            setDword(kNvidiaVrrAppOverrideId, kNvidiaVrrAppOverrideFixedRefresh);
+            setDword(kNvidiaVrrAppOverrideRequestStateId, kNvidiaVrrAppOverrideFixedRefresh);
+        } else if (plan.clearFixedRefresh) {
+            if (state.vrrAppOverrideLocal && state.vrrAppOverrideValue == kNvidiaVrrAppOverrideFixedRefresh) {
+                deleteSetting(kNvidiaVrrAppOverrideId);
+            }
+            if (state.vrrAppOverrideRequestLocal && state.vrrAppOverrideRequestValue == kNvidiaVrrAppOverrideFixedRefresh) {
+                deleteSetting(kNvidiaVrrAppOverrideRequestStateId);
+            }
         }
         checkDrs(call<DrsHandle>(0xFCBC7E14u, session));
     }
@@ -434,12 +606,13 @@ public:
 } // namespace detail
 
 // Read-only DRS inspection (never mutates NVIDIA driver profiles).
-inline NvidiaPowerProfileResult inspectNvidiaPowerProfile(const std::wstring& executablePath) noexcept {
+inline NvidiaPowerProfileResult inspectNvidiaPowerProfile(const std::wstring& executablePath,
+                                                          bool wantVrr = false) noexcept {
     NvidiaPowerProfileResult result;
     const std::lock_guard lock(detail::drsPowerProfileMutex());
     try {
         detail::DrsSession session;
-        result.state = session.readState(executablePath);
+        result.state = session.readState(executablePath, wantVrr);
         const auto plan = planNvidiaPowerProfile(result.state);
         result.status = plan.status;
         return result;
@@ -454,9 +627,11 @@ inline NvidiaPowerProfileResult inspectNvidiaPowerProfile(const std::wstring& ex
 }
 
 // Ensures Veyra's exact executable path has an isolated NVIDIA DRS profile with
-// PREFERRED_PSTATE = PREFER_MAX. Safe to call on non-NVIDIA systems (no-op) and
-// before launching or initializing D3D12 (immediate Launch #1 effect).
-inline NvidiaPowerProfileResult ensureNvidiaPreferMaxPowerProfile(const std::wstring& executablePath) noexcept {
+// PREFERRED_PSTATE = PREFER_MAX and a matching VRR_APP_OVERRIDE policy (#707):
+// Fixed Refresh while Veyra VRR is off (preventing unwanted windowed G-SYNC on
+// G-Sync Compatible panels) and cleared when VRR or NvidiaVrrProfile is active.
+inline NvidiaPowerProfileResult ensureNvidiaPreferMaxPowerProfile(const std::wstring& executablePath,
+                                                                  bool wantVrr = false) noexcept {
     NvidiaPowerProfileResult result;
     if (detail::nvidiaPowerProfileDisabledByEnv()) {
         result.status = NvidiaPowerProfileStatus::DisabledByEnv;
@@ -467,7 +642,7 @@ inline NvidiaPowerProfileResult ensureNvidiaPreferMaxPowerProfile(const std::wst
         NvidiaPowerProfilePlan plan;
         {
             detail::DrsSession session;
-            result.state = session.readState(executablePath);
+            result.state = session.readState(executablePath, wantVrr);
             plan = planNvidiaPowerProfile(result.state);
             result.status = plan.status;
             if (!plan.changes()) return result;
@@ -475,11 +650,13 @@ inline NvidiaPowerProfileResult ensureNvidiaPreferMaxPowerProfile(const std::wst
             result.createdProfile = plan.createProfile;
             result.changed = true;
         }
-        // Verify in a fresh DRS session that the driver persisted our setting.
+        // Verify in a fresh DRS session that the driver persisted our settings.
         detail::DrsSession verify;
-        result.state = verify.readState(executablePath);
+        result.state = verify.readState(executablePath, wantVrr);
+        const auto postPlan = planNvidiaPowerProfile(result.state);
         if (!result.state.exists || !result.state.appLocal
-            || result.state.appValue != kNvidiaPreferredPstatePreferMax) {
+            || result.state.appValue != kNvidiaPreferredPstatePreferMax
+            || postPlan.changes()) {
             result.status = NvidiaPowerProfileStatus::VerificationFailed;
             return result;
         }

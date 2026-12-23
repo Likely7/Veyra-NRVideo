@@ -67,6 +67,12 @@ RowLayout {
             delay: 400
             width: Math.min(360, Math.max(0, light.Window.width - 24))
             text: light.description + (veyra.runStatusHint.length > 0 ? "\n\n" + veyra.runStatusHint : "")
+            background: Rectangle {
+                color: Theme.dialog
+                border.color: Theme.stroke2
+                border.width: 1
+                radius: 6
+            }
             contentItem: Text {
                 text: statusTip.text
                 color: Theme.t1

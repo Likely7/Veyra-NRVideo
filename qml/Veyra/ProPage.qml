@@ -81,7 +81,11 @@ VPage {
     function armBars() { barsSettled = false; barsArmed = false; barsArmTimer.restart() }
     Timer { id: barsArmTimer; interval: 16; onTriggered: { root.barsArmed = true; barsSettleTimer.restart() } }
     Timer { id: barsSettleTimer; interval: 1600; onTriggered: root.barsSettled = true }
-    Component.onCompleted: armBars()
+    Component.onCompleted: {
+        armBars()
+        syncExpandedMetersHeight(true)
+        metersShownStable = root.onboardingActive || pictureSpace >= metersHeight + metersGap + 80
+    }
 
     // M31: switching tabs redraws the tab's cards one after another
     // (pages-pro.js render(true): 460 ms, i*30 ms, y 10).
@@ -719,13 +723,57 @@ VPage {
     readonly property real videoColumnWidth: Math.max(1, root.width - root.inspectorWidth - 14 * 2 - 10)
     // Reserve the network row's three lines up front. A changing download
     // speed must not resize the native preview when the text wraps.
-    readonly property real expandedMetersHeight: Math.max(
-        veyra.networkActive && videoColumnWidth >= 850 ? 230 : 176, stageGrid.implicitHeight + 66)
+    readonly property real metersBaseHeight: veyra.networkActive && videoColumnWidth >= 850 ? 230 : 176
+    readonly property real rawExpandedMetersHeight: Math.max(
+        metersBaseHeight,
+        (showMeters && stageGrid.implicitHeight > 0) ? Math.ceil(stageGrid.implicitHeight + 66) : metersBaseHeight)
+    // Hysteretic expanded meters height + show/hide gate (#548): prevents
+    // transient stage-row changes or boundary layout feedback from oscillating
+    // the video viewport height (e.g. 482 <-> 446 px) and triggering swapchain resizes.
+    property real stableExpandedMetersHeight: 176
+    Timer {
+        id: metersShrinkTimer
+        interval: 600
+        onTriggered: {
+            if (root.showMeters && root.rawExpandedMetersHeight < root.stableExpandedMetersHeight)
+                root.stableExpandedMetersHeight = root.rawExpandedMetersHeight
+            root.updateShowMetersStable()
+        }
+    }
+    function syncExpandedMetersHeight(immediate) {
+        const raw = rawExpandedMetersHeight
+        if (immediate || raw >= stableExpandedMetersHeight) {
+            metersShrinkTimer.stop()
+            if (stableExpandedMetersHeight !== raw) stableExpandedMetersHeight = raw
+        } else if (showMeters) {
+            metersShrinkTimer.restart()
+        }
+    }
+    onRawExpandedMetersHeightChanged: syncExpandedMetersHeight(false)
+    onVideoColumnWidthChanged: syncExpandedMetersHeight(true)
+    onMetersBaseHeightChanged: syncExpandedMetersHeight(true)
+    readonly property real expandedMetersHeight: Math.max(metersBaseHeight, stableExpandedMetersHeight)
     readonly property real compactMetersHeight: 56
     readonly property real metersGap: 12
     readonly property real metersHeight: metersCollapsed ? compactMetersHeight : expandedMetersHeight
     readonly property real pictureSpace: root.height - 14 * 2 - root.topChromeInset - head.height - 10 - transport.height
-    readonly property bool showMeters: root.onboardingActive || pictureSpace >= metersHeight + metersGap + 80
+    property bool metersShownStable: true
+    readonly property real metersShowHysteresis: 24
+    function updateShowMetersStable() {
+        if (root.onboardingActive) {
+            if (!metersShownStable) metersShownStable = true
+            return
+        }
+        const threshold = metersHeight + metersGap + 80
+        const next = metersShownStable
+            ? (pictureSpace >= threshold - metersShowHysteresis)
+            : (pictureSpace >= threshold + metersShowHysteresis)
+        if (metersShownStable !== next) metersShownStable = next
+    }
+    onPictureSpaceChanged: updateShowMetersStable()
+    onMetersHeightChanged: updateShowMetersStable()
+    onOnboardingActiveChanged: updateShowMetersStable()
+    readonly property bool showMeters: root.onboardingActive || metersShownStable
     readonly property real videoCardHeight: Math.max(transport.height + 1,
         pictureSpace + transport.height - (showMeters ? metersHeight + metersGap : 0))
     readonly property rect videoViewport: Qt.rect(14, 14 + root.topChromeInset + head.height + 10,
@@ -1258,7 +1306,11 @@ VPage {
                     FontMetrics { id: stageValueMetrics; font.family: Theme.fontMono; font.pixelSize: 11 }
                     readonly property real stageValueWidth: Math.min(120, Math.ceil(Math.max(stageValueMetrics.advanceWidth("000.0 ms"), stageValueMetrics.advanceWidth(qsTr("未测量")))) + 2)
                     Layout.fillWidth: true
-                    columns: meter2.width - 28 >= 2 * (stageLabelWidth + stageValueWidth + 16) + 16 ? 2 : 1
+                    property int lastVisibleColumns: 2
+                    columns: (meter2.visible && meter2.width > 0)
+                        ? (meter2.width - 28 >= 2 * (stageLabelWidth + stageValueWidth + 16) + 16 ? 2 : 1)
+                        : lastVisibleColumns
+                    onColumnsChanged: if (meter2.visible && meter2.width > 0) lastVisibleColumns = columns
                     columnSpacing: 16
                     rowSpacing: 6
                     flow: GridLayout.TopToBottom

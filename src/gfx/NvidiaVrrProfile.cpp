@@ -16,6 +16,8 @@ using Handle = void*;
 using U = uint32_t;
 constexpr int settingNotFound = -160, executableNotFound = -166;
 constexpr U vsyncModeId = 0x00A879CF; // VSYNCMODE_ID from NVIDIA NvApiDriverSettings.h (MIT)
+constexpr std::array<U, 2> vrrAppOverrideIds{0x10A879CFu, 0x10A879ACu}; // VRR_APP_OVERRIDE[_REQUEST_STATE]_ID
+constexpr U vrrAppOverrideFixedRefresh = 4u;
 
 std::string vsyncDescription(const std::optional<VrrProfileValue>& value) {
     if (!value) return "unset";
@@ -188,9 +190,25 @@ public:
                 checked(call<Handle, Handle, Setting*>(0x577DD202, session, profile, &setting));
             }
         }
-        // Only this one profile and these two IDs have been edited in memory.
+        // When explicitly enabling windowed+fullscreen G-SYNC, clear any Fixed Refresh
+        // override previously placed by Veyra's power profile (#707) so G-SYNC is not blocked.
+        const bool enablingGsync = !plan.removeProfile
+            && ((plan.edits[0] == VrrProfileEdit::Set && plan.values[0] == 2u)
+                || (plan.edits[1] == VrrProfileEdit::Set && plan.values[1] == 2u));
+        bool clearedFixedRefresh = false;
+        if (enablingGsync && profile) {
+            for (const U id : vrrAppOverrideIds) {
+                const auto cur = readDword(profile, id);
+                if (cur && cur->local && cur->value == vrrAppOverrideFixedRefresh) {
+                    const auto code = call<Handle, Handle, U>(0xE4A26362, session, profile, id);
+                    if (code != settingNotFound) checked(code);
+                    clearedFixedRefresh = true;
+                }
+            }
+        }
+        // Only this one profile and these IDs have been edited in memory.
         // Any failure above destroys the session without saving.
-        if (plan.changes()) checked(call<Handle>(0xFCBC7E14, session));
+        if (plan.changes() || clearedFixedRefresh) checked(call<Handle>(0xFCBC7E14, session));
     }
 };
 VrrProfileResult failure(Failure error) { VrrProfileResult r; r.error = error.error; r.driverStatus = error.status; return r; }
