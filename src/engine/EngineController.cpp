@@ -1160,6 +1160,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                     if (worker.joinable()) {
                         pipe.abortOpen();
                         worker.join();
+                        pipe.prepareOpen();
                     }
                 }
                 void start(const std::wstring& url, const std::wstring& hdrs, const std::wstring& userAgent,
@@ -1168,6 +1169,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                     target = url;
                     headers = hdrs;
                     ua = userAgent;
+                    pipe.prepareOpen();
                     worker = std::thread([this, stopFlag] {
                         try {
                             opened = pipe.open(target, stopFlag, headers, ua);
@@ -1187,6 +1189,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                         pipe.abortOpen();
                         worker.join();
                     }
+                    pipe.prepareOpen();
                     opened = false;
                 }
             };

@@ -45,7 +45,11 @@ bool AudioPipeline::open(const std::wstring& path,const std::atomic<bool>* cance
     if(thread_.joinable())return false;
     // Reset stopFlag_ before wiring InputInterrupt: stopThread() leaves stopFlag_ = true,
     // which would otherwise abort avformat_open_input() in 0.1 ms on reopen/reconnect.
+    // Re-check openAborted_ after clearing stopFlag_ (store-load Dekker order) so a
+    // concurrent abortOpen() from ParallelAudioOpener can never be lost before avformat_open_input().
+    if(openAborted_.load())return false;
     stopFlag_.store(false);
+    if(openAborted_.load()){stopFlag_.store(true);return false;}
     damagedSkipCount_=0;readFailureRun_=0;readFailureSince_={};authExpired_.store(false);
     // 上一次播放的缓冲状态不能残留到这一次，否则新音轨一上来就被判成「要暂停」。
     // The previous playback's buffering state must not leak into this one, or the new

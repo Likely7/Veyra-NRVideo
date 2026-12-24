@@ -95,7 +95,8 @@ public:
     bool open(std::shared_ptr<media::DemuxSession> session);
     bool sharedSession() const { return session_ != nullptr; }
     bool networkTarget() const { return networkTarget_; }
-    void abortOpen() { stopFlag_.store(true); }
+    void prepareOpen() { openAborted_.store(false); }
+    void abortOpen() { openAborted_.store(true); stopFlag_.store(true); }
     const std::vector<media::AudioTrack>& tracks() const { return tracks_; }
     int selectedTrack() const { return streamIndex_; }
     uint64_t audioBits(int64_t second) const { return bitrate_.bits(second); }
@@ -305,6 +306,7 @@ private:
     std::condition_variable wake_;
     std::condition_variable seekDoneCv_;
     std::atomic<bool> stopFlag_{false};
+    std::atomic<bool> openAborted_{false};
     std::atomic<bool> paused_{false};
     std::atomic<bool> seekRequested_{false};
     bool seekDone_ = true;
