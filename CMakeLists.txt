@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.24)
 
-project(veyra VERSION 2.2.6 LANGUAGES C CXX)
+project(veyra VERSION 2.2.7 LANGUAGES C CXX)
 
 # The Windows runtime needs the resource compiler; Linux does not have one.
 if(WIN32)
@@ -1600,7 +1600,7 @@ include_directories(${FFMPEG_INCLUDE_DIRS})
 option(VEYRA_BUILD_QT_PROBE "Build the Qt + D3D12 host probe" OFF)
 option(VEYRA_BUILD_QML_UI "Build the QML front end" OFF)
 if(VEYRA_BUILD_QT_PROBE OR VEYRA_BUILD_QML_UI)
-  find_package(Qt6 6.8 QUIET COMPONENTS Core Gui Qml Quick QuickControls2 Widgets Network)
+  find_package(Qt6 6.8 QUIET COMPONENTS Core Gui Qml Quick QuickControls2 Widgets Network ZlibPrivate)
 endif()
 
 # The QML bridge. It is engine code (no QML files), so it compiles into a
@@ -1656,6 +1656,19 @@ if(VEYRA_BUILD_QML_UI AND Qt6_FOUND)
   target_link_libraries(veyra_update_checker
     PUBLIC Qt6::Core Qt6::Gui Qt6::Network veyra_portable_manifest
     PRIVATE OpenSSL::Crypto)
+  add_library(veyra_online_stream STATIC
+    src/media/OnlineStream.cpp
+    include/veyra/media/OnlineStream.h
+    src/media/BilibiliStream.cpp
+    include/veyra/media/BilibiliStream.h
+  )
+  set_target_properties(veyra_online_stream PROPERTIES AUTOMOC ON)
+  target_compile_features(veyra_online_stream PUBLIC cxx_std_20)
+  target_compile_options(veyra_online_stream PRIVATE /utf-8)
+  target_compile_definitions(veyra_online_stream PRIVATE UNICODE _UNICODE WIN32_LEAN_AND_MEAN NOMINMAX)
+  target_include_directories(veyra_online_stream PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
+  target_link_libraries(veyra_online_stream PUBLIC veyra_base Qt6::Core Qt6::Gui Qt6::Network PRIVATE Qt6::ZlibPrivate)
+
   add_library(veyra_qml_bridge STATIC src/ui/QmlExportQueueModel.cpp include/veyra/ui/QmlExportQueueModel.h src/ui/QmlPlayerBridge.cpp src/ui/ThumbnailProvider.cpp
     src/ui/PlaylistModel.cpp include/veyra/ui/PlaylistModel.h
     src/ui/LiveTranslation.cpp src/ui/LiveTranslation.h
@@ -1695,6 +1708,9 @@ if(VEYRA_BUILD_QML_UI AND Qt6_FOUND)
     src/ui/bridge/Export.cpp
     src/ui/bridge/Subtitles.cpp
     src/ui/bridge/Playback.cpp
+    src/ui/bridge/OnlineStream.cpp
+    src/ui/DanmakuOverlay.cpp
+    include/veyra/ui/DanmakuOverlay.h
     src/ui/bridge/M3uImport.cpp
     src/ui/bridge/Enhancement.cpp
     src/ui/bridge/Chain.cpp
@@ -1725,7 +1741,7 @@ if(VEYRA_BUILD_QML_UI AND Qt6_FOUND)
   target_compile_options(veyra_ui_i18n PRIVATE /utf-8)
   target_include_directories(veyra_ui_i18n PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
   target_link_libraries(veyra_ui_i18n PUBLIC veyra_base Qt6::Core)
-  target_link_libraries(veyra_qml_bridge PUBLIC veyra_ui_i18n veyra_update_checker)
+  target_link_libraries(veyra_qml_bridge PUBLIC veyra_ui_i18n veyra_update_checker veyra_online_stream)
   add_executable(veyra_playback_server_tests tests/unit/PlaybackServerTests.cpp src/ui/bridge/PlaybackServer.cpp include/veyra/ui/PlaybackServer.h)
   set_target_properties(veyra_playback_server_tests PROPERTIES AUTOMOC ON)
   target_compile_features(veyra_playback_server_tests PRIVATE cxx_std_20)
@@ -1796,6 +1812,18 @@ if(VEYRA_BUILD_QML_UI AND Qt6_FOUND)
   target_link_libraries(veyra_playlist_tests PRIVATE Qt6::Core veyra_base)
   find_package(Qt6 COMPONENTS Test)
   if(TARGET Qt6::Test)
+    add_executable(veyra_online_stream_tests
+      tests/unit/OnlineStreamTests.cpp
+      src/ui/DanmakuOverlay.cpp
+      include/veyra/ui/DanmakuOverlay.h
+    )
+    set_target_properties(veyra_online_stream_tests PROPERTIES AUTOMOC ON)
+    target_compile_features(veyra_online_stream_tests PRIVATE cxx_std_20)
+    target_compile_options(veyra_online_stream_tests PRIVATE /utf-8)
+    target_compile_definitions(veyra_online_stream_tests PRIVATE UNICODE _UNICODE WIN32_LEAN_AND_MEAN NOMINMAX)
+    target_include_directories(veyra_online_stream_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include)
+    target_link_libraries(veyra_online_stream_tests PRIVATE veyra_online_stream Qt6::Test Qt6::ZlibPrivate)
+    add_test(NAME veyra_online_stream COMMAND veyra_online_stream_tests)
     add_executable(veyra_live_translation_tests tests/integration/LiveTranslationTests.cpp)
     target_compile_features(veyra_live_translation_tests PRIVATE cxx_std_20)
     target_compile_options(veyra_live_translation_tests PRIVATE /utf-8)

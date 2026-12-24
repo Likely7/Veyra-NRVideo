@@ -294,6 +294,32 @@ QtObject {
     property var rifeDownload: ({ready: false, downloading: false, progress: 0, status: ""})
     function downloadRife() {}
     function cancelRifeDownload() {}
+    property var onlineStreamState: ({active: false, resolving: false, resolveStatus: "", platform: "", platformLabel: "", sourceUrl: "", title: "", author: "", isLive: false, qualityIndex: 0, qualityLabel: "", qualityBadge: "", qualities: [], notice: "", hasDanmaku: false})
+    property var bilibiliAuth: ({loggedIn: false, username: "", uid: "", isVip: false, vipLabel: "", qrActive: false, qrState: "idle", qrImage: "", qrMessage: ""})
+    property var onlineResolverTools: ({rootDir: "", ytdlpInstalled: false, ytdlpPath: "", ytdlpManaged: false, ytdlpCustom: "", denoInstalled: false, denoPath: "", denoManaged: false, denoCustom: "", streamlinkInstalled: false, streamlinkPath: "", streamlinkManaged: false, streamlinkCustom: "", allReady: false, busy: false, percent: 0, status: ""})
+    property bool danmakuEnabled: true
+    property int selectedOnlineQualityIndex: -1
+    property int onlineSettingsOpened: 0
+    property int onlineResolveCanceled: 0
+    function classifyOnlineUrl(url) {
+        const s = String(url || "").trim()
+        if (s.indexOf("bilibili.com/video/BV") >= 0) return {supported: true, platform: "bilibili", platformLabel: "B站视频", hint: "支持原生直连增强播放", isLive: false, needsResolver: false, needsBiliLogin: true}
+        if (s.indexOf("youtube.com/watch") >= 0 || s.indexOf("youtu.be/") >= 0) return {supported: true, platform: "youtube", platformLabel: "YouTube", hint: "支持直连增强播放", isLive: false, needsResolver: false, needsBiliLogin: false}
+        if (s.indexOf("twitch.tv/") >= 0) return {supported: true, platform: "twitch", platformLabel: "Twitch 直播", hint: "支持低延迟直连增强播放", isLive: true, needsResolver: false, needsBiliLogin: false}
+        return {supported: false}
+    }
+    function openNetworkAddress(url) { return String(url || "").trim().length > 0 }
+    function cancelOnlineResolve() { onlineResolveCanceled += 1 }
+    function selectOnlineQuality(idx) { selectedOnlineQualityIndex = idx; return true }
+    function startBilibiliQrLogin() {}
+    function cancelBilibiliQrLogin() {}
+    function logoutBilibili() {}
+    function refreshOnlineResolverTools() {}
+    function installOnlineResolverTools() {}
+    function cancelOnlineResolverInstall() {}
+    function chooseOnlineToolPath(id) {}
+    function clearOnlineToolPath(id) {}
+    function openOnlineSettings() { onlineSettingsOpened += 1 }
 })qml", QUrl());
         auto* model = snapshot.create(engine->rootContext());
         if (!model) qFatal("Cannot create explicit component snapshot: %s", qPrintable(snapshot.errorString()));

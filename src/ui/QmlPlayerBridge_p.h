@@ -12,6 +12,9 @@
 #include "veyra/gfx/NvidiaVrr.h"
 #include "veyra/pipeline/AmdNrProvider.h"
 #include "veyra/media/NetworkInput.h"
+#include "veyra/media/OnlineStream.h"
+#include "veyra/media/BilibiliStream.h"
+#include "veyra/ui/DanmakuOverlay.h"
 #include "veyra/media/FormatBadgeWindow.h"
 #include "veyra/ngx/DlssgLite.h"
 #include "veyra/RuntimePaths.h"
@@ -43,6 +46,7 @@
 #include <QNetworkAccessManager>
 #include <QNetworkReply>
 #include <QPointer>
+#include <QProcess>
 #include <QFileInfo>
 #include <QDesktopServices>
 #include <QStandardPaths>
@@ -405,6 +409,41 @@ struct QmlPlayerBridge::Impl {
     QPointer<QNetworkReply> m3uReply;
     uint64_t m3uFetchGen = 0;
     bool m3uBusy = false;
+    // --- online streaming (Bilibili / YouTube / Twitch) ---
+    std::unique_ptr<media::BilibiliClient> biliClient;
+    std::unique_ptr<media::TwitchChatClient> twitchChat;
+    media::OnlineAuthState onlineAuth;
+    QString biliQrState, biliQrImage, biliQrMessage;
+    bool onlineResolving = false;
+    QString onlineResolveStatus;
+    uint64_t onlineResolveGen = 0;
+    media::OnlineStreamResult onlineActiveStream;
+    QString onlineSourcePageUrl;
+    QStringList onlinePendingSubFiles;
+    DanmakuScheduler danmakuScheduler;
+    DanmakuOverlayRenderer danmakuRenderer;
+    QElapsedTimer danmakuClock;
+    int64_t danmakuLastPublishMs = -1;
+    bool danmakuPublished = false;
+    QProcess* ytDlpProcess = nullptr;
+    HANDLE ytDlpJob = nullptr;
+    QProcess* streamlinkProbeProcess = nullptr;
+    HANDLE streamlinkProbeJob = nullptr;
+    QProcess* streamlinkRelayProcess = nullptr;
+    HANDLE streamlinkRelayJob = nullptr;
+    QTimer* streamlinkReadyTimer = nullptr;
+    quint16 streamlinkRelayPort = 0;
+    QNetworkAccessManager* onlineSubNam = nullptr;
+    QNetworkAccessManager* onlineToolNam = nullptr;
+    QPointer<QNetworkReply> onlineToolReply;
+    QProcess* onlineToolExtract = nullptr;
+    HANDLE onlineToolExtractJob = nullptr;
+    bool onlineToolsBusy = false;
+    bool onlineToolsCancel = false;
+    int onlineToolsPercent = 0;
+    QString onlineToolsStatus;
+    uint64_t onlineToolsGen = 0;
+    QVariantMap onlineToolsCache;
     // --- subtitles (ported from the Win32 shell, same semantics) ---
     std::unique_ptr<engine::SubtitleLoader> subLoader;
     // Embedded-subtitle scan of a file on a server (#48): reads only while playback has its own

@@ -1,10 +1,13 @@
 #include "veyra/engine/EngineController.h"
+#include "veyra/media/BilibiliStream.h"
+#include "veyra/media/OnlineStream.h"
 #include "veyra/ui/PlaylistModel.h"
 #include "veyra/ui/NetworkHistory.h"
 #include "veyra/ui/PlayerUiFacade.h"
 #include "veyra/ui/QmlPlayerBridge.h"
 #include <QApplication>
 #include <QDir>
+#include <QElapsedTimer>
 #include <QDragEnterEvent>
 #include <QDropEvent>
 #include <QDragMoveEvent>
@@ -157,11 +160,288 @@ int runM3uE2e(const QString& profile, const QString& iptvUrl, const QString& hls
     std::printf("%s m3u e2e checks=%d failures=%d\n", failures ? "FAIL" : "PASS", assertions, failures);
     return failures ? 1 : 0;
 }
+
+int runOnlineStreamE2e(const QString& profile, const QString& videoV1Url, const QString& audioV1Url,
+                       const QString& videoV2Url, const QString& audioV2Url, const QString& bccFilePath) {
+    if (!QDir::isAbsolutePath(profile)) return 2;
+    QDir().mkpath(profile);
+    QWindow video;
+    video.resize(320, 180);
+    video.show();
+    check(QTest::qWaitForWindowExposed(&video), "online e2e video surface exposed");
+
+    veyra::engine::EngineController engine;
+    veyra::ui::QmlPlayerBridge bridge(engine, std::filesystem::path(profile.toStdWString()));
+    bridge.attachVideoWindow(video.winId());
+    bridge.setMuted(true);
+    bridge.setPreference("decode", "software");
+
+    // Convert mock Bilibili BCC subtitle JSON into SRT under <profile>/subs/
+    QFile bccFile(bccFilePath);
+    check(bccFile.open(QIODevice::ReadOnly), "open mock Bilibili BCC subtitle fixture");
+    const QString srtText = veyra::media::convertBilibiliBccToSrt(bccFile.readAll());
+    check(srtText.contains(QStringLiteral("00:00:00,000 --> 00:00:04,000")), "BCC->SRT conversion valid");
+    QDir().mkpath(profile + QStringLiteral("/subs"));
+    const QString srtPath = profile + QStringLiteral("/subs/e2e-zh.srt");
+    {
+        QFile out(srtPath);
+        check(out.open(QIODevice::WriteOnly), "write converted SRT file");
+        out.write(srtText.toUtf8());
+    }
+
+    const QString canonicalPage = QStringLiteral("https://www.bilibili.com/video/BV1xx411c7mD");
+    veyra::media::OnlineStreamResult stream;
+    stream.ok = true;
+    stream.platform = veyra::media::OnlineStreamPlatform::BilibiliVideo;
+    stream.sourcePageUrl = canonicalPage;
+    stream.resolvedPageUrl = canonicalPage;
+    stream.title = QStringLiteral("Online E2E DASH Test");
+    stream.author = QStringLiteral("TestUploader");
+    stream.durationSeconds = 4.0;
+    stream.requestHeaders = QStringLiteral("Referer: https://www.bilibili.com/\r\n");
+    stream.userAgent = veyra::media::bilibiliDefaultUserAgent();
+
+    veyra::media::OnlineQualityOption q0;
+    q0.id = QStringLiteral("bili-120-avc");
+    q0.label = QStringLiteral("1080P60");
+    q0.badge = QStringLiteral("1080P60");
+    q0.width = 640;
+    q0.height = 360;
+    q0.fps = 30.0;
+    q0.videoUrl = videoV1Url;
+    q0.audioUrl = audioV1Url;
+    q0.qn = 116;
+    stream.qualities.append(q0);
+
+    veyra::media::OnlineSubtitleOption sub;
+    sub.language = QStringLiteral("zh-CN");
+    sub.label = QStringLiteral("中文");
+    sub.format = QStringLiteral("srt");
+    sub.localPath = srtPath;
+    stream.subtitles.append(sub);
+
+    auto refreshHits = std::make_shared<std::atomic<int>>(0);
+    auto refreshCb = std::make_shared<veyra::media::StreamRefreshCallback>(
+        [refreshHits, videoV2Url, audioV2Url](int httpStatus, int64_t) -> std::optional<veyra::media::RefreshedStreamUrls> {
+            refreshHits->fetch_add(1, std::memory_order_relaxed);
+            veyra::media::RefreshedStreamUrls out;
+            out.videoUrl = std::wstring(reinterpret_cast<const wchar_t*>(videoV2Url.utf16()), size_t(videoV2Url.size()));
+            out.audioUrl = std::wstring(reinterpret_cast<const wchar_t*>(audioV2Url.utf16()), size_t(audioV2Url.size()));
+            out.requestHeaders = L"Referer: https://www.bilibili.com/\r\n";
+            const QString ua = veyra::media::bilibiliDefaultUserAgent();
+            out.userAgent = std::wstring(reinterpret_cast<const wchar_t*>(ua.utf16()), size_t(ua.size()));
+            std::printf("INFO online-e2e refreshCallback fired httpStatus=%d count=%d\n",
+                        httpStatus, refreshHits->load());
+            return out;
+        });
+
+    const uint64_t prevSession = engine.snapshot().sessionId;
+    check(bridge.openResolvedOnlineStream(stream, -1.0, refreshCb),
+          "openResolvedOnlineStream accepts separate DASH video+audio with Referer");
+
+    // 1. Wait for >= 10 real presented frames via D3D12 + audio track active
+    check(QTest::qWaitFor([&] {
+        const auto snap = engine.snapshot();
+        return snap.sessionId != prevSession && snap.metrics.flow.counters.realPresented >= 10 && !snap.failed;
+    }, 15000), "separate DASH video+audio stream with Referer presents >= 10 D3D12 frames");
+
+    const auto snap1 = engine.snapshot();
+    check(snap1.audioAvailable, "separate DASH audio stream opened cleanly");
+    check(bridge.sourceName().contains(QStringLiteral("Online E2E DASH Test")), "sourceName shows online title");
+    check(bridge.onlineStreamState().value(QStringLiteral("active")).toBool(), "onlineStreamState.active is true");
+
+    // 2. Verify BCC->SRT external subtitle loaded AFTER refreshSubtitles()
+    check(QTest::qWaitFor([&] {
+        return bridge.subtitleTracks().size() >= 1 && bridge.subtitlePrimary() >= 0;
+    }, 8000), "resolved BCC->SRT subtitle loaded after refreshSubtitles()");
+
+    // 3. Push a danmaku item and verify Layer 2 post-VFG danmaku overlay publishes to engine
+    veyra::media::DanmakuItem dm;
+    dm.progressMs = int64_t(bridge.position() * 1000.0);
+    dm.mode = 1;
+    dm.colorRgb = 0xFFFFFFu;
+    dm.text = QStringLiteral("E2E 后置弹幕测试");
+    bridge.pushDanmakuItem(dm);
+    check(QTest::qWaitFor([&] {
+        return engine.displayOverlays().danmakuChat.serial() > 0;
+    }, 4000), "post-VFG Layer 2 danmaku overlay published non-zero serial");
+
+    // 4. Verify Recent history stores canonical page URL (NOT ephemeral CDN /v1/ URL!)
+    check(QTest::qWaitFor([&] {
+        const auto rec = bridge.recentFiles();
+        return !rec.isEmpty() && rec.first().toMap().value(QStringLiteral("path")).toString() == canonicalPage;
+    }, 4000), "recentFiles records canonical sourcePageUrl rather than ephemeral CDN URL");
+
+    // 5. Seek to trigger HTTP 403 signed-URL expiry on /v1/video.mp4 -> RefreshCallback -> swap to /v2/
+    const uint64_t framesBeforeSeek = engine.snapshot().metrics.flow.counters.realPresented;
+    bridge.seekTo(2.0);
+    check(QTest::qWaitFor([&] {
+        return refreshHits->load(std::memory_order_relaxed) >= 1;
+    }, 12000), "HTTP 403 expiry triggered RefreshCallback");
+    check(QTest::qWaitFor([&] {
+        const auto snap = engine.snapshot();
+        return !snap.failed && snap.metrics.flow.counters.realPresented >= framesBeforeSeek + 8;
+    }, 12000), "playback recovered seamlessly onto /v2/ URLs and presented additional frames");
+
+    bridge.stopPlayback();
+    check(!bridge.onlineStreamState().value(QStringLiteral("active")).toBool(), "stopPlayback clears onlineStreamState");
+    std::printf("%s online e2e checks=%d failures=%d refreshHits=%d\n",
+                failures ? "FAIL" : "PASS", assertions, failures, refreshHits->load());
+    return failures ? 1 : 0;
+}
+
+int runInstallOnlineTools(const QString& profile) {
+    if (!QDir::isAbsolutePath(profile)) return 2;
+    QDir().mkpath(profile);
+    veyra::engine::EngineController engine;
+    veyra::ui::QmlPlayerBridge bridge(engine, std::filesystem::path(profile.toStdWString()));
+    QObject::connect(&bridge, &veyra::ui::QmlPlayerBridge::notice,
+                     [](const QString& text, bool isError) {
+                         std::printf("[notice err=%d] %s\n", isError ? 1 : 0, text.toUtf8().constData());
+                         std::fflush(stdout);
+                     });
+    QObject::connect(&bridge, &veyra::ui::QmlPlayerBridge::onlineToolsChanged, [&] {
+        const auto tools = bridge.onlineResolverTools();
+        std::printf("[tools busy=%d pct=%d] %s\n",
+                    tools.value(QStringLiteral("busy")).toBool() ? 1 : 0,
+                    tools.value(QStringLiteral("percent")).toInt(),
+                    tools.value(QStringLiteral("status")).toString().toUtf8().constData());
+        std::fflush(stdout);
+    });
+    bridge.installOnlineResolverTools();
+    QTest::qWaitFor([&] {
+        return !bridge.onlineResolverTools().value(QStringLiteral("busy")).toBool();
+    }, 180000);
+    bridge.refreshOnlineResolverTools();
+    const auto tools = bridge.onlineResolverTools();
+    const bool ytOk = tools.value(QStringLiteral("ytdlpInstalled")).toBool();
+    const bool denoOk = tools.value(QStringLiteral("denoInstalled")).toBool();
+    const bool slOk = tools.value(QStringLiteral("streamlinkInstalled")).toBool();
+    std::printf("TOOLS_RESULT ytdlp=%d (%s) deno=%d (%s) streamlink=%d (%s) status=%s\n",
+                ytOk ? 1 : 0, tools.value(QStringLiteral("ytdlpPath")).toString().toUtf8().constData(),
+                denoOk ? 1 : 0, tools.value(QStringLiteral("denoPath")).toString().toUtf8().constData(),
+                slOk ? 1 : 0, tools.value(QStringLiteral("streamlinkPath")).toString().toUtf8().constData(),
+                tools.value(QStringLiteral("status")).toString().toUtf8().constData());
+    std::fflush(stdout);
+    return (ytOk && denoOk && slOk) ? 0 : 1;
+}
+
+int runLiveOnlineVfg(const QString& profile, const QString& url, bool expectDanmaku) {
+    if (!QDir::isAbsolutePath(profile) || url.isEmpty()) return 2;
+    QDir().mkpath(profile);
+
+    QWindow video;
+    video.resize(1280, 720);
+    video.show();
+    if (!QTest::qWaitForWindowExposed(&video, 5000)) {
+        std::printf("FAIL live-online-vfg window expose failed\n");
+        return 1;
+    }
+
+    veyra::engine::EngineController engine;
+    veyra::ui::QmlPlayerBridge bridge(engine, std::filesystem::path(profile.toStdWString()));
+    bridge.attachVideoWindow(video.winId());
+    bridge.setMuted(true);
+    bridge.setPreference(QStringLiteral("decode"), QStringLiteral("auto"));
+    bridge.setFgBackendName(QStringLiteral("vfg"));
+    bridge.setVfgPerfOptimized(true);
+    bridge.setFgMultiplier(2);
+    bridge.setFgEnabled(true);
+
+    QObject::connect(&bridge, &veyra::ui::QmlPlayerBridge::notice,
+                     [](const QString& text, bool isError) {
+                         std::printf("[notice err=%d] %s\n", isError ? 1 : 0, text.toUtf8().constData());
+                         std::fflush(stdout);
+                     });
+    QObject::connect(&bridge, &veyra::ui::QmlPlayerBridge::onlineStreamChanged, [&] {
+        const auto st = bridge.onlineStreamState();
+        std::printf("[online active=%d resolving=%d live=%d quality=%s status=%s title=%s]\n",
+                    st.value(QStringLiteral("active")).toBool() ? 1 : 0,
+                    st.value(QStringLiteral("resolving")).toBool() ? 1 : 0,
+                    st.value(QStringLiteral("isLive")).toBool() ? 1 : 0,
+                    st.value(QStringLiteral("qualityLabel")).toString().toUtf8().constData(),
+                    st.value(QStringLiteral("resolveStatus")).toString().toUtf8().constData(),
+                    st.value(QStringLiteral("title")).toString().toUtf8().constData());
+        std::fflush(stdout);
+    });
+
+    const uint64_t prevSession = engine.snapshot().sessionId;
+    const bool accepted = bridge.openNetworkAddress(url);
+    std::printf("[openNetworkAddress accepted=%d url=%s]\n", accepted ? 1 : 0, url.toUtf8().constData());
+    std::fflush(stdout);
+
+    QElapsedTimer totalTimer;
+    totalTimer.start();
+    QElapsedTimer playTimer;
+    bool firstFrameSeen = false;
+    uint64_t peakDanmakuSerial = 0;
+
+    while (totalTimer.elapsed() < 60000) {
+        QTest::qWait(100);
+        const auto snap = engine.snapshot();
+        const uint64_t curDm = engine.displayOverlays().danmakuChat.serial();
+        if (curDm > peakDanmakuSerial) peakDanmakuSerial = curDm;
+        if (snap.sessionId != prevSession && snap.failed) break;
+        if (!firstFrameSeen && snap.sessionId != prevSession && snap.metrics.flow.counters.realPresented >= 1) {
+            firstFrameSeen = true;
+            playTimer.start();
+        }
+        if (firstFrameSeen && playTimer.elapsed() >= 6000) break;
+    }
+
+    const auto snap = engine.snapshot();
+    const auto st = bridge.onlineStreamState();
+    const uint64_t realPresented = snap.metrics.flow.counters.realPresented;
+    const uint64_t generatedPresented = snap.metrics.flow.counters.generatedPresented;
+    const bool audioAvailable = snap.audioAvailable;
+    const bool fgActive = snap.fgActive;
+    const uint32_t sourceWidth = snap.metrics.resolution.source.width;
+    const uint32_t sourceHeight = snap.metrics.resolution.source.height;
+    const double sourceFps = snap.nominalSourceFps > 0.0 ? snap.nominalSourceFps : bridge.sourceFps();
+    const double submitFps = snap.metrics.flow.presentSubmitFps > 0.0
+        ? snap.metrics.flow.presentSubmitFps : bridge.submitFps();
+    const uint64_t danmakuSerial = std::max(peakDanmakuSerial, engine.displayOverlays().danmakuChat.serial());
+    const bool failed = snap.failed || !firstFrameSeen;
+
+    bridge.stopPlayback();
+    QTest::qWait(1000);
+
+    std::printf(
+        "LIVE_RESULT ok=%d realPresented=%llu generatedPresented=%llu audioAvailable=%d fgActive=%d "
+        "source=%ux%u sourceFps=%.2f submitFps=%.2f danmakuSerial=%llu expectDanmaku=%d "
+        "active=%d isLive=%d failed=%d quality=\"%s\" title=\"%s\"\n",
+        (realPresented >= 15 && generatedPresented >= 10 && !failed && (!expectDanmaku || danmakuSerial > 0)) ? 1 : 0,
+        static_cast<unsigned long long>(realPresented),
+        static_cast<unsigned long long>(generatedPresented),
+        audioAvailable ? 1 : 0,
+        fgActive ? 1 : 0,
+        sourceWidth, sourceHeight,
+        sourceFps, submitFps,
+        static_cast<unsigned long long>(danmakuSerial),
+        expectDanmaku ? 1 : 0,
+        st.value(QStringLiteral("active")).toBool() ? 1 : 0,
+        st.value(QStringLiteral("isLive")).toBool() ? 1 : 0,
+        failed ? 1 : 0,
+        st.value(QStringLiteral("qualityLabel")).toString().toUtf8().constData(),
+        st.value(QStringLiteral("title")).toString().toUtf8().constData());
+    std::fflush(stdout);
+
+    const bool passed = realPresented >= 15 && generatedPresented >= 10 && !failed &&
+        (!expectDanmaku || danmakuSerial > 0);
+    return passed ? 0 : 1;
+}
 }
 int main(int argc, char** argv) {
     const bool replay = argc == 4 && QByteArray(argv[2]) == "--network-replay";
     const bool m3uE2e = argc == 5 && QByteArray(argv[2]) == "--m3u-e2e";
-    if (argc != 2 && !replay && !m3uE2e) return 2;
+    const bool onlineE2e = argc == 8 && QByteArray(argv[2]) == "--online-e2e";
+    const bool installToolsFlagFirst = argc == 3 && QByteArray(argv[1]) == "--install-online-tools";
+    const bool installToolsProfileFirst = argc == 3 && QByteArray(argv[2]) == "--install-online-tools";
+    const bool liveVfgFlagFirst = argc == 5 && QByteArray(argv[1]) == "--live-online-vfg";
+    const bool liveVfgProfileFirst = argc == 5 && QByteArray(argv[2]) == "--live-online-vfg";
+    const bool installTools = installToolsFlagFirst || installToolsProfileFirst;
+    const bool liveVfg = liveVfgFlagFirst || liveVfgProfileFirst;
+    if (argc != 2 && !replay && !m3uE2e && !onlineE2e && !installTools && !liveVfg) return 2;
     // Disable the application's background update poll for the isolated test.
     char disableUpdate[] = "--portable-update-probe";
     char* appArgs[] = {argv[0], argv[1], disableUpdate, nullptr};
@@ -169,8 +449,23 @@ int main(int argc, char** argv) {
     QApplication app(appArgCount, appArgs);
     qInstallMessageHandler(messages);
     const auto path = QString::fromLocal8Bit(argv[1]);
+    if (installTools) {
+        const QString profileDir = QString::fromLocal8Bit(installToolsFlagFirst ? argv[2] : argv[1]);
+        return runInstallOnlineTools(profileDir);
+    }
+    if (liveVfg) {
+        const QString profileDir = QString::fromLocal8Bit(liveVfgFlagFirst ? argv[2] : argv[1]);
+        const QString url = QString::fromLocal8Bit(argv[3]);
+        const bool expectDanmaku = QByteArray(argv[4]) == "1";
+        return runLiveOnlineVfg(profileDir, url, expectDanmaku);
+    }
     if (replay) return replayNetworkHistory(path, QString::fromLocal8Bit(argv[3]));
     if (m3uE2e) return runM3uE2e(path, QString::fromLocal8Bit(argv[3]), QString::fromLocal8Bit(argv[4]));
+    if (onlineE2e) {
+        return runOnlineStreamE2e(path, QString::fromLocal8Bit(argv[3]), QString::fromLocal8Bit(argv[4]),
+                                  QString::fromLocal8Bit(argv[5]), QString::fromLocal8Bit(argv[6]),
+                                  QString::fromLocal8Bit(argv[7]));
+    }
     if (!QDir::isAbsolutePath(path) || QFileInfo::exists(path)) return 2;
     QDir().mkpath(path);
     for (int i = 1; i <= 12; ++i) { QFile f(path + QString("/file%1.mp4").arg(i)); f.open(QIODevice::WriteOnly); f.write("metadata fixture"); }

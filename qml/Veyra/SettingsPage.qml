@@ -26,13 +26,14 @@ VPage {
     onSectionChanged: {
         capturingKey = ""
         if (settingsBodyScroll) settingsBodyScroll.contentY = settingsBodyScroll.originY
+        if (section === "online" && typeof veyra.refreshOnlineResolverTools === "function") veyra.refreshOnlineResolverTools()
         if (section === "ps5") veyra.ps5Load()
         if (section === "xbox") veyra.xbox?.load()
         // M32: the section's groups redraw one after another (pages-b.js
         // render(true): 480 ms, i*40 ms, y 12).
         Qt.callLater(() => stagger(sectionColumns[section] || null))
     }
-    readonly property var sectionColumns: ({ look: secLook, window: secWindow, play: secPlay, record: secRecord, sub: secSub, gamesub: secGameSub, audio: secAudio, perf: secPerf, compat: secCompat, ps5: secPs5, xbox: secXbox, keys: secKeys, comp: secComp, about: secAbout, sponsor: secSponsor })
+    readonly property var sectionColumns: ({ look: secLook, window: secWindow, play: secPlay, online: secOnline, record: secRecord, sub: secSub, gamesub: secGameSub, audio: secAudio, perf: secPerf, compat: secCompat, ps5: secPs5, xbox: secXbox, keys: secKeys, comp: secComp, about: secAbout, sponsor: secSponsor })
     readonly property var portableUpdate: veyra.updates.portable
     Component { id: staggerComp; VRise.Stagger {} }
     function stagger(col) {
@@ -50,6 +51,7 @@ VPage {
         { id: "look",   label: qsTr("外观"), icon: "palette" },
         { id: "window", label: qsTr("启动与窗口"), icon: "appwin" },
         { id: "play",   label: qsTr("播放与解码"), icon: "play" },
+        { id: "online", label: qsTr("在线视频平台"), icon: "globe" },
         { id: "record", label: qsTr("录制与摄像机"), icon: "video" },
         { id: "sub",    label: qsTr("字幕与翻译"), icon: "type" },
         { id: "gamesub", label: qsTr("游戏字幕增强"), icon: "cc" },
@@ -597,6 +599,317 @@ VPage {
                                 spacing: 6
                                 VButton { text: qsTr("打开"); ghost: true; onClicked: veyra.openScreenshotDirectory() }
                                 VButton { objectName: "set-shotdir"; text: qsTr("更改…"); onClicked: veyra.chooseScreenshotDirectory() }
+                            }
+                        }
+                    }
+                }
+
+                // --- 在线视频平台（B站 / YouTube / Twitch） ---
+                ColumnLayout {
+                    id: secOnline
+                    objectName: "sec-online"
+                    Layout.fillWidth: true
+                    spacing: 12
+                    visible: root.section === "online"
+                    readonly property var bili: veyra.bilibiliAuth || ({})
+                    readonly property var tools: veyra.onlineResolverTools || ({})
+                    VH1 { text: qsTr("在线视频平台（B站 / YouTube / Twitch）") }
+                    Text {
+                        text: qsTr("粘贴链接或通过浏览器插件一键发送到 Veyra，直接进入原生 D3D12 实时画质增强（NR / 超分 / 补帧 / HDR / 字幕 / 弹幕）。仅用于在线增强播放，不提供离线下载。")
+                        color: Theme.t2
+                        font.family: Theme.fontUi
+                        font.pixelSize: Theme.fsBody
+                        Layout.fillWidth: true
+                        wrapMode: Text.WordWrap
+                    }
+
+                    VEyebrow { text: qsTr("B站（Bilibili）扫码登录") }
+                    VGroup {
+                        objectName: "online-bili-group"
+                        VRow {
+                            label: secOnline.bili.loggedIn
+                                ? qsTr("当前账号：%1").arg(secOnline.bili.username || secOnline.bili.uid || "")
+                                : qsTr("B站官方网页扫码登录")
+                            hint: secOnline.bili.loggedIn
+                                ? qsTr("登录凭据已通过 Windows DPAPI 本机加密存储，可解锁 1080P60 / 4K / HDR / 杜比视界直连增强。")
+                                : qsTr("未登录时 B站仅提供 480P 画质；使用哔哩哔哩手机端扫码可解锁高画质与大会员流。")
+                            RowLayout {
+                                spacing: 8
+                                VTag {
+                                    visible: !!secOnline.bili.isVip
+                                    kind: "acc"
+                                    text: secOnline.bili.vipLabel || qsTr("大会员")
+                                }
+                                VButton {
+                                    objectName: "online-bili-qr-start"
+                                    visible: !secOnline.bili.loggedIn && !secOnline.bili.qrActive
+                                    primary: true
+                                    iconName: "scan"
+                                    text: qsTr("扫码登录")
+                                    onClicked: if (typeof veyra.startBilibiliQrLogin === "function") veyra.startBilibiliQrLogin()
+                                }
+                                VButton {
+                                    objectName: "online-bili-qr-cancel"
+                                    visible: !!secOnline.bili.qrActive
+                                    ghost: true
+                                    text: qsTr("取消扫码")
+                                    onClicked: if (typeof veyra.cancelBilibiliQrLogin === "function") veyra.cancelBilibiliQrLogin()
+                                }
+                                VButton {
+                                    objectName: "online-bili-logout"
+                                    visible: !!secOnline.bili.loggedIn
+                                    ghost: true
+                                    text: qsTr("退出登录")
+                                    onClicked: if (typeof veyra.logoutBilibili === "function") veyra.logoutBilibili()
+                                }
+                            }
+                        }
+                        RowLayout {
+                            visible: !!secOnline.bili.qrActive || !!(secOnline.bili.qrImage && secOnline.bili.qrImage.length > 0)
+                            Layout.fillWidth: true
+                            Layout.margins: 12
+                            spacing: 16
+                            Rectangle {
+                                implicitWidth: 164
+                                implicitHeight: 164
+                                radius: 10
+                                color: "#FFFFFF"
+                                border.width: 1
+                                border.color: Theme.stroke
+                                Image {
+                                    objectName: "online-bili-qr-image"
+                                    anchors.fill: parent
+                                    anchors.margins: 8
+                                    smooth: false
+                                    fillMode: Image.PreserveAspectFit
+                                    source: secOnline.bili.qrImage || ""
+                                }
+                                VSpinner {
+                                    anchors.centerIn: parent
+                                    visible: !(secOnline.bili.qrImage && secOnline.bili.qrImage.length > 0)
+                                }
+                            }
+                            ColumnLayout {
+                                Layout.fillWidth: true
+                                spacing: 6
+                                Text {
+                                    objectName: "online-bili-qr-status"
+                                    Layout.fillWidth: true
+                                    text: secOnline.bili.qrMessage || qsTr("正在生成登录二维码…")
+                                    color: Theme.t1
+                                    font.family: Theme.fontUi
+                                    font.pixelSize: Theme.fsBody
+                                    font.weight: Font.Medium
+                                    wrapMode: Text.WordWrap
+                                }
+                                Text {
+                                    Layout.fillWidth: true
+                                    text: qsTr("打开手机哔哩哔哩 App 扫一扫确认登录。凭据仅保存在本机用户目录，不会上传第三方服务器。")
+                                    color: Theme.t3
+                                    font.family: Theme.fontUi
+                                    font.pixelSize: Theme.fsSmall
+                                    wrapMode: Text.WordWrap
+                                }
+                            }
+                        }
+                    }
+
+                    VEyebrow { text: qsTr("YouTube / Twitch 解析组件"); Layout.topMargin: 4 }
+                    VGroup {
+                        objectName: "online-tools-group"
+                        VRow {
+                            label: qsTr("一键安装 / 更新组件")
+                            hint: secOnline.tools.busy
+                                ? (secOnline.tools.status || qsTr("正在下载安装…"))
+                                : (secOnline.tools.status || qsTr("自动安装 yt-dlp（目录版）+ Deno + Streamlink 便携版，支持国内镜像回退与 SHA-256 校验。"))
+                            RowLayout {
+                                spacing: 8
+                                VButton {
+                                    objectName: "online-tools-install"
+                                    primary: true
+                                    enabled: !secOnline.tools.busy
+                                    text: secOnline.tools.allReady ? qsTr("检查并更新组件") : qsTr("一键安装组件")
+                                    onClicked: if (typeof veyra.installOnlineResolverTools === "function") veyra.installOnlineResolverTools()
+                                }
+                                VButton {
+                                    objectName: "online-tools-cancel"
+                                    visible: !!secOnline.tools.busy
+                                    ghost: true
+                                    text: qsTr("取消")
+                                    onClicked: if (typeof veyra.cancelOnlineResolverInstall === "function") veyra.cancelOnlineResolverInstall()
+                                }
+                            }
+                        }
+                        VRow {
+                            label: "yt-dlp (onedir)"
+                            hint: secOnline.tools.ytdlpInstalled
+                                ? secOnline.tools.ytdlpPath
+                                : qsTr("未安装 · 用于 YouTube / Twitch 点播与字幕解析")
+                            RowLayout {
+                                spacing: 6
+                                VTag {
+                                    kind: secOnline.tools.ytdlpInstalled ? "ok" : ""
+                                    text: secOnline.tools.ytdlpInstalled ? qsTr("已就绪") : qsTr("未安装")
+                                }
+                                VButton {
+                                    ghost: true
+                                    text: qsTr("指定路径…")
+                                    onClicked: if (typeof veyra.chooseOnlineToolPath === "function") veyra.chooseOnlineToolPath("ytdlp")
+                                }
+                                VButton {
+                                    visible: !!(secOnline.tools.ytdlpCustom && secOnline.tools.ytdlpCustom.length > 0)
+                                    ghost: true
+                                    text: qsTr("清除")
+                                    onClicked: if (typeof veyra.clearOnlineToolPath === "function") veyra.clearOnlineToolPath("ytdlp")
+                                }
+                            }
+                        }
+                        VRow {
+                            label: "Deno"
+                            hint: secOnline.tools.denoInstalled
+                                ? secOnline.tools.denoPath
+                                : qsTr("未安装 · yt-dlp 解析 YouTube 签名所需的 JS 运行时")
+                            RowLayout {
+                                spacing: 6
+                                VTag {
+                                    kind: secOnline.tools.denoInstalled ? "ok" : ""
+                                    text: secOnline.tools.denoInstalled ? qsTr("已就绪") : qsTr("未安装")
+                                }
+                                VButton {
+                                    ghost: true
+                                    text: qsTr("指定路径…")
+                                    onClicked: if (typeof veyra.chooseOnlineToolPath === "function") veyra.chooseOnlineToolPath("deno")
+                                }
+                                VButton {
+                                    visible: !!(secOnline.tools.denoCustom && secOnline.tools.denoCustom.length > 0)
+                                    ghost: true
+                                    text: qsTr("清除")
+                                    onClicked: if (typeof veyra.clearOnlineToolPath === "function") veyra.clearOnlineToolPath("deno")
+                                }
+                            }
+                        }
+                        VRow {
+                            label: "Streamlink"
+                            hint: secOnline.tools.streamlinkInstalled
+                                ? secOnline.tools.streamlinkPath
+                                : qsTr("未安装 · 用于 Twitch 低延迟直播中继播放")
+                            RowLayout {
+                                spacing: 6
+                                VTag {
+                                    kind: secOnline.tools.streamlinkInstalled ? "ok" : ""
+                                    text: secOnline.tools.streamlinkInstalled ? qsTr("已就绪") : qsTr("未安装")
+                                }
+                                VButton {
+                                    ghost: true
+                                    text: qsTr("指定路径…")
+                                    onClicked: if (typeof veyra.chooseOnlineToolPath === "function") veyra.chooseOnlineToolPath("streamlink")
+                                }
+                                VButton {
+                                    visible: !!(secOnline.tools.streamlinkCustom && secOnline.tools.streamlinkCustom.length > 0)
+                                    ghost: true
+                                    text: qsTr("清除")
+                                    onClicked: if (typeof veyra.clearOnlineToolPath === "function") veyra.clearOnlineToolPath("streamlink")
+                                }
+                            }
+                        }
+                    }
+
+                    VEyebrow { text: qsTr("YouTube 身份验证（可选）"); Layout.topMargin: 4 }
+                    VGroup {
+                        objectName: "online-yt-auth-group"
+                        VRow {
+                            label: qsTr("验证方式")
+                            hint: qsTr("默认匿名解析，无需登录；如需播放会员/年龄限制内容，可选 Firefox 或手动导出的 Netscape cookies.txt。Chrome/Edge 因 Windows App-Bound Encryption 限制不支持直接读取 Cookie。")
+                            VSeg {
+                                objectName: "set-online-yt-auth"
+                                options: [
+                                    { id: "anonymous", label: qsTr("匿名（默认）") },
+                                    { id: "firefox", label: "Firefox" },
+                                    { id: "cookies_file", label: "cookies.txt" }
+                                ]
+                                current: veyra.preferences.onlineYtAuthMode || "anonymous"
+                                onPicked: id => veyra.setPreference("onlineYtAuthMode", id)
+                            }
+                        }
+                        VRow {
+                            visible: (veyra.preferences.onlineYtAuthMode || "anonymous") === "cookies_file"
+                            label: qsTr("Cookies 文件")
+                            hint: (veyra.preferences.onlineYtCookiesPath || "").length > 0
+                                ? veyra.preferences.onlineYtCookiesPath
+                                : qsTr("尚未选择 Netscape 格式 cookies.txt 文件")
+                            RowLayout {
+                                spacing: 6
+                                VButton {
+                                    text: qsTr("选择文件…")
+                                    onClicked: if (typeof veyra.chooseOnlineToolPath === "function") veyra.chooseOnlineToolPath("cookies")
+                                }
+                                VButton {
+                                    visible: (veyra.preferences.onlineYtCookiesPath || "").length > 0
+                                    ghost: true
+                                    text: qsTr("清除")
+                                    onClicked: if (typeof veyra.clearOnlineToolPath === "function") veyra.clearOnlineToolPath("cookies")
+                                }
+                            }
+                        }
+                        VRow {
+                            label: qsTr("高级 Extractor 参数")
+                            hint: qsTr("可选，透传给 yt-dlp 的 --extractor-args（例如自定义 PO Token）")
+                            DialogHost.VTextField {
+                                objectName: "set-online-yt-extractor-args"
+                                implicitWidth: 260
+                                placeholder: "youtube:po_token=…"
+                                text: veyra.preferences.onlineYtExtractorArgs || ""
+                                onEdited: veyra.setPreference("onlineYtExtractorArgs", text)
+                            }
+                        }
+                    }
+
+                    VEyebrow { text: qsTr("弹幕与实时聊天（后置 VFG 渲染）"); Layout.topMargin: 4 }
+                    VGroup {
+                        objectName: "online-danmaku-group"
+                        VRow {
+                            label: qsTr("显示弹幕与实时聊天")
+                            hint: qsTr("在补帧与增强之后直接通过 D3D12 合成，不影响补帧 1% Low 且支持 HDR 线性混合。")
+                            VSwitch {
+                                objectName: "set-danmaku-enabled"
+                                checked: veyra.danmakuEnabled !== false
+                                onToggled: v => veyra.danmakuEnabled = v
+                            }
+                        }
+                        VRow {
+                            label: qsTr("弹幕不透明度")
+                            value: Math.round(danmakuOpacitySlider.value) + "%"
+                            VSlider {
+                                id: danmakuOpacitySlider
+                                objectName: "set-danmaku-opacity"
+                                from: 20; to: 100; stepSize: 5
+                                value: Number(veyra.preferences.danmakuOpacity !== undefined ? veyra.preferences.danmakuOpacity : 85)
+                                onMoved: v => veyra.setPreference("danmakuOpacity", Math.round(v))
+                            }
+                        }
+                        VRow {
+                            label: qsTr("显示区域")
+                            hint: qsTr("控制滚动弹幕最多占用的屏幕高度比例")
+                            VSeg {
+                                objectName: "set-danmaku-area"
+                                options: [
+                                    { id: "25", label: qsTr("1/4 屏") },
+                                    { id: "50", label: qsTr("半屏") },
+                                    { id: "100", label: qsTr("全屏") }
+                                ]
+                                current: String(veyra.preferences.danmakuArea !== undefined ? veyra.preferences.danmakuArea : 50)
+                                onPicked: id => veyra.setPreference("danmakuArea", Number(id))
+                            }
+                        }
+                        VRow {
+                            label: qsTr("滚动速度")
+                            value: (Number(danmakuSpeedSlider.value) / 100).toFixed(1) + "×"
+                            VSlider {
+                                id: danmakuSpeedSlider
+                                objectName: "set-danmaku-speed"
+                                from: 70; to: 150; stepSize: 10
+                                value: Number(veyra.preferences.danmakuSpeed !== undefined ? veyra.preferences.danmakuSpeed : 100)
+                                onMoved: v => veyra.setPreference("danmakuSpeed", Math.round(v))
                             }
                         }
                     }

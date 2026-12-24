@@ -1042,6 +1042,27 @@ VPage {
                     ToolTip.visible: barHover.hovered
                     ToolTip.text: barBtn.tip
                 }
+                VButton {
+                    id: proOnlineQualityButton
+                    objectName: "pro-online-quality"
+                    readonly property var onlineState: veyra.onlineStreamState || ({})
+                    visible: !!(onlineState.active && onlineState.qualities && onlineState.qualities.length > 0)
+                    ghost: true
+                    text: onlineState.qualityBadge || onlineState.qualityLabel || qsTr("清晰度")
+                    trailingIcon: "down"
+                    tip: qsTr("切换在线清晰度 / HDR")
+                    onClicked: proOnlineQualityMenu.openAt(proOnlineQualityButton, "up")
+                }
+                BarButton {
+                    id: proDanmakuButton
+                    objectName: "pro-danmaku-toggle"
+                    readonly property var onlineState: veyra.onlineStreamState || ({})
+                    visible: !!(onlineState.active && onlineState.hasDanmaku)
+                    glyph: "type"
+                    highlighted: veyra.danmakuEnabled === true
+                    tip: veyra.danmakuEnabled === true ? qsTr("弹幕 / 实时聊天：开（点击关闭）") : qsTr("弹幕 / 实时聊天：关（点击开启）")
+                    onTapped: veyra.danmakuEnabled = !veyra.danmakuEnabled
+                }
                 BarButton {
                     id: proCcButton
                     objectName: "pro-subtitles"
@@ -3068,6 +3089,22 @@ VPage {
 
     // The pill's 字幕 / 音轨 menus, for the video bar's buttons.
     VMenu {
+        id: proOnlineQualityMenu
+        objectName: "pro-online-quality-menu"
+        title: qsTr("在线清晰度")
+        items: ((veyra.onlineStreamState && veyra.onlineStreamState.qualities) || []).map(q => ({
+            label: q.label || q.badge || "",
+            note: [q.videoCodec, q.audioCodec].filter(Boolean).join(" · "),
+            tag: q.dolbyVision ? "DoVi" : (q.hdr ? "HDR" : ""),
+            checked: q.selected === true,
+            qIndex: q.index
+        }))
+        onPicked: (i, o) => {
+            if (o.qIndex !== undefined && typeof veyra.selectOnlineQuality === "function")
+                veyra.selectOnlineQuality(o.qIndex)
+        }
+    }
+    VMenu {
         id: proCcMenu
         objectName: "pro-subtitle-menu"
         title: qsTr("字幕")
@@ -3076,12 +3113,16 @@ VPage {
                                                      disabled: !t.usable, checked: t.index === veyra.subtitlePrimary })))
             .concat([{ label: qsTr("加载外部字幕…"), icon: "import", act: "load" },
                      { sep: true }]))
+            .concat(veyra.onlineStreamState && veyra.onlineStreamState.active && veyra.onlineStreamState.hasDanmaku
+                ? [{ label: qsTr("弹幕 / 实时聊天"), checked: veyra.danmakuEnabled === true, act: "danmaku" }]
+                : [])
             .concat([{ label: qsTr("游戏字幕增强"), note: veyra.gameSubStatus || veyra.gameSubDatabaseName,
                          checked: veyra.gameSubEnabled, act: "gamesub" },
                      { label: qsTr("字幕设置…"), note: qsTr("字体、字号、描边、位置、延时"), icon: "type", act: "dlg" },
                      { label: qsTr("实时翻译设置…"), icon: "type", act: "translation" }])
         onPicked: (i, o) => {
             if (o.act === "load") veyra.loadSubtitleDialog()
+            else if (o.act === "danmaku") veyra.danmakuEnabled = !veyra.danmakuEnabled
             else if (o.act === "gamesub") veyra.gameSubEnabled = !veyra.gameSubEnabled
             else if (o.act === "dlg") root.requestDialog("subtitle")
             else if (o.act === "translation") root.requestDialog("translation")

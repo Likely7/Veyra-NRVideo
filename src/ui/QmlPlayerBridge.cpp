@@ -113,6 +113,7 @@ QmlPlayerBridge::QmlPlayerBridge(engine::EngineController& engine, std::filesyst
     // The compute GPU decides which effects exist, so it is settled before
     // anything below samples the capabilities or restores the saved chain.
     impl_->loadPrefs();
+    setupOnlineStream();
     impl_->restoreExportPreferences();
     applySavedGamepadButtonMap();
     gameSub_->setTraditionalChinese(i18n::current() == QLatin1String("zh-TW"));
@@ -636,6 +637,7 @@ QmlPlayerBridge::QmlPlayerBridge(engine::EngineController& engine, std::filesyst
         }
         updateMaskOverlay();
         tickSubtitles();
+        tickOnlineStream();
         tickImageBatch();
         tickCapture();
         tickPs5();
@@ -1033,6 +1035,7 @@ QmlPlayerBridge::QmlPlayerBridge(engine::EngineController& engine, std::filesyst
 QObject* QmlPlayerBridge::liveTranslation() const { return liveTranslation_; }
 
 QmlPlayerBridge::~QmlPlayerBridge() {
+    teardownOnlineStream();
     ++impl_->m3uFetchGen;
     if (impl_->m3uReply) {
         impl_->m3uReply->disconnect(this);
@@ -1051,8 +1054,10 @@ QmlPlayerBridge::~QmlPlayerBridge() {
     impl_->captureSubtitleRasterizer.clearCache();
     impl_->engine.displayOverlays().subtitles.publish({});
     impl_->engine.displayOverlays().gameSubHud.publish({});
+    impl_->engine.displayOverlays().danmakuChat.publish({});
     impl_->engine.captureOverlays().subtitles.publish({});
     impl_->engine.captureOverlays().gameSubHud.publish({});
+    impl_->engine.captureOverlays().danmakuChat.publish({});
 #if defined(VEYRA_ENABLE_REMOTEPLAY) || defined(VEYRA_ENABLE_MOONLIGHT)
     impl_->streamInput->releasePs5();
     impl_->streamInput->capture(false);

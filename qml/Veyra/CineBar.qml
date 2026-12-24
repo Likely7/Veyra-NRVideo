@@ -31,8 +31,9 @@ Rectangle {
         && veyra.playlist && veyra.playlist.count > 1 && veyra.playlist.currentIndex >= 0
     // Set by FullscreenBar so upward menus stay within the floating window headroom.
     property real menuBottomLimit: -1
-    readonly property bool menuOpen: presetMenu.visible || ccMenu.visible || audioMenu.visible
+    readonly property bool menuOpen: presetMenu.visible || onlineQualityMenu.visible || ccMenu.visible || audioMenu.visible
                                   || loadMenu.visible || moreMenu.visible || playbackRate.menuOpen
+    readonly property var onlineState: veyra.onlineStreamState || ({})
     readonly property bool hovered: barHover.hovered
     readonly property bool compact: width < 680
     readonly property bool narrowWorkspace: width < 520
@@ -745,6 +746,49 @@ Rectangle {
                     }
                 }
 
+                // Slim 26px online quality/HDR selector when playing Bilibili / YouTube / Twitch
+                Rectangle {
+                    id: onlineQualityPill
+                    objectName: "cine-online-quality"
+                    visible: bar.width >= 480 && !!(bar.onlineState && bar.onlineState.active
+                        && bar.onlineState.qualities && bar.onlineState.qualities.length > 0)
+                    implicitWidth: onlineQualityRow.implicitWidth + 14
+                    implicitHeight: 26
+                    radius: 13
+                    color: onlineQualityHover.hovered ? Theme.tint(Theme.light ? 0.10 : 0.11) : Theme.tint(Theme.light ? 0.05 : 0.06)
+                    border.width: 1
+                    border.color: Theme.accent
+                    RowLayout {
+                        id: onlineQualityRow
+                        anchors.centerIn: parent
+                        spacing: 4
+                        Text {
+                            Layout.maximumWidth: 80
+                            text: (bar.onlineState && (bar.onlineState.qualityBadge || bar.onlineState.qualityLabel)) || qsTr("清晰度")
+                            elide: Text.ElideRight
+                            color: Theme.t1
+                            font.family: Theme.fontUi
+                            font.pixelSize: 11
+                            font.weight: Font.Medium
+                        }
+                        VIcon { name: "down"; size: 11; color: Theme.t2 }
+                    }
+                    HoverHandler { id: onlineQualityHover; cursorShape: Qt.PointingHandCursor }
+                    ToolTip.visible: onlineQualityHover.hovered && !bar.menuOpen
+                    ToolTip.text: qsTr("切换在线清晰度 / HDR")
+                    TapHandler { gesturePolicy: TapHandler.WithinBounds; onTapped: onlineQualityMenu.openAt(onlineQualityPill, "up") }
+                }
+
+                // Online danmaku / live chat quick toggle
+                BarIconBtn {
+                    objectName: "cine-danmaku-toggle"
+                    visible: !!(bar.onlineState && bar.onlineState.active && bar.onlineState.hasDanmaku)
+                    glyph: "type"
+                    tip: veyra.danmakuEnabled ? qsTr("弹幕 / 实时聊天：开（点击关闭）") : qsTr("弹幕 / 实时聊天：关（点击开启）")
+                    active: veyra.danmakuEnabled === true
+                    onTapped: veyra.danmakuEnabled = !veyra.danmakuEnabled
+                }
+
                 // Slim 26px preset capsule with live engine state dot
                 Rectangle {
                     id: presetPill
@@ -857,6 +901,24 @@ Rectangle {
     }
 
     VMenu {
+        id: onlineQualityMenu
+        objectName: "cine-online-quality-menu"
+        aboveLimit: bar.menuBottomLimit
+        title: qsTr("在线清晰度")
+        items: ((bar.onlineState && bar.onlineState.qualities) || []).map(q => ({
+            label: q.label || q.badge || "",
+            note: [q.videoCodec, q.audioCodec].filter(Boolean).join(" · "),
+            tag: q.dolbyVision ? "DoVi" : (q.hdr ? "HDR" : ""),
+            checked: q.selected === true,
+            qIndex: q.index
+        }))
+        onPicked: (i, o) => {
+            if (o.qIndex !== undefined && typeof veyra.selectOnlineQuality === "function")
+                veyra.selectOnlineQuality(o.qIndex)
+        }
+    }
+
+    VMenu {
         id: ccMenu
         aboveLimit: bar.menuBottomLimit
         title: qsTr("字幕")
@@ -865,12 +927,16 @@ Rectangle {
                                                      disabled: !t.usable, checked: t.index === veyra.subtitlePrimary })))
             .concat([{ label: qsTr("加载外部字幕…"), icon: "import", act: "load" },
                      { sep: true }]))
+            .concat(bar.onlineState && bar.onlineState.active && bar.onlineState.hasDanmaku
+                ? [{ label: qsTr("弹幕 / 实时聊天"), checked: veyra.danmakuEnabled === true, act: "danmaku" }]
+                : [])
             .concat([{ label: qsTr("游戏字幕增强"), note: veyra.gameSubStatus || veyra.gameSubDatabaseName,
                          checked: veyra.gameSubEnabled === true, act: "gamesub" },
                      { label: qsTr("字幕设置…"), note: qsTr("字体、字号、描边、位置、延时"), icon: "type", act: "dlg" },
                      { label: qsTr("实时翻译设置…"), note: qsTr("语音 / 画面文字实时翻译"), icon: "type", act: "translation" }])
         onPicked: (i, o) => {
             if (o.act === "load") veyra.loadSubtitleDialog()
+            else if (o.act === "danmaku") veyra.danmakuEnabled = !veyra.danmakuEnabled
             else if (o.act === "gamesub") veyra.gameSubEnabled = !veyra.gameSubEnabled
             else if (o.act === "dlg") bar.requestDialog("subtitle")
             else if (o.act === "translation") bar.requestDialog("translation")
