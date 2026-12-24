@@ -2813,6 +2813,11 @@ bool VfgAmdDmlBackend::refreshInputRegion(ID3D12GraphicsCommandList* list,
         list->ResourceBarrier(1, &b);
         p.inputStates[parity] = D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE;
     }
+    // Invalidate cached Native DirectML High endpoint preprocess/stem features so the
+    // next capture/generate recomputes optical flow from the refreshed input texture.
+    p.highImgValid[parity] = false;
+    p.highStemValid[parity] = false;
+    p.backboneValid = false;
     return true;
 }
 

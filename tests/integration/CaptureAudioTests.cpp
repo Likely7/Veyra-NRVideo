@@ -442,7 +442,8 @@ int main(int argc,char** argv){
     auto phase=[&](unsigned mode,int offset,double delay,double expectedComp,double expectedSkew,double commonInputMs=0,double maxSkewError=28){
         audio.setSync(mode,offset);double error=0;unsigned samples=0;bool boundedPhase=true;
         double maxIngressLateMs=0;unsigned catchUpCallbacks=0;
-        const unsigned steps=delay>500?300:150;
+        // Let the renderer re-anchor after a large delay change before measuring skew.
+        const unsigned steps=delay>=160?300:150;
         for(unsigned j=0;j<steps;++j,++sequence){
             const auto due=start+std::chrono::milliseconds(sequence*10);pacer.until(due);
             const double late=std::chrono::duration<double,std::milli>(Clock::now()-due).count();
@@ -455,7 +456,7 @@ int main(int argc,char** argv){
             if(j>steps-80&&s.running&&s.skewMs){error+=std::abs(*s.skewMs-expectedSkew);++samples;}
         }
         const auto s=audio.snapshot();const bool pass=samples>=60&&error/samples<maxSkewError&&std::abs(s.compensationMs-expectedComp)<15&&boundedPhase&&s.overflows==0;
-        std::cout<<(pass?"PASS ":"FAIL ")<<"capture phase mode="<<mode<<" delay="<<delay<<" commonInputMs="<<commonInputMs<<" compensation="<<s.compensationMs<<" meanSkewError="<<(samples?error/samples:-1)<<" resets="<<s.resets<<" queueMs="<<s.bufferedMs<<" endpointMs="<<s.endpointBufferedMs<<" underruns="<<s.underruns<<" correctionPpm="<<s.driftCorrectionPpm<<" maxIngressLateMs="<<maxIngressLateMs<<" catchUpCallbacks="<<catchUpCallbacks<<'\n';return pass;
+        std::cout<<(pass?"PASS ":"FAIL ")<<"capture phase mode="<<mode<<" delay="<<delay<<" commonInputMs="<<commonInputMs<<" compensation="<<s.compensationMs<<" samples="<<samples<<" meanSkewError="<<(samples?error/samples:-1)<<" resets="<<s.resets<<" queueMs="<<s.bufferedMs<<" endpointMs="<<s.endpointBufferedMs<<" underruns="<<s.underruns<<" correctionPpm="<<s.driftCorrectionPpm<<" maxIngressLateMs="<<maxIngressLateMs<<" catchUpCallbacks="<<catchUpCallbacks<<'\n';return pass;
     };
     ok=phase(0,0,160,160,0)&&ok;
     ok=phase(0,0,400,400,0)&&ok;
