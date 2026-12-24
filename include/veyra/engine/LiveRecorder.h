@@ -64,6 +64,7 @@ struct RecordingStatus {
     bool failed=false;           // the last recording stopped on an error
     bool finishing=false;        // a file is still being finished in the background
     std::wstring path;           // the file being written, or the last one finished
+    std::wstring savedPath;      // the most recently finished file (even while a rollover segment is active)
     std::wstring error;          // why the last recording failed
     std::wstring encoder;        // e.g. "NVIDIA NVENC H.264"
     std::wstring note;           // stop reason or a new-file note, for the interface

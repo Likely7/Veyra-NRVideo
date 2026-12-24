@@ -618,6 +618,7 @@ struct LiveRecorder::Segment final : sink::RecordingAudioSink, MicrophoneSink {
     std::atomic<uint64_t> cfrRepeated{0},cfrDropped{0};
 
     // Encoder thread.
+    std::shared_ptr<Segment> previousSegment;   // retiring segment to wait on only if NVENC session-limit hits
     std::thread encoderThread;
     std::mutex jobMutex;
     std::condition_variable jobCv;
@@ -1130,6 +1131,7 @@ struct LiveRecorder::Segment final : sink::RecordingAudioSink, MicrophoneSink {
     }
     void encoderMain(){
         if(nvenc)encodeNvenc();else encodeMediaFoundation();
+        previousSegment.reset();
         encoderReady=false;closing=true;
         // Failed inputs may still be used by the presentation queue. Leave
         // their fence references for done() to check before releasing memory.
@@ -1143,14 +1145,31 @@ struct LiveRecorder::Segment final : sink::RecordingAudioSink, MicrophoneSink {
         config.width=width;config.height=height;config.hevc=hevc;config.hdr=hdrMode!=0;config.fps=fps;config.bitrateMbps=bitrateMbps;
         config.multipass=multipass;config.psychoAq=psychoAq;
         std::vector<ID3D12Resource*> inputs;for(auto& slot:slots)inputs.push_back(slot.nv12.Get());
-        bool opened=encoder.open(device.Get(),config,inputs);
-        if(!opened&&(config.multipass||config.psychoAq)){
-            // The tuning first: a GPU that refuses two-pass or AQ still records with the rest.
-            veyra::log::warn("live-recorder",std::format("encoder tuning refused ({}); encoding without two-pass and AQ",utf8(encoder.lastError())));
-            encoder.close();
-            config.multipass=0;config.psychoAq=false;
-            opened=encoder.open(device.Get(),config,inputs);
+        auto tryOpen=[&]{
+            sink::NvencLiveEncoder::Config attempt=config;
+            bool ok=encoder.open(device.Get(),attempt,inputs);
+            if(!ok&&(attempt.multipass||attempt.psychoAq)){
+                // The tuning first: a GPU that refuses two-pass or AQ still records with the rest.
+                veyra::log::warn("live-recorder",std::format("encoder tuning refused ({}); encoding without two-pass and AQ",utf8(encoder.lastError())));
+                encoder.close();
+                attempt.multipass=0;attempt.psychoAq=false;
+                ok=encoder.open(device.Get(),attempt,inputs);
+            }
+            if(ok){config.multipass=attempt.multipass;config.psychoAq=attempt.psychoAq;}
+            return ok;
+        };
+        bool opened=tryOpen();
+        if(!opened&&previousSegment){
+            const auto waitEnd=std::chrono::steady_clock::now()+std::chrono::milliseconds(2000);
+            while(!previousSegment->encoderFinished.load()&&std::chrono::steady_clock::now()<waitEnd)
+                std::this_thread::sleep_for(std::chrono::milliseconds(10));
+            if(previousSegment->encoderFinished.load()){
+                veyra::log::info("live-recorder","previous segment encoder finished; retrying NVENC session open");
+                encoder.close();
+                opened=tryOpen();
+            }
         }
+        previousSegment.reset();
         if(!opened){fail(L"NVENC 无法开始录制："+encoder.lastError());return;}
         if(multipass||psychoAq)veyra::log::info("live-recorder",std::format("encoder tuning multipass={} psychoAq={} applied={}",multipass,psychoAq,config.multipass||config.psychoAq));
         publishHeaders(encoder.headers(),encoder.describe());
@@ -1614,7 +1633,8 @@ struct LiveRecorder::State {
                 if(segment->savedFiles.load()){path=segment->filePath(true);saved+=segment->savedFiles.load();}
             }
             if(segment->failed.load()&&error.empty()){failed=true;error=segment->errorText();}
-            if(const auto text=segment->noteText();!text.empty())note=text;
+            if(!replayMode)note=segment->noteText();
+            else if(const auto text=segment->noteText();!text.empty())note=text;
             it=finishing.erase(it);
         }
         if(frozen&&current&&current->replay&&current->replay->coverage().seconds*1e6>=double(current->replay->keepUs())-1e5)frozen.reset();
@@ -1725,7 +1745,7 @@ RecordingStatus LiveRecorder::status() const{
     out.active=s.armed;out.failed=s.failed;out.finishing=!s.finishing.empty();
     out.paused=out.active&&s.timeline.paused();
     out.error=s.error;out.note=s.note;out.files=s.files;out.started=s.started;out.saved=s.saved;
-    out.frames=s.framesBase;out.dropped=s.droppedBase;out.path=s.path;out.encoder=s.encoder;out.audio=s.audioTrack;
+    out.frames=s.framesBase;out.dropped=s.droppedBase;out.path=s.path;out.savedPath=s.path;out.encoder=s.encoder;out.audio=s.audioTrack;
     if(s.current){
         if(!s.replayMode){out.path=s.current->filePath(false);out.files+=s.current->extraFiles.load();}
         out.frames+=s.current->frames.load();out.dropped+=s.current->dropped.load();
@@ -1870,7 +1890,10 @@ bool LiveRecorder::record(ID3D12GraphicsCommandList* list,const Frame& frame){
     }
     if(s.current&&!s.current->matches(frame)){
         s.reap();
-        if(!s.replayMode&&s.finishing.size()>=2){
+        size_t activeFinishing=0;
+        for(const auto& seg:s.finishing)
+            if(!seg->encoderFinished.load()||!seg->writerFinished.load())++activeFinishing;
+        if(!s.replayMode&&(activeFinishing>=2||s.finishing.size()>=8)){
             s.armed=false;s.failed=true;s.error=L"录制文件仍在保存，已停止录制以避免积压";
             s.retire(s.current,{});s.current.reset();return false;
         }
@@ -1924,6 +1947,8 @@ bool LiveRecorder::record(ID3D12GraphicsCommandList* list,const Frame& frame){
             segment->splitAfterUs=int64_t(s.settings.splitSeconds)*1000000;
             segment->splitAfterBytes=s.settings.splitBytes;
         }
+        if(!s.finishing.empty()&&!s.finishing.back()->encoderFinished.load())
+            segment->previousSegment=s.finishing.back();
         std::wstring reason;
         if(!segment->create(reason))return fail(reason);
         s.current=segment;++s.files;++s.nextNumber;s.audioTrack=segment->audio;

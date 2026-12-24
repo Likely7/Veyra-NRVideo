@@ -783,7 +783,7 @@ struct QmlPlayerBridge::Impl {
     bool lastRecActive = false, lastRecPaused = false, lastRecFailed = false, lastRecFinishing = false, lastRecAudio = false, lastRecMic = false;
     uint64_t lastRecFrames = 0, lastRecDropped = 0, lastRecSaved = 0;
     int lastRecFiles = 0, lastRecQuarterSec = -1;
-    std::wstring lastRecPath, lastRecError, lastRecNote, lastRecEncoder;
+    std::wstring lastRecPath, lastRecSavedPath, lastRecError, lastRecNote, lastRecEncoder;
     bool hasLastVirtualCam = false;
     bool lastVcActive = false, lastVcInstalled = false, lastVcFailed = false, lastVcSysInstalled = false, lastVcInstalling = false, lastVcOutdated = false;
     uint32_t lastVcW = 0, lastVcH = 0, lastVcFpsLim = 0, lastVcProcW = 0, lastVcProcH = 0;
@@ -816,6 +816,7 @@ struct QmlPlayerBridge::Impl {
     uint64_t displayRecheckGeneration=0;
     std::chrono::steady_clock::time_point displayRecheckSince{};
     bool autoHdrManaged=false,autoHdrLastSignal=false;
+    bool pendingDisplaySrTarget=false;
     HMONITOR autoHdrMonitor=nullptr;
     std::optional<bool> autoHdrSavedState,autoHdrPendingWant;
     std::chrono::steady_clock::time_point autoHdrPendingSince{},autoHdrCooldownUntil{};

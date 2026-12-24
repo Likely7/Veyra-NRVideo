@@ -189,42 +189,54 @@ int main() {
               "QmlDiskCache digest changes when GameSub/ui QML changes");
     }
 
-    // 6. The exact shipped 2.2.5 updater is the only writable migration target.
+    // 6. Exact shipped 2.2.5 / 2.2.6 updaters are the only writable migration targets.
     {
         using enum veyra::ui::GameSubMigration;
         const auto root = base / L"migrate" / L"GameSub";
         const auto script = root / L"app/gamesub/update_manager.py";
-        const auto migrate = [&] { return veyra::ui::upgradeGameSubUpdater(root, "2.2.6"); };
-        check(migrate() == Skipped && !fs::exists(root), "standard launch creates no GameSub");
+        const auto migrate227 = [&] { return veyra::ui::upgradeGameSubUpdater(root, "2.2.7"); };
+        check(migrate227() == Skipped && !fs::exists(root), "standard launch creates no GameSub");
         const auto repo = fs::path(QString::fromUtf8(__FILE__).toStdWString()).parent_path().parent_path().parent_path();
         auto current = QByteArray::fromStdString(veyra::portable::readSmallFile(
             repo / L"scripts/gamesub/python/gamesub/update_manager.py", 32768));
         current.replace("\r\n", "\n");
-        check(current.contains("'2.2.5', '2.2.6'"), "2.2.6 release updater fixture available");
+        check(current.contains("'2.2.5', '2.2.6', '2.2.7'"), "2.2.7 release updater fixture available");
         for (const auto& eol : {"\n", "\r\n"}) {
-            auto expected = current;
-            expected.replace("\n", eol);
-            auto old = expected;
-            old.replace("'2.2.5', '2.2.6'", "'2.2.5'");
-            writeFile(script, old.toStdString());
+            auto expected227 = current;
+            expected227.replace("\n", eol);
+            auto stock226 = expected227;
+            stock226.replace("'2.2.5', '2.2.6', '2.2.7'", "'2.2.5', '2.2.6'");
+            auto stock225 = expected227;
+            stock225.replace("'2.2.5', '2.2.6', '2.2.7'", "'2.2.5'");
+
+            // Stock 2.2.5 -> 2.2.7 migration
+            writeFile(script, stock225.toStdString());
             writeFile(root / L"engine.json", "{}");
             writeFile(root / L"runtime/python.exe", "dummy");
             check(veyra::ui::upgradeGameSubUpdater(root, "2.2.5") == Skipped, "older host unchanged");
-            check(migrate() == Updated && veyra::portable::readSmallFile(script, 32768) == expected.toStdString(),
-                  "exact old script upgrades to release bytes with original line endings");
-            check(migrate() == Skipped, "second launch does not apply the fix again");
-            auto edited = old;
+            check(migrate227() == Updated && veyra::portable::readSmallFile(script, 32768) == expected227.toStdString(),
+                  "stock 2.2.5 script upgrades to 2.2.7 bytes with original line endings");
+            check(migrate227() == Skipped, "second 2.2.7 launch does not apply the fix again");
+
+            // Stock 2.2.6 -> 2.2.7 migration
+            writeFile(script, stock226.toStdString());
+            check(veyra::ui::upgradeGameSubUpdater(root, "2.2.6") == Skipped, "2.2.6 host skips stock 2.2.6");
+            check(migrate227() == Updated && veyra::portable::readSmallFile(script, 32768) == expected227.toStdString(),
+                  "stock 2.2.6 script upgrades to 2.2.7 bytes with original line endings");
+
+            // Custom script & independent plugin metadata preserved
+            auto edited = stock226;
             edited.replace("bootstrap", "Bootstrap");
             writeFile(script, edited.toStdString());
-            check(migrate() == Skipped && veyra::portable::readSmallFile(script, 32768) == edited.toStdString(),
+            check(migrate227() == Skipped && veyra::portable::readSmallFile(script, 32768) == edited.toStdString(),
                   "same-sized custom updater preserved");
-            writeFile(script, old.toStdString());
-            writeFile(root / L"update-version.json", R"({"plugin":2,"host":"2.2.5"})");
-            check(migrate() == Skipped && veyra::portable::readSmallFile(script, 32768) == old.toStdString(),
+            writeFile(script, stock226.toStdString());
+            writeFile(root / L"update-version.json", R"({"plugin":2,"host":"2.2.6"})");
+            check(migrate227() == Skipped && veyra::portable::readSmallFile(script, 32768) == stock226.toStdString(),
                   "updater with independent version record preserved");
             fs::remove(root / L"update-version.json");
             fs::remove(root / L"runtime/python.exe");
-            check(migrate() == Skipped, "incomplete installation left alone");
+            check(migrate227() == Skipped, "incomplete installation left alone");
         }
     }
 

@@ -544,7 +544,8 @@ QmlPlayerBridge::QmlPlayerBridge(engine::EngineController& engine, std::filesyst
                 live.microphone == impl_->lastRecMic && live.frames == impl_->lastRecFrames &&
                 live.dropped == impl_->lastRecDropped && live.saved == impl_->lastRecSaved &&
                 int(live.files) == impl_->lastRecFiles && qSec == impl_->lastRecQuarterSec &&
-                live.path == impl_->lastRecPath && live.error == impl_->lastRecError &&
+                live.path == impl_->lastRecPath && live.savedPath == impl_->lastRecSavedPath &&
+                live.error == impl_->lastRecError &&
                 live.note == impl_->lastRecNote && live.encoder == impl_->lastRecEncoder;
             if (!recSame) {
                 impl_->hasLastRecording = true;
@@ -553,7 +554,8 @@ QmlPlayerBridge::QmlPlayerBridge(engine::EngineController& engine, std::filesyst
                 impl_->lastRecMic = live.microphone; impl_->lastRecFrames = live.frames;
                 impl_->lastRecDropped = live.dropped; impl_->lastRecSaved = live.saved;
                 impl_->lastRecFiles = int(live.files); impl_->lastRecQuarterSec = qSec;
-                impl_->lastRecPath = live.path; impl_->lastRecError = live.error;
+                impl_->lastRecPath = live.path; impl_->lastRecSavedPath = live.savedPath;
+                impl_->lastRecError = live.error;
                 impl_->lastRecNote = live.note; impl_->lastRecEncoder = live.encoder;
                 QVariantMap state;
                 state["active"]=live.active;
@@ -579,6 +581,8 @@ QmlPlayerBridge::QmlPlayerBridge(engine::EngineController& engine, std::filesyst
                 state["includeGameSubHud"] = live.active && impl_->prefBool("recordGameSubHud", true);
                 state["finishing"]=live.finishing;
                 state["path"]=QString::fromStdWString(live.path);
+                const QString savedPath=QString::fromStdWString(live.savedPath.empty()?live.path:live.savedPath);
+                state["savedPath"]=savedPath;
                 state["error"]=live.error.empty()?QString():uiText(live.error);
                 state["note"]=live.note.empty()?QString():uiText(live.note);
                 state["encoder"]=uiText(live.encoder);
@@ -590,15 +594,20 @@ QmlPlayerBridge::QmlPlayerBridge(engine::EngineController& engine, std::filesyst
                 state["microphone"]=live.microphone;
                 if(state!=impl_->recordingState){
                     const auto previous=impl_->recordingState;
+                    const bool wasActive=previous.value("active").toBool();
                     impl_->recordingState=state;
                     emit recordingChanged();
+                    if(wasActive&&!live.active){
+                        syncAutoWindowsHdr();
+                        if(impl_->pendingDisplaySrTarget)applyDisplaySrTarget();
+                    }
                     // One notice per event: a failure, a finished file, a new file.
                     const QString error=state.value("error").toString(),note=state.value("note").toString();
                     if(live.failed&&!error.isEmpty()&&error!=previous.value("error").toString())emit notice(error,true);
                     if(live.saved!=impl_->recordingSaved){
                         impl_->recordingSaved=live.saved;
-                        emit notice(note.isEmpty()?tr("录制已保存：%1").arg(state.value("path").toString())
-                                                  :tr("录制已保存：%1（%2）").arg(state.value("path").toString(),note),false);
+                        emit notice(note.isEmpty()?tr("录制已保存：%1").arg(savedPath)
+                                                  :tr("录制已保存：%1（%2）").arg(savedPath,note),false);
                     }else if(live.active&&!note.isEmpty()&&note!=previous.value("note").toString())emit notice(note,false);
                 }
             }
