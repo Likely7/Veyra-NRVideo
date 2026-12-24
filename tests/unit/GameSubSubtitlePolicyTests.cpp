@@ -130,6 +130,39 @@ static bool gameSubPriorityProtection() {
            !gameSubProtectGpuPriority(true, true, true, false, false, false, false, false);
 }
 
+static bool gameSubCreditStallPolicy() {
+    // 1. UI-thread stall (>250 ms gap between ticks) must be discounted so a paused GUI
+    //    (window drag / modal dialog) does not falsely expire a healthy worker's credit (#708).
+    long long lastTick = 1000;
+    long long lastCredit = 1000;
+    advanceGameSubCreditTick(1020, lastTick, lastCredit, true);
+    if (lastCredit != 1000 || gameSubCreditTimedOut(1020, lastCredit, true)) return false;
+    // Simulate a 4-second UI-thread modal stall: 3980 ms of GUI gap is discounted.
+    advanceGameSubCreditTick(5020, lastTick, lastCredit, true);
+    if (lastTick != 5020 || lastCredit != 4980 || gameSubCreditTimedOut(5020, lastCredit, true)) return false;
+    // Normal 20 ms ticks after recovery accumulate real worker wait time and time out at 3000 ms.
+    for (long long t = 5040; t <= 7960; t += 20) {
+        advanceGameSubCreditTick(t, lastTick, lastCredit, true);
+        if (gameSubCreditTimedOut(t, lastCredit, true)) return false;
+    }
+    advanceGameSubCreditTick(7980, lastTick, lastCredit, true);
+    if (!gameSubCreditTimedOut(7980, lastCredit, true)) return false;
+    // Without in-flight bytes, credit timeout never triggers.
+    if (gameSubCreditTimedOut(100000, lastCredit, false)) return false;
+
+    // 2. Bounded auto-restart: allows up to 3 restarts per 60 s window, then fails cleanly,
+    //    and resets budget after 60 s of healthy operation.
+    int restarts = 0;
+    long long windowStart = 0;
+    if (!allowGameSubAutoRestart(restarts, windowStart, 10000) || restarts != 1) return false;
+    if (!allowGameSubAutoRestart(restarts, windowStart, 20000) || restarts != 2) return false;
+    if (!allowGameSubAutoRestart(restarts, windowStart, 30000) || restarts != 3) return false;
+    if (allowGameSubAutoRestart(restarts, windowStart, 40000)) return false;
+    // After 60 s window expires, budget resets cleanly.
+    if (!allowGameSubAutoRestart(restarts, windowStart, 70000) || restarts != 1) return false;
+    return true;
+}
+
 int main() {
     auto caption = [](bool enabled, bool running, bool image, bool failed, bool opening,
                       bool playing, bool original, bool translated,
@@ -138,7 +171,7 @@ int main() {
                                    original, translated, display);
     };
     using Mode = SupplementalCaption;
-    const bool passed = gameSubPriorityProtection() && gameSubDatabases() && gameSubLayout() &&
+    const bool passed = gameSubPriorityProtection() && gameSubCreditStallPolicy() && gameSubDatabases() && gameSubLayout() &&
         gameSubSourceLabel(GameSubSource::Unknown).empty() &&
         gameSubSourceLabel(GameSubSource::Radio) == L"\u7535\u53f0:\u00a0" &&
         gameSubSourceLabel(GameSubSource::Podcast) == L"\u64ad\u5ba2:\u00a0" &&

@@ -3,6 +3,7 @@
 #include "veyra/gfx/NvidiaVrrProfile.h"
 
 #include <filesystem>
+#include <fstream>
 #include <iostream>
 #include <stdexcept>
 #include <string>
@@ -43,13 +44,24 @@ void policyTests() {
                 "profile name >= 2048 wchar_t must be rejected");
     }
 
-    // 2. Missing profile -> create isolated profile and set PREFER_MAX
+    // 2. Missing profile -> create isolated profile, set PREFER_MAX + Fixed Refresh when VRR is off (#707)
     {
         const auto state = baseMissing();
         const auto plan = planNvidiaPowerProfile(state);
         require(plan.status == NvidiaPowerProfileStatus::NeedsConfiguration
-                && plan.createProfile && plan.setPreferMax && plan.changes(),
-                "missing executable association should create an isolated profile");
+                && plan.createProfile && plan.setPreferMax && plan.setFixedRefresh
+                && !plan.clearFixedRefresh && plan.changes(),
+                "missing executable association with VRR off should create an isolated profile with PREFER_MAX and Fixed Refresh");
+    }
+    // 2b. Missing profile with VRR on -> create isolated profile, set PREFER_MAX ONLY (never Fixed Refresh)
+    {
+        auto state = baseMissing();
+        state.wantVrr = true;
+        const auto plan = planNvidiaPowerProfile(state);
+        require(plan.status == NvidiaPowerProfileStatus::NeedsConfiguration
+                && plan.createProfile && plan.setPreferMax && !plan.setFixedRefresh
+                && !plan.clearFixedRefresh && plan.changes(),
+                "missing executable association with VRR on must not set Fixed Refresh");
     }
 
     // 3. Existing isolated profile with unset or inherited PREFERRED_PSTATE -> update in place
@@ -61,8 +73,23 @@ void policyTests() {
         existing.appLocal = false;
         const auto plan = planNvidiaPowerProfile(existing);
         require(plan.status == NvidiaPowerProfileStatus::NeedsConfiguration
-                && !plan.createProfile && plan.setPreferMax && plan.changes(),
+                && !plan.createProfile && plan.setPreferMax && plan.setFixedRefresh && plan.changes(),
                 "existing isolated profile without local pstate should be updated in place");
+    }
+    // 3b. Existing isolated profile with NvidiaVrrProfile configured (VRR_MODE=2 local) -> never force Fixed Refresh
+    {
+        auto vrrConfigured = baseMissing();
+        vrrConfigured.exists = true;
+        vrrConfigured.profileName = L"Veyra VRR - e:\\veyra\\app\\veyra_qml_ui.exe";
+        vrrConfigured.vrrModeValue = 2u;
+        vrrConfigured.vrrModeLocal = true;
+        vrrConfigured.vrrRequestValue = 2u;
+        vrrConfigured.vrrRequestLocal = true;
+        const auto plan = planNvidiaPowerProfile(vrrConfigured);
+        require(plan.status == NvidiaPowerProfileStatus::NeedsConfiguration
+                && !plan.createProfile && plan.setPreferMax && !plan.setFixedRefresh
+                && !plan.clearFixedRefresh,
+                "existing NvidiaVrrProfile with local windowed G-SYNC must never receive Fixed Refresh");
     }
     {
         auto inheritedNormal = baseMissing();
@@ -71,7 +98,7 @@ void policyTests() {
         inheritedNormal.appLocal = false;
         const auto plan = planNvidiaPowerProfile(inheritedNormal);
         require(plan.status == NvidiaPowerProfileStatus::NeedsConfiguration
-                && !plan.createProfile && plan.setPreferMax,
+                && !plan.createProfile && plan.setPreferMax && plan.setFixedRefresh,
                 "inherited global OPTIMAL_POWER should be overridden locally on isolated profile");
     }
     {
@@ -81,19 +108,68 @@ void policyTests() {
         inheritedMax.appLocal = false;
         const auto plan = planNvidiaPowerProfile(inheritedMax);
         require(plan.status == NvidiaPowerProfileStatus::NeedsConfiguration
-                && !plan.createProfile && plan.setPreferMax,
+                && !plan.createProfile && plan.setPreferMax && plan.setFixedRefresh,
                 "inherited global PREFER_MAX should still be pinned locally so later global resets do not regress Veyra");
     }
 
-    // 4. Existing local PREFER_MAX -> AlreadyConfigured (zero writes)
+    // 4. Half-baked 2.2.6 profile (PREFER_MAX only, no VRR override) with VRR off -> auto-repair Fixed Refresh (#707)
+    {
+        auto halfBaked226 = baseMissing();
+        halfBaked226.exists = true;
+        halfBaked226.appValue = kNvidiaPreferredPstatePreferMax;
+        halfBaked226.appLocal = true;
+        const auto plan = planNvidiaPowerProfile(halfBaked226);
+        require(plan.status == NvidiaPowerProfileStatus::NeedsConfiguration
+                && !plan.createProfile && !plan.setPreferMax && plan.setFixedRefresh
+                && !plan.clearFixedRefresh && plan.changes(),
+                "half-baked 2.2.6 profile without VRR override must be repaired to Fixed Refresh when VRR is off");
+    }
+    // 4b. Existing local PREFER_MAX + Fixed Refresh (VRR off) -> AlreadyConfigured (zero writes)
     {
         auto configured = baseMissing();
         configured.exists = true;
         configured.appValue = kNvidiaPreferredPstatePreferMax;
         configured.appLocal = true;
+        configured.vrrAppOverrideValue = kNvidiaVrrAppOverrideFixedRefresh;
+        configured.vrrAppOverrideLocal = true;
+        configured.vrrAppOverrideRequestValue = kNvidiaVrrAppOverrideFixedRefresh;
+        configured.vrrAppOverrideRequestLocal = true;
         const auto plan = planNvidiaPowerProfile(configured);
         require(plan.status == NvidiaPowerProfileStatus::AlreadyConfigured && !plan.changes(),
-                "existing local PREFER_MAX must be a no-op");
+                "existing local PREFER_MAX + Fixed Refresh must be a no-op when VRR is off");
+
+        // When user later enables VRR in Veyra -> clears Veyra's Fixed Refresh override.
+        configured.wantVrr = true;
+        const auto enableVrr = planNvidiaPowerProfile(configured);
+        require(enableVrr.status == NvidiaPowerProfileStatus::NeedsConfiguration
+                && !enableVrr.createProfile && !enableVrr.setPreferMax
+                && !enableVrr.setFixedRefresh && enableVrr.clearFixedRefresh && enableVrr.changes(),
+                "enabling VRR must clear Fixed Refresh previously written by Veyra");
+
+        // And when NvidiaVrrProfile configures local windowed G-SYNC -> clears Fixed Refresh too.
+        configured.wantVrr = false;
+        configured.vrrModeValue = 2u;
+        configured.vrrModeLocal = true;
+        const auto gsyncProfile = planNvidiaPowerProfile(configured);
+        require(gsyncProfile.status == NvidiaPowerProfileStatus::NeedsConfiguration
+                && gsyncProfile.clearFixedRefresh && !gsyncProfile.setFixedRefresh,
+                "local windowed G-SYNC profile must clear Fixed Refresh");
+    }
+    // 4c. User's explicit local Monitor Technology override (e.g. ALLOW=0 or ULMB=3) must never be overwritten
+    for (uint32_t userOverride : {0u, 1u, 2u, 3u}) {
+        auto customVrr = baseMissing();
+        customVrr.exists = true;
+        customVrr.appValue = kNvidiaPreferredPstatePreferMax;
+        customVrr.appLocal = true;
+        customVrr.vrrAppOverrideValue = userOverride;
+        customVrr.vrrAppOverrideLocal = true;
+        const auto offPlan = planNvidiaPowerProfile(customVrr);
+        require(offPlan.status == NvidiaPowerProfileStatus::AlreadyConfigured && !offPlan.changes(),
+                "user explicit local Monitor Technology override must be preserved when VRR is off");
+        customVrr.wantVrr = true;
+        const auto onPlan = planNvidiaPowerProfile(customVrr);
+        require(onPlan.status == NvidiaPowerProfileStatus::AlreadyConfigured && !onPlan.changes(),
+                "user explicit non-Fixed-Refresh Monitor Technology override must be preserved when VRR is on");
     }
 
     // 5. Existing local user override -> UserOverridePreserved (zero writes)
@@ -200,6 +276,17 @@ void helperAndEnvTests() {
     require(disabled.status == NvidiaPowerProfileStatus::DisabledByEnv && !disabled.changed,
             "VEYRA_NO_NVIDIA_POWER_PROFILE=1 must short-circuit with DisabledByEnv");
 
+    // Stale generation skips NVAPI DRS session completely (latest-wins rapid VRR toggle, #707)
+    {
+        std::atomic<uint64_t> gen{5};
+        const auto skipped = ensureNvidiaPreferMaxPowerProfile(
+            L"E:\\veyra\\app\\veyra_qml_ui.exe", true, &gen, 4);
+        require(skipped.status == NvidiaPowerProfileStatus::AlreadyConfigured && !skipped.changed,
+                "stale generation must short-circuit without touching NVIDIA DRS");
+        require(&nvidiaDrsMutex() == &detail::drsPowerProfileMutex(),
+                "power profile and shared DRS helper must use the same mutex instance");
+    }
+
     // Diagnostic formatting smoke test
     NvidiaPowerProfileResult sample;
     sample.status = NvidiaPowerProfileStatus::Applied;
@@ -212,8 +299,29 @@ void helperAndEnvTests() {
     const auto line = formatNvidiaPowerProfileDiagnostic(sample);
     require(line.find("status=applied") != std::string::npos
             && line.find("app=prefer-max(1)") != std::string::npos
-            && line.find("global=optimal-power(5)") != std::string::npos,
-            "diagnostic formatting must include status, app, and global pstate");
+            && line.find("global=optimal-power(5)") != std::string::npos
+            && line.find("wantVrr=0") != std::string::npos,
+            "diagnostic formatting must include status, app, global pstate, and VRR state");
+
+    // Saved VRR preference JSON reader (used by portable launcher)
+    {
+        const auto dir = std::filesystem::temp_directory_path() / L"veyra-vrr-pref-test";
+        std::error_code ec;
+        std::filesystem::remove_all(dir, ec);
+        std::filesystem::create_directories(dir, ec);
+        require(!readSavedVrrPreference(dir), "missing preferences file defaults to VRR off");
+        {
+            std::ofstream out(dir / L"qml-preferences.v1.json");
+            out << R"({"vrr": true, "presentation": {"display": 0, "vrr": false}})";
+        }
+        require(!readSavedVrrPreference(dir), "presentation.vrr=false overrides unrelated outer vrr key");
+        {
+            std::ofstream out(dir / L"qml-preferences.v1.json");
+            out << R"({"presentation": {"display": 0, "vrr": true}})";
+        }
+        require(readSavedVrrPreference(dir), "presentation.vrr=true is detected cleanly");
+        std::filesystem::remove_all(dir, ec);
+    }
 }
 } // namespace
 

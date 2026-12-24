@@ -1643,10 +1643,10 @@ if(VEYRA_BUILD_QML_UI AND Qt6_FOUND)
   target_compile_options(veyra_portable_launcher PRIVATE /utf-8)
   target_compile_definitions(veyra_portable_launcher PRIVATE UNICODE _UNICODE NOMINMAX WIN32_LEAN_AND_MEAN)
   target_include_directories(veyra_portable_launcher PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/include")
-  target_link_libraries(veyra_portable_launcher PRIVATE shell32 user32 bcrypt)
+  target_link_libraries(veyra_portable_launcher PRIVATE shell32 user32 bcrypt advapi32)
   add_executable(veyra_update_worker apps/veyra-portable/UpdateWorker.cpp)
   target_compile_definitions(veyra_update_worker PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
-  target_link_libraries(veyra_update_worker PRIVATE veyra_portable_manifest ole32 uuid)
+  target_link_libraries(veyra_update_worker PRIVATE veyra_portable_manifest ole32 uuid advapi32)
   add_library(veyra_update_checker STATIC src/ui/UpdateChecker.cpp include/veyra/ui/UpdateChecker.h
     src/ui/PortableUpdate.cpp include/veyra/ui/PortableUpdate.h)
   set_target_properties(veyra_update_checker PROPERTIES AUTOMOC ON)
@@ -1963,7 +1963,7 @@ if(VEYRA_BUILD_QML_UI AND Qt6_FOUND)
   target_compile_options(veyra_portable_cleanup_tests PRIVATE /utf-8)
   target_compile_definitions(veyra_portable_cleanup_tests PRIVATE UNICODE _UNICODE NOMINMAX WIN32_LEAN_AND_MEAN)
   target_include_directories(veyra_portable_cleanup_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include)
-  target_link_libraries(veyra_portable_cleanup_tests PRIVATE Qt6::Core bcrypt)
+  target_link_libraries(veyra_portable_cleanup_tests PRIVATE Qt6::Core bcrypt advapi32)
 
   # G0.6: Theme easing curves read back through QML against the design's CSS curves.
   # Loads qml/ from the source tree; runs offscreen with the Qt bin directory on PATH.
@@ -1982,6 +1982,10 @@ if(VEYRA_BUILD_QML_UI AND Qt6_FOUND)
       VEYRA_QML_DIR="${CMAKE_CURRENT_SOURCE_DIR}/qml"
       QUICK_TEST_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/qml/quick")
     target_link_libraries(veyra_qml_quick_tests PRIVATE Qt6::Qml Qt6::Quick Qt6::QuickTest)
+    # testLanguage (QuickSmokeTests.cpp): real translations for text-fit checks.
+    target_compile_options(veyra_qml_quick_tests PRIVATE /utf-8)
+    target_link_libraries(veyra_qml_quick_tests PRIVATE veyra_ui_i18n)
+    qt_add_resources(veyra_qml_quick_tests "veyra_i18n_quick_tests" PREFIX "/i18n" BASE "${CMAKE_CURRENT_SOURCE_DIR}/i18n" FILES i18n/catalog.json)
   endif()
 endif()
 
@@ -2214,6 +2218,7 @@ target_link_options(veyra_hdr_tuning_tests PRIVATE /STACK:33554432)
   target_link_options(veyra_video_ai_settings_tests PRIVATE /STACK:33554432)
   add_executable(veyra_effect_availability_tests tests/unit/EffectAvailabilityTests.cpp)
   target_compile_features(veyra_effect_availability_tests PRIVATE cxx_std_20)
+  target_compile_options(veyra_effect_availability_tests PRIVATE $<$<CXX_COMPILER_ID:MSVC>:/utf-8>)
   target_include_directories(veyra_effect_availability_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include)
 
   # FSR SR provider version parsing/match/ranking: header-only and pure std, so it

@@ -15,7 +15,8 @@ struct OverlayRootConstants {
     float rtSize[2];
     float bgOrigin[2];
     uint32_t mode;
-    uint32_t reserved[3];
+    float hdrOverlayNits;
+    uint32_t reserved[2];
 };
 static_assert(sizeof(OverlayRootConstants) == 12 * sizeof(uint32_t));
 
@@ -60,6 +61,8 @@ GpuOverlayCompositor::FrameOverlays GpuOverlayCompositor::capture(const OverlayS
     if (auto hud = stack->gameSubHud.snapshot(); hud && hud->valid()) {
         out.gameSubHud = std::move(hud);
     }
+    const float nits = stack->hdrOverlayNits.load(std::memory_order_relaxed);
+    out.hdrOverlayNits = (std::isfinite(nits) && nits >= 100.0f && nits <= 500.0f) ? nits : 203.0f;
     return out;
 }
 
@@ -509,6 +512,11 @@ void GpuOverlayCompositor::draw(ID3D12GraphicsCommandList* list, ID3D12Resource*
         constants.bgOrigin[0] = float(d.scLeft);
         constants.bgOrigin[1] = float(d.scTop);
         constants.mode = mode;
+        constants.hdrOverlayNits = (std::isfinite(overlays.hdrOverlayNits) &&
+                                    overlays.hdrOverlayNits >= 100.0f &&
+                                    overlays.hdrOverlayNits <= 500.0f)
+            ? overlays.hdrOverlayNits
+            : 203.0f;
         list->SetGraphicsRoot32BitConstants(0, 12, &constants, 0);
 
         const UINT tableSlot = slotBase + (uiTarget ? 4u : 0u) + i * 2u;

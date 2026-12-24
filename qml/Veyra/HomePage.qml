@@ -412,7 +412,10 @@ VPage {
                     color: Theme.accentSoft
                     VIcon {
                         anchors.centerIn: parent
-                        name: resume.last.kind === "screen" ? "monitor" : resume.last.kind === "capture" ? "video" : "gamepad"
+                        name: resume.last.kind === "screen" ? "monitor"
+                            : resume.last.kind === "capture" ? "video"
+                            : resume.last.kind === "network" ? "cast"
+                            : "gamepad"
                         color: Theme.accent
                     }
                 }

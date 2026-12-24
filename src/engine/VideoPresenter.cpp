@@ -432,12 +432,15 @@ bool VideoPresenter::present(gfx::D3D12DeviceContext& ctx,gfx::CommandSlotRing& 
     if(prepared_.valid){
         const uint64_t curSubSerial=overlays_?overlays_->subtitles.serial():0;
         const uint64_t curHudSerial=overlays_?overlays_->gameSubHud.serial():0;
+        const float rawNits=overlays_?overlays_->hdrOverlayNits.load(std::memory_order_relaxed):203.0f;
+        const float curOverlayNits=(std::isfinite(rawNits)&&rawNits>=100.0f&&rawNits<=500.0f)?rawNits:203.0f;
         const bool same=!retainUnchanged&&!(capture_&&capture_->blocksPrepareAhead())&&prepared_.slot==slot&&prepared_.generated==generated&&prepared_.referencesValid==referencesValid&&
             prepared_.comparison==comparison&&prepared_.baseReference==baseReference&&prepared_.split==split&&
             prepared_.identity==identity&&prepared_.view==view&&prepared_.pts==sourcePts100ns&&
             prepared_.retained.frameStatsCorner==frameStatsCorner_&&
             prepared_.retained.subtitleSerial==curSubSerial&&
-            prepared_.retained.gameSubSerial==curHudSerial;
+            prepared_.retained.gameSubSerial==curHudSerial&&
+            prepared_.retained.hdrOverlayNits==curOverlayNits;
         diagnostics::PresentCallTrace::mark("Prepared.match frame");
         if(same&&preparedStillCurrent()){
             // P1: the blit is already on the GPU; only the flip is left.
@@ -458,11 +461,14 @@ bool VideoPresenter::prepareAhead(gfx::D3D12DeviceContext& ctx,gfx::CommandSlotR
     if(prepared_.valid){
         const uint64_t curSubSerial=overlays_?overlays_->subtitles.serial():0;
         const uint64_t curHudSerial=overlays_?overlays_->gameSubHud.serial():0;
+        const float rawNits=overlays_?overlays_->hdrOverlayNits.load(std::memory_order_relaxed):203.0f;
+        const float curOverlayNits=(std::isfinite(rawNits)&&rawNits>=100.0f&&rawNits<=500.0f)?rawNits:203.0f;
         if(prepared_.slot==slot&&prepared_.generated==generated&&prepared_.identity==identity&&prepared_.view==view&&
            prepared_.comparison==comparison&&prepared_.referencesValid==referencesValid&&prepared_.pts==sourcePts100ns&&
            prepared_.retained.frameStatsCorner==frameStatsCorner_&&
            prepared_.retained.subtitleSerial==curSubSerial&&
-           prepared_.retained.gameSubSerial==curHudSerial)return true;
+           prepared_.retained.gameSubSerial==curHudSerial&&
+           prepared_.retained.hdrOverlayNits==curOverlayNits)return true;
         prepared_.valid=false;++preblitDiscards_;
     }
     if(!presentationQueue_||sink_.xess()||comparison||(capture_&&capture_->blocksPrepareAhead())||
@@ -743,7 +749,7 @@ bool VideoPresenter::presentImpl(gfx::D3D12DeviceContext& ctx,gfx::CommandSlotRi
     const RetainedFrame retained{graph.presentationReadyFenceObject(slot,generated),graph.presentationReadyFence(slot,generated),
         slot,unsigned(rc.right),unsigned(rc.bottom),generated,referencesValid,baseReference,IsWindowVisible(window_)!=FALSE,
         comparison,split,view,identity,MonitorFromWindow(window_,MONITOR_DEFAULTTONEAREST),graph.hdrOutput()?effective:HdrCurveSettings{},frameStatsCorner_,
-        frameOverlays.subtitleSerial(),frameOverlays.gameSubSerial()};
+        frameOverlays.subtitleSerial(),frameOverlays.gameSubSerial(),frameOverlays.hdrOverlayNits};
     // Pausing keeps the last flip-model buffer visible. Re-submit only when
     // its producer fence, view, comparison, visibility, monitor or size changes.
     // Deferred resize must keep polling until the actual buffers match.

@@ -28,7 +28,7 @@ float3 convert(float3 c) {
 }
 #ifdef VEYRA_RECORD_HUD
 // Qt and SubtitleOverlay supply premultiplied sRGB. Match preview blending in SDR;
-// in HDR blend in linear scRGB light (1.0 = 80 nits) with overlay white at 203 nits.
+// in HDR blend in linear scRGB light (1.0 = 80 nits) with configurable reference white (default 203 nits).
 float3 blendOverlay(float3 c, Texture2D<float4> tex, float4 rect, float2 uv, uint hdrMode) {
     if (rect.z <= 0.0 || rect.w <= 0.0) return c;
     const float2 localUv = (uv - rect.xy) / rect.zw;
@@ -38,7 +38,8 @@ float3 blendOverlay(float3 c, Texture2D<float4> tex, float4 rect, float2 uv, uin
     if (hdrMode == 0) return saturate(c * (1.0 - over.a) + over.rgb);
     const float3 srgb = saturate(over.rgb / over.a);
     const float3 overLight = select(srgb <= 0.04045, srgb / 12.92, pow((srgb + 0.055) / 1.055, 2.4));
-    return lerp(c, overLight * (203.0 / 80.0), over.a);
+    const float nits = asfloat(padding.x) > 0.0 ? asfloat(padding.x) : 203.0;
+    return lerp(c, overLight * (nits / 80.0), over.a);
 }
 #endif
 float3 inputColor(uint2 p) {

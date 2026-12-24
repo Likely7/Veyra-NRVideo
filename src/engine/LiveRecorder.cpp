@@ -968,9 +968,11 @@ struct LiveRecorder::Segment final : sink::RecordingAudioSink, MicrophoneSink {
         states.transition(list,y.Get(),D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
         states.transition(list,uv.Get(),D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
         if(withOverlays){
+            const float rawNits = overlays ? overlays->hdrOverlayNits.load(std::memory_order_relaxed) : 203.0f;
+            const float overlayNits = (std::isfinite(rawNits) && rawNits >= 100.0f && rawNits <= 500.0f) ? rawNits : 203.0f;
             const float constants[16]={
                 std::bit_cast<float>(width),std::bit_cast<float>(height),std::bit_cast<float>(hdrMode),frame.ditherStep,
-                std::bit_cast<float>(sourceWidth),std::bit_cast<float>(sourceHeight),0.0f,0.0f,
+                std::bit_cast<float>(sourceWidth),std::bit_cast<float>(sourceHeight),overlayNits,0.0f,
                 subRect[0],subRect[1],subRect[2],subRect[3],
                 hudRect[0],hudRect[1],hudRect[2],hudRect[3]
             };

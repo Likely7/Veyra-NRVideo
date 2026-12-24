@@ -823,11 +823,12 @@ static int runApplication(int argc, char** argv, QString& restartProgram, QStrin
     _set_invalid_parameter_handler(fatalInvalidParameterHandler);
     logStartupStage(startupOrigin, "log-ready");
     if (!updateProbe) {
-        // Ensure per-app NVIDIA PREFERRED_PSTATE=PREFER_MAX before any D3D12 device
-        // or NvidiaVrrProfileController background DRS session is created.
+        // Ensure per-app NVIDIA PREFERRED_PSTATE=PREFER_MAX with VRR policy synced to
+        // saved presentation.vrr (#707) before any D3D12 device or background DRS session.
         std::wstring selfPath(32768, L'\0');
         selfPath.resize(GetModuleFileNameW(nullptr, selfPath.data(), DWORD(selfPath.size())));
-        const auto powerProfile = veyra::base::ensureNvidiaPreferMaxPowerProfile(selfPath);
+        const bool wantVrr = saved.value(QStringLiteral("presentation")).toObject().value(QStringLiteral("vrr")).toBool();
+        const auto powerProfile = veyra::base::ensureNvidiaPreferMaxPowerProfile(selfPath, wantVrr);
         veyra::log::info("gpu-power-profile", veyra::base::formatNvidiaPowerProfileDiagnostic(powerProfile));
     }
 

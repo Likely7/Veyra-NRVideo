@@ -752,6 +752,7 @@ struct QmlPlayerBridge::Impl {
     uint64_t lastRpSaved = 0;
     std::wstring lastRpErr, lastRpPath, lastRpEnc, lastRpMicErr;
     std::atomic<bool> overlayScanRunning{false};
+    std::shared_ptr<std::atomic<uint64_t>> vrrDrsSyncGen = std::make_shared<std::atomic<uint64_t>>(0);
     QString runStatus, runLevel, runDetail, runAction, runHint;
     QStringList runOptions;
     double effectiveOutputFps=-1;

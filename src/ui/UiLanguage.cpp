@@ -115,7 +115,9 @@ std::unique_ptr<CatalogTranslator> load(const QString& code) {
     return t->exact.isEmpty() ? nullptr : std::move(t);
 }
 
-QString translateWhole(const CatalogTranslator& t, const QString& s) {
+QString translatePieces(const CatalogTranslator& t, const QString& s, int depth);
+
+QString translateWhole(const CatalogTranslator& t, const QString& s, int depth) {
     if (const auto it = t.exact.constFind(s); it != t.exact.constEnd()) return *it;
     for (const auto& p : t.patterns) {
         const auto m = p.match.match(s);
@@ -124,7 +126,7 @@ QString translateWhole(const CatalogTranslator& t, const QString& s) {
         for (int i = 1; i < p.pieces.size(); ++i) {
             const QString filled = m.captured(i);
             // A slot holding Chinese text of its own (a nested message) is translated too.
-            out += hasHan(filled) ? translateWhole(t, filled) : filled;
+            out += hasHan(filled) && depth < 6 ? translatePieces(t, filled, depth + 1) : filled;
             out += p.pieces[i];
         }
         return out;
@@ -133,12 +135,24 @@ QString translateWhole(const CatalogTranslator& t, const QString& s) {
 }
 
 QString translatePieces(const CatalogTranslator& t, const QString& s, int depth) {
-    if (const QString whole = translateWhole(t, s); !whole.isEmpty()) return whole;
-    if (depth > 2) return s;
+    if (depth > 6) return s;
+    if (const QString whole = translateWhole(t, s, depth); !whole.isEmpty()) return whole;
     // A technical tag after the words ("低延迟 [format 16]") stays as it is.
     static const QRegularExpression tagged(QStringLiteral("^(.*?)(\\s*\\[[^\\[\\]]*\\])$"));
     if (const auto m = tagged.match(s); m.hasMatch() && hasHan(m.captured(1)))
         return translatePieces(t, m.captured(1), depth + 1) + m.captured(2);
+    // Engine status messages sometimes append a translated error detail to an
+    // independently translated sentence (e.g. a PlayStation disconnect).
+    // Only split when the suffix is a known message and the head translates;
+    // arbitrary file names, device names and user content must remain intact.
+    for (qsizetype at = s.indexOf(QChar(0xff08), 1); at >= 0;
+         at = s.indexOf(QChar(0xff08), at + 1)) {
+        const QString tail = translateWhole(t, s.mid(at), depth + 1);
+        if (tail.isEmpty()) continue;
+        const QString head = s.left(at);
+        const QString translatedHead = translatePieces(t, head, depth + 1);
+        if (translatedHead != head || !hasHan(head)) return translatedHead + tail;
+    }
     static const QString separators[] = {QStringLiteral("\n"), QStringLiteral("；"), QStringLiteral(" · ")};
     for (const auto& sep : separators) {
         if (!s.contains(sep)) continue;
@@ -161,7 +175,7 @@ QString translatePieces(const CatalogTranslator& t, const QString& s, int depth)
 QString resolve(const QString& preference) {
     static const QStringList known{QStringLiteral("zh-CN"), QStringLiteral("zh-TW"), QStringLiteral("en"), QStringLiteral("ja"), QStringLiteral("ko"),
                                    QStringLiteral("es"), QStringLiteral("fr"), QStringLiteral("de"), QStringLiteral("pt-BR"), QStringLiteral("ru"),
-                                   QStringLiteral("tr")};
+                                   QStringLiteral("tr"), QStringLiteral("pl")};
     if (known.contains(preference)) return preference;
     const QLocale system = QLocale::system();
     if (system.language() == QLocale::Chinese) {
@@ -173,6 +187,7 @@ QString resolve(const QString& preference) {
     if (system.language() == QLocale::Japanese) return QStringLiteral("ja");
     if (system.language() == QLocale::Korean) return QStringLiteral("ko");
     if (system.language() == QLocale::Portuguese) return QStringLiteral("pt-BR");
+    if (system.language() == QLocale::Polish) return QStringLiteral("pl");
     const QString code = system.name().section(QLatin1Char('_'), 0, 0);
     return known.contains(code) ? code : QStringLiteral("en");
 }

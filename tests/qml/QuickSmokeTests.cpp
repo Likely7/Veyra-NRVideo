@@ -14,6 +14,7 @@
 #include <QWindow>
 #include <QScreen>
 #include <QPixmap>
+#include "veyra/ui/UiLanguage.h"
 
 // Quick Test's keyClick targets its QQuickView host. Multi-window ownership
 // tests need events delivered to the actual focused QML Window instead.
@@ -38,11 +39,29 @@ public:
     }
 };
 
+// Switches the interface language the way the bridge does (Preferences.cpp:
+// i18n::apply, then setUiLanguage and retranslate), against the real catalog, so a
+// test can check text in the longest translations. Tests switch back to zh-CN.
+class TestLanguage : public QObject {
+    Q_OBJECT
+public:
+    explicit TestLanguage(QQmlEngine* engine) : QObject(engine), engine_(engine) {}
+    Q_INVOKABLE bool use(const QString& code) {
+        const bool applied = veyra::ui::i18n::apply(code);
+        engine_->setUiLanguage(code);
+        engine_->retranslate();
+        return applied || code == QStringLiteral("zh-CN");
+    }
+private:
+    QQmlEngine* engine_;
+};
+
 class Setup : public QObject {
     Q_OBJECT
 public slots:
     void qmlEngineAvailable(QQmlEngine* engine) {
         engine->rootContext()->setContextProperty(QStringLiteral("testWindowKeys"), new ActiveWindowKeys(engine));
+        engine->rootContext()->setContextProperty(QStringLiteral("testLanguage"), new TestLanguage(engine));
         engine->rootContext()->setContextProperty(QStringLiteral("exportTestOutputDirectory"),qEnvironmentVariable("VEYRA_EXPORT_TEST_ARTIFACTS"));
         engine->addImportPath(QDir(QCoreApplication::applicationDirPath()).filePath(QStringLiteral("qml")));
         // The registered inline NR card has the engine's creation context,

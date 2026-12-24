@@ -30,7 +30,7 @@ namespace {
 constexpr int stopTimeoutMs = 1000;
 constexpr int audioIdleMs = 750;
 constexpr int idleNoticeMs = 1500;
-constexpr int creditTimeoutMs = 3000;
+constexpr int creditTimeoutMs = int(gameSubCreditTimeoutMs);
 // Match the worker's PCM segment boundary and forward gap tolerance.
 constexpr qint64 discontinuityUs = 120000;
 constexpr qint64 toleratedForwardGapUs = 300000;
@@ -93,7 +93,10 @@ struct GameSubController::Impl {
         if (enabled == value) return;
         enabled = value;
         failed = false;
+        lastTickMs = 0;
         if (enabled) {
+            stallRestartCount = 0;
+            stallRestartWindowMs = 0;
             setStatus(q.tr("正在加载字幕资源…"));
             timer.start();
         } else {
@@ -201,6 +204,7 @@ struct GameSubController::Impl {
         resetPending = true;
         configPending = true;
         inFlightBytes = 0;
+        lastTickMs = 0;
         startedAtMs = clock.elapsed();
         QStringList arguments{QStringLiteral("-X"), QStringLiteral("utf8"), QStringLiteral("-u"),
             QStringLiteral("-m"), QStringLiteral("gamesub")};
@@ -495,7 +499,25 @@ struct GameSubController::Impl {
             }
         }
         if (!ready) return;
-        if (inFlightBytes && now - lastCreditAtMs >= creditTimeoutMs) {
+        // Drain any buffered worker output BEFORE checking creditTimeoutMs so
+        // credits queued during a busy GUI turn are processed first (#708).
+        if (process.bytesAvailable() > 0) {
+            readOutput();
+            if (!enabled || failed || !ready) return;
+        }
+        const auto afterRead = clock.elapsed();
+        advanceGameSubCreditTick(afterRead, lastTickMs, lastCreditAtMs, inFlightBytes != 0);
+        if (gameSubCreditTimedOut(afterRead, lastCreditAtMs, inFlightBytes != 0)) {
+            if (allowGameSubAutoRestart(stallRestartCount, stallRestartWindowMs, afterRead)) {
+                log::warn("gamesub", "caption worker credit timeout; auto-restarting attempt=" + std::to_string(stallRestartCount));
+                detachTap();
+                resetStream();
+                inFlightBytes = 0;
+                lastTickMs = 0;
+                stopWorker();
+                setStatus(q.tr("字幕进程无响应，正在自动重启…"));
+                return;
+            }
             fail(q.tr("字幕进程未能及时处理音频，已停止匹配"));
             return;
         }
@@ -776,6 +798,8 @@ struct GameSubController::Impl {
     quint64 npcModeRevision = 0;
     quint64 sessionId = 0, epoch = 1;
     qint64 expiresUs = 0, startedAtMs = 0, startupMs = -1, stopAtMs = 0, lastCreditAtMs = 0;
+    qint64 lastTickMs = 0, stallRestartWindowMs = 0;
+    int stallRestartCount = 0;
     qint64 musicExpiresUs = 0;
     qint64 lastAudioEndUs = 0, lastPcmAtMs = 0;
     qint64 lastGapLogMs = -1000;
