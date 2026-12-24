@@ -3,6 +3,7 @@
 // Bilibili native WBI/DASH/Live/BCC/Protobuf/Zlib/QR-code engine, yt-dlp/Streamlink
 // format parsers, DPAPI credential storage, and post-VFG Danmaku scheduler/renderer.
 #include "veyra/media/BilibiliStream.h"
+#include "veyra/media/NetworkSettings.h"
 #include "veyra/media/OnlineStream.h"
 #include "veyra/ui/DanmakuOverlay.h"
 
@@ -73,10 +74,14 @@ private slots:
     void qrCodeEncoder();
     void ytDlpJsonParsing();
     void ytDlpFilteringAudioRankingAndLiveMuxed();
+    void ytDlpSameTierFallbacksAndHlsAudio();
+    void bilibiliSameTierFallbackVariants();
+    void onlineDirectStreamBufferPlan();
     void streamlinkAndTwitchIrc();
     void checksumAndReleaseBodyParsing();
     void wbiKeyUtc8Freshness();
     void dpapiAuthPersistence();
+    void guestBuvidAndWbiPersistence();
     void danmakuSchedulerAndRenderer();
     void danmakuRendererCacheEvictionNoUaf();
 };
@@ -711,6 +716,156 @@ void OnlineStreamTests::ytDlpFilteringAudioRankingAndLiveMuxed() {
         QCOMPARE(liveRes.qualities.size(), 1);
         QCOMPARE(liveRes.qualities[0].formatId, QStringLiteral("96-muxed"));
         QVERIFY(liveRes.qualities[0].audioUrl.isEmpty());
+    }
+
+void OnlineStreamTests::ytDlpSameTierFallbacksAndHlsAudio() {
+        // Real-world YouTube 4K60 HDR shape (tO01J-M3g0U): direct AV1 (701), direct VP9.2 (337),
+        // and visionos m3u8_native HLS VP9.2 HDR10 (642), plus direct Opus (251) and HLS audio (234)
+        // whose `acodec` is null and `audio_ext` is "mp4".
+        const QByteArray ytHdr = R"json({
+          "title": "4K60 HDR Multi-Variant Demo",
+          "is_live": false,
+          "http_headers": { "User-Agent": "Mozilla/5.0" },
+          "formats": [
+            {
+              "format_id": "233", "url": "https://manifest.googlevideo.com/audio-low.m3u8",
+              "protocol": "m3u8_native", "vcodec": "none", "acodec": null, "audio_ext": "mp4",
+              "resolution": "audio only", "format_note": "Default, low"
+            },
+            {
+              "format_id": "234", "url": "https://manifest.googlevideo.com/audio-high.m3u8",
+              "protocol": "m3u8_native", "vcodec": "none", "acodec": null, "audio_ext": "mp4",
+              "resolution": "audio only", "format_note": "Default, high"
+            },
+            {
+              "format_id": "251", "url": "https://rr1.googlevideo.com/audio-opus",
+              "protocol": "https", "vcodec": "none", "acodec": "opus", "abr": 128
+            },
+            {
+              "format_id": "642", "url": "https://manifest.googlevideo.com/4k60-hdr.m3u8",
+              "protocol": "m3u8_native", "width": 3840, "height": 2160, "fps": 60,
+              "vcodec": "vp09.02.51.10", "acodec": "none", "dynamic_range": "HDR10", "tbr": 31764
+            },
+            {
+              "format_id": "337", "url": "https://rr1.googlevideo.com/4k60-vp9-hdr",
+              "protocol": "https", "width": 3840, "height": 2160, "fps": 60,
+              "vcodec": "vp9.2", "acodec": "none", "dynamic_range": "HDR10", "tbr": 28880
+            },
+            {
+              "format_id": "701", "url": "https://rr1.googlevideo.com/4k60-av1-hdr",
+              "protocol": "https", "width": 3840, "height": 2160, "fps": 60,
+              "vcodec": "av01.0.13M.10", "acodec": "none", "dynamic_range": "HDR10", "tbr": 24828
+            }
+          ]
+        })json";
+
+        const auto res = parseYtDlpJson(ytHdr, QStringLiteral("https://www.youtube.com/watch?v=tO01J-M3g0U"));
+        QVERIFY(res.ok);
+        QCOMPARE(res.qualities.size(), 1);
+        const auto& top = res.qualities[0];
+        // Primary: direct AV1 701 paired with direct Opus 251.
+        QCOMPARE(top.formatId, QStringLiteral("701"));
+        QCOMPARE(top.videoCodec, QStringLiteral("AV1"));
+        QCOMPARE(top.audioUrl, QStringLiteral("https://rr1.googlevideo.com/audio-opus"));
+        // Same-tier fallbacks ordered: direct VP9.2 (337) first, then m3u8_native HLS (642) paired with HLS audio (234).
+        QCOMPARE(top.fallbacks.size(), 2);
+        QCOMPARE(top.fallbacks[0].formatId, QStringLiteral("337"));
+        QCOMPARE(top.fallbacks[0].isHls, false);
+        QCOMPARE(top.fallbacks[0].audioUrl, QStringLiteral("https://rr1.googlevideo.com/audio-opus"));
+        QCOMPARE(top.fallbacks[1].formatId, QStringLiteral("642"));
+        QCOMPARE(top.fallbacks[1].isHls, true);
+        QCOMPARE(top.fallbacks[1].videoUrl, QStringLiteral("https://manifest.googlevideo.com/4k60-hdr.m3u8"));
+        QCOMPARE(top.fallbacks[1].audioUrl, QStringLiteral("https://manifest.googlevideo.com/audio-high.m3u8"));
+    }
+
+void OnlineStreamTests::bilibiliSameTierFallbackVariants() {
+        const QByteArray json = R"json({
+          "code": 0,
+          "data": {
+            "dash": {
+              "video": [
+                {
+                  "id": 120, "codecid": 12, "width": 3840, "height": 2160, "frameRate": "60", "bandwidth": 12000000,
+                  "codecs": "hev1.1.6.L153.90",
+                  "baseUrl": "https://upos-sz-mirrorcos.bilivideo.com/4k-hevc-1.m4s",
+                  "backupUrl": ["https://upos-sz-mirrorhw.bilivideo.com/4k-hevc-2.m4s"]
+                },
+                {
+                  "id": 120, "codecid": 7, "width": 3840, "height": 2160, "frameRate": "60", "bandwidth": 14000000,
+                  "codecs": "avc1.640033",
+                  "baseUrl": "https://upos-sz-mirrorcos.bilivideo.com/4k-avc.m4s"
+                }
+              ],
+              "audio": [
+                {"id": 30280, "bandwidth": 192000, "codecs": "mp4a.40.2", "baseUrl": "https://upos-sz.bilivideo.com/a192.m4s"}
+              ]
+            }
+          }
+        })json";
+        const auto res = parseBilibiliDashPlayurl(
+            json, QStringLiteral("https://www.bilibili.com/video/BV1fbtest"),
+            QStringLiteral("Bili Fallback"), QStringLiteral("UP"), 1, 2, 60.0, true);
+        QVERIFY(res.ok);
+        QCOMPARE(res.qualities.size(), 1);
+        const auto& q = res.qualities[0];
+        QCOMPARE(q.videoUrl, QStringLiteral("https://upos-sz-mirrorcos.bilivideo.com/4k-hevc-1.m4s"));
+        QCOMPARE(q.fallbacks.size(), 2);
+        QCOMPARE(q.fallbacks[0].videoUrl, QStringLiteral("https://upos-sz-mirrorhw.bilivideo.com/4k-hevc-2.m4s"));
+        QCOMPARE(q.fallbacks[1].videoUrl, QStringLiteral("https://upos-sz-mirrorcos.bilivideo.com/4k-avc.m4s"));
+        QCOMPARE(q.fallbacks[1].videoCodec, QStringLiteral("H.264"));
+    }
+
+void OnlineStreamTests::onlineDirectStreamBufferPlan() {
+        NetworkSettings plainVod;
+        plainVod.level = NetworkBufferLevel::Auto;
+        plainVod.startupPrebufferSeconds = -1;
+        plainVod.onlineDirectStream = false;
+        const auto plainPlan = networkBufferPlan(plainVod, false);
+        QCOMPARE(plainPlan.startSeconds, 3.0);
+        QCOMPARE(plainPlan.aheadSeconds, 30.0);
+
+        NetworkSettings onlineVod = plainVod;
+        onlineVod.onlineDirectStream = true;
+        onlineVod.fallbackEndpoints.push_back({L"https://example.invalid/fb.m3u8", {}, {}, {}, "642-hls"});
+        // Per-open online fields must stay excluded from operator==.
+        QVERIFY(onlineVod == plainVod);
+
+        const auto onlinePlan = networkBufferPlan(onlineVod, false);
+        QCOMPARE(onlinePlan.startSeconds, 1.0);
+        QCOMPARE(onlinePlan.aheadSeconds, 30.0);
+        QCOMPARE(onlinePlan.growSeconds, 120.0);
+        QVERIFY(onlinePlan.holds);
+
+        // Explicit user startup prebuffer override still wins.
+        onlineVod.startupPrebufferSeconds = 4;
+        QCOMPARE(networkBufferPlan(onlineVod, false).startSeconds, 4.0);
+        // Non-Auto buffer level keeps its level's startSeconds.
+        onlineVod.startupPrebufferSeconds = -1;
+        onlineVod.level = NetworkBufferLevel::Medium;
+        QCOMPARE(networkBufferPlan(onlineVod, false).startSeconds, 5.0);
+    }
+
+void OnlineStreamTests::guestBuvidAndWbiPersistence() {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const QString path = dir.filePath(QStringLiteral("online-auth-guest.v1.json"));
+
+        OnlineAuthState guest;
+        guest.loggedIn = false;
+        guest.buvid3 = QStringLiteral("GUEST-BUVID3-XYZ");
+        guest.wbiImgKey = QStringLiteral("7cd084941338484aae1ad9425b84077c");
+        guest.wbiSubKey = QStringLiteral("4932caff0ff746eab6f01bf08b70ac45");
+        guest.wbiFetchedEpochSec = 1798041000ll;
+        QVERIFY(saveOnlineAuth(path, guest));
+
+        OnlineAuthState loaded;
+        QVERIFY(loadOnlineAuth(path, loaded));
+        QVERIFY(!loaded.loggedIn);
+        QVERIFY(!loaded.hasBilibiliSession());
+        QCOMPARE(loaded.buvid3, guest.buvid3);
+        QCOMPARE(loaded.wbiImgKey, guest.wbiImgKey);
+        QCOMPARE(loaded.wbiSubKey, guest.wbiSubKey);
+        QVERIFY(isBilibiliWbiKeyFresh(loaded, 1798041000ll + 60));
     }
 
 void OnlineStreamTests::checksumAndReleaseBodyParsing() {

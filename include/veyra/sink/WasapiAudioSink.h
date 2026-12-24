@@ -94,6 +94,8 @@ public:
     // address a second time.
     bool open(std::shared_ptr<media::DemuxSession> session);
     bool sharedSession() const { return session_ != nullptr; }
+    bool networkTarget() const { return networkTarget_; }
+    void abortOpen() { stopFlag_.store(true); }
     const std::vector<media::AudioTrack>& tracks() const { return tracks_; }
     int selectedTrack() const { return streamIndex_; }
     uint64_t audioBits(int64_t second) const { return bitrate_.bits(second); }
@@ -154,6 +156,10 @@ public:
     // until the audio thread finished the atomic re-sequence and prefilled.
     // Returns the PTS of the first buffered sample after seek.
     double requestSeek(double targetMs);
+    // Lightweight in-memory alignment: trims already-decoded PCM up to `targetMs`
+    // and re-anchors the endpoint without issuing any container/HTTP seek.
+    // Returns true if aligned in memory, false if `targetMs` lies outside the ring.
+    bool discardUntil(double targetMs);
 
     void runOnAudioThread(AudioRenderer* renderer, bool ownEndpoint = false, double initialMs = -1);
     void startThread(AudioRenderer* renderer, bool ownEndpoint = false, double initialMs = -1);
@@ -302,6 +308,8 @@ private:
     std::atomic<bool> paused_{false};
     std::atomic<bool> seekRequested_{false};
     bool seekDone_ = true;
+    bool seekInMemoryOnly_ = false;
+    bool seekSucceeded_ = true;
     double seekTargetMs_ = 0.0;
 
     std::atomic<uint64_t> underruns_{0};

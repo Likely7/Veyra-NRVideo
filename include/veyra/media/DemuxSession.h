@@ -112,12 +112,13 @@ public:
     uint32_t generation() const { return generation_.load(); }
     // Drops the connection and re-establishes it behind the queue.
     void requestReconnect(const char* reason);
-    // Latest separate DASH audio endpoint supplied by a URL refresh (version == 0 if none).
+    // Latest separate DASH audio endpoint supplied by a URL refresh or initial fallback (version == 0 if none).
     struct RefreshedAudioEndpoint {
         uint64_t version = 0;
         std::wstring audioUrl;
         std::wstring requestHeaders;
         std::wstring userAgent;
+        bool useSharedSession = false;
     };
     RefreshedAudioEndpoint refreshedAudioEndpoint() const;
     // True while the player should hold still (start-up wait or underflow).

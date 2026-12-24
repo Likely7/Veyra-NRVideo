@@ -508,9 +508,11 @@ void QmlPlayerBridge::openDirectPath(const QString& path, bool startupFullscreen
     options.network.timeshiftSeconds=impl_->prefInt("networkTimeshift",0);
     options.network.corrupt=media::corruptPolicyFromId(impl_->prefString("networkCorrupt").toStdString());
     // Per-channel HTTP headers / User-Agent from imported M3U playlist; always reset when absent
-    // so channel-specific headers, DASH audio URLs, and 403 refresh hooks never bleed into subsequent opens.
+    // so channel-specific headers, DASH audio URLs, fallback lists, and 403 refresh hooks never bleed into subsequent opens.
     options.audioPath.clear();
     options.network.refreshCallback.reset();
+    options.network.fallbackEndpoints.clear();
+    options.network.onlineDirectStream = false;
     options.network.userAgent = network ? wideOf(channelInfo.userAgent) : std::wstring{};
     options.network.requestHeaders = network ? wideOf(channelInfo.requestHeaders) : std::wstring{};
     // "HLG auto-detect", read at open like the options above. Stored as an int
@@ -600,9 +602,16 @@ void QmlPlayerBridge::togglePlayPause() {
     const auto& s = impl_->snapshot;
     using T = engine::TransportState;
     if (s.image || s.transport == T::Opening || s.transport == T::Stopping) return;
-    if(impl_->liveKind==QLatin1String("url")&&(s.transport==T::Ended||
-       (s.transport==T::Paused&&s.duration<=0&&!s.network.timeshiftEnabled))){
-        openNetworkAddress(QString::fromStdWString(impl_->sourceLabel));return;
+    if (impl_->liveKind == QLatin1String("url") &&
+        (s.transport == T::Ended || s.transport == T::Failed ||
+         (s.transport == T::Paused && s.duration <= 0 && !s.network.timeshiftEnabled))) {
+        if ((impl_->onlineFailed || !impl_->onlineSourcePageUrl.isEmpty()) && retryLastOnlineStream()) return;
+        openNetworkAddress(QString::fromStdWString(impl_->sourceLabel));
+        return;
+    }
+    if (!s.running && impl_->onlineFailed && !impl_->lastOnlineAttemptUrl.isEmpty()) {
+        retryLastOnlineStream();
+        return;
     }
     // Capture cards and streams pause too (field request 2026-10-02): the engine stops
     // reading and enhancing, keeps the last picture and resets the source's queue, so

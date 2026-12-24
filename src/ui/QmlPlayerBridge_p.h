@@ -419,6 +419,11 @@ struct QmlPlayerBridge::Impl {
     uint64_t onlineResolveGen = 0;
     media::OnlineStreamResult onlineActiveStream;
     QString onlineSourcePageUrl;
+    QString lastOnlineAttemptUrl;
+    QString lastOnlinePlatformLabel;
+    QString lastOnlineError;
+    bool onlineFailed = false;
+    uint64_t onlinePlaybackSession = 0;
     QStringList onlinePendingSubFiles;
     DanmakuScheduler danmakuScheduler;
     DanmakuOverlayRenderer danmakuRenderer;

@@ -716,6 +716,15 @@ QmlPlayerBridge::QmlPlayerBridge(engine::EngineController& engine, std::filesyst
             if (had && !wasFailed && s.failed && !s.capture && !s.remotePlay &&
                 impl_->prefString("decode") == QLatin1String("hardware"))
                 emit notice(tr("已设为“强制硬解”，这个文件无法用硬件解码打开；可在 设置 → 播放 改回“自动”"), true);
+            if (!s.failed && s.running && s.metrics.flow.counters.realPresented > 0 && impl_->onlineFailed) {
+                clearOnlineFailure();
+            }
+            if (had && !wasFailed && s.failed && impl_->liveKind == QLatin1String("url") &&
+                (impl_->onlineActiveStream.ok || !impl_->onlineSourcePageUrl.isEmpty() ||
+                 (impl_->onlinePlaybackSession != 0 && s.sessionId == impl_->onlinePlaybackSession))) {
+                const QString why = veyra::ui::i18n::text(!s.network.message.empty() ? s.network.message : s.status);
+                setOnlineFailure(why.isEmpty() ? tr("在线视频播放失败，请检查网络或重试") : why);
+            }
             // A live source that fails says why, and the user is taken back to the
             // start page: the reason used to land only in the (closed) PS5 panel,
             // leaving a black cinema strip that looked like a minimised window.

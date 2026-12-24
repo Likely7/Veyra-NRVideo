@@ -1699,6 +1699,8 @@ public:
     void setDanmakuEnabled(bool enabled);
     Q_INVOKABLE QVariantMap classifyOnlineUrl(const QString& url) const;
     Q_INVOKABLE void cancelOnlineResolve();
+    Q_INVOKABLE bool retryLastOnlineStream();
+    Q_INVOKABLE void dismissOnlineError();
     Q_INVOKABLE bool selectOnlineQuality(int index);
     Q_INVOKABLE void startBilibiliQrLogin();
     Q_INVOKABLE void cancelBilibiliQrLogin();
@@ -2001,7 +2003,9 @@ private:
     bool openOnlineStreamUrl(const media::ClassifiedOnlineUrl& classified, bool startupFullscreen);
     void setupOnlineStream();
     void teardownOnlineStream();
-    void stopOnlineStreamSession(bool keepStreamState = false);
+    void stopOnlineStreamSession(bool keepStreamState = false, bool synchronous = false);
+    void setOnlineFailure(const QString& message);
+    void clearOnlineFailure();
     void tickOnlineStream();
     void syncDanmakuConfig();
     void queueResolvedSubtitles(const QStringList& localPaths);

@@ -4,7 +4,7 @@ import QtQuick.Layouts
 Rectangle {
     id: tag
     property string text: ""
-    property string kind: ""   // "" | "exp" | "acc" | "warn" | "ok"
+    property string kind: ""   // "" | "exp" | "acc" | "warn" | "ok" | "err"
     property bool elideText: false
     readonly property bool truncated: tagText.truncated
     // Ceil the fractional font advance so RowLayout's integer rounding never
@@ -17,6 +17,7 @@ Rectangle {
          : kind === "acc" ? Theme.accentSoft
          : kind === "warn" ? Qt.rgba(0.961, 0.784, 0.294, 0.13)
          : kind === "ok" ? Qt.rgba(0.239, 0.863, 0.518, 0.12)
+         : kind === "err" ? Qt.rgba(0.945, 0.310, 0.310, 0.14)
          : Theme.tint(0.07)
     Text {
         id: tagText
@@ -28,6 +29,7 @@ Rectangle {
              : tag.kind === "acc" ? Theme.accent
              : tag.kind === "warn" ? Theme.warn
              : tag.kind === "ok" ? Theme.ok
+             : tag.kind === "err" ? Theme.err
              : Theme.t2
         font.family: Theme.fontUi
         font.pixelSize: 11

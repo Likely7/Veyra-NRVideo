@@ -7869,20 +7869,6 @@
    "tr": "Twitch Canlı"
   },
   {
-   "zh": "Twitch 直播解析超时，请检查网络连接",
-   "src": "src/ui/bridge/OnlineStream.cpp",
-   "zh-TW": "Twitch 直播解析超時，請檢查網路連接",
-   "en": "Timed out resolving Twitch live stream; check your network connection",
-   "ja": "Twitch ライブの解析がタイムアウトしました。ネットワーク接続を確認してください",
-   "ko": "Twitch 라이브 분석 시간이 초과되었습니다. 네트워크 연결을 확인하세요",
-   "es": "Se agotó el tiempo al resolver la emisión de Twitch; comprueba tu conexión",
-   "fr": "Délai dépassé lors de la résolution du flux Twitch ; vérifiez votre connexion",
-   "de": "Zeitüberschreitung beim Auflösen des Twitch-Streams; Netzwerkverbindung prüfen",
-   "pt-BR": "Tempo esgotado ao resolver a transmissão da Twitch; verifique sua conexão",
-   "ru": "Превышено время ожидания анализа трансляции Twitch; проверьте сеть",
-   "tr": "Twitch canlı yayını çözümlenirken zaman aşımı oluştu; ağ bağlantısını kontrol edin"
-  },
-  {
    "zh": "V1 原版",
    "src": "qml/XboxSourceDialog.qml",
    "zh-TW": "V1 原版",
@@ -14981,6 +14967,20 @@
    "tr": "Bileşenleri onar"
   },
   {
+   "zh": "修改地址",
+   "src": "qml/ProPage.qml",
+   "zh-TW": "修改網址",
+   "en": "Edit URL",
+   "ja": "URLを編集",
+   "ko": "주소 수정",
+   "es": "Editar URL",
+   "fr": "Modifier l'URL",
+   "de": "URL bearbeiten",
+   "pt-BR": "Editar URL",
+   "ru": "Изменить URL",
+   "tr": "URL'yi düzenle"
+  },
+  {
    "zh": "修改时间：新 → 旧",
    "src": "qml/PlaylistWindow.qml",
    "zh-TW": "修改時間：新 → 舊",
@@ -16156,6 +16156,20 @@
    "pt-BR": "Feche ou pause esses programas (jogos, gravadores, papéis de parede…) e confira de novo; se jogar no mesmo PC, limite os fps do jogo.",
    "ru": "Закройте или приостановите эти программы (игры, запись экрана, обои…) и проверьте снова; если игра идёт на этом же ПК, ограничьте её fps.",
    "tr": "Bu programları (oyunlar, kayıt yazılımları, duvar kâğıtları…) kapatın ya da duraklatın ve tekrar kontrol edin; aynı PC'de oyun çalışıyorsa kare hızını sınırlayın."
+  },
+  {
+   "zh": "关闭提示",
+   "src": "qml/ProPage.qml",
+   "zh-TW": "關閉提示",
+   "en": "Dismiss",
+   "ja": "通知を閉じる",
+   "ko": "알림 닫기",
+   "es": "Cerrar aviso",
+   "fr": "Fermer",
+   "de": "Hinweis schließen",
+   "pt-BR": "Fechar aviso",
+   "ru": "Закрыть",
+   "tr": "Kapat"
   },
   {
    "zh": "关闭时主机保持自己的分辨率，画面由主机缩放",
@@ -22626,6 +22640,20 @@
    "tr": "Çevrimiçi · bir oyun çalışıyor"
   },
   {
+   "zh": "在线播放",
+   "src": "qml/ProPage.qml",
+   "zh-TW": "線上播放",
+   "en": "Online Stream",
+   "ja": "オンライン再生",
+   "ko": "온라인 재생",
+   "es": "Reproducción en línea",
+   "fr": "Lecture en ligne",
+   "de": "Online-Stream",
+   "pt-BR": "Reprodução online",
+   "ru": "Онлайн-поток",
+   "tr": "Çevrimiçi oynatma"
+  },
+  {
    "zh": "在线清晰度",
    "src": "qml/CineBar.qml",
    "zh-TW": "在線清晰度",
@@ -22666,6 +22694,34 @@
    "pt-BR": "Plataformas online (Bilibili / YouTube / Twitch)",
    "ru": "Онлайн-платформы (Bilibili / YouTube / Twitch)",
    "tr": "Çevrimiçi Platformlar (Bilibili / YouTube / Twitch)"
+  },
+  {
+   "zh": "在线视频播放失败",
+   "src": "qml/ProPage.qml",
+   "zh-TW": "線上影片播放失敗",
+   "en": "Online Video Playback Failed",
+   "ja": "オンライン動画の再生に失敗しました",
+   "ko": "온라인 동영상 재생 실패",
+   "es": "Error al reproducir el video en línea",
+   "fr": "Échec de la lecture vidéo en ligne",
+   "de": "Wiedergabe des Online-Videos fehlgeschlagen",
+   "pt-BR": "Falha ao reproduzir vídeo online",
+   "ru": "Ошибка воспроизведения онлайн-видео",
+   "tr": "Çevrimiçi video oynatılamadı"
+  },
+  {
+   "zh": "在线视频播放失败，请检查网络或重试",
+   "src": "src/ui/QmlPlayerBridge.cpp",
+   "zh-TW": "線上影片播放失敗，請檢查網路或重試",
+   "en": "Online video playback failed. Check your network and try again.",
+   "ja": "オンライン動画の再生に失敗しました。ネットワークを確認して再試行してください。",
+   "ko": "온라인 동영상 재생에 실패했습니다. 네트워크를 확인하고 다시 시도하세요.",
+   "es": "Error al reproducir el video en línea. Comprueba la red e inténtalo de nuevo.",
+   "fr": "Échec de la lecture vidéo en ligne. Vérifiez votre réseau et réessayez.",
+   "de": "Online-Videowiedergabe fehlgeschlagen. Netzwerk prüfen und erneut versuchen.",
+   "pt-BR": "Falha ao reproduzir o vídeo online. Verifique a rede e tente novamente.",
+   "ru": "Не удалось воспроизвести онлайн-видео. Проверьте сеть и повторите попытку.",
+   "tr": "Çevrimiçi video oynatılamadı. Ağı kontrol edip tekrar deneyin."
   },
   {
    "zh": "在线视频解析超时（30 秒），请检查网络或代理设置",
@@ -24080,6 +24136,20 @@
    "pt-BR": "Reconstrução tonal ampla",
    "ru": "Восстановление тона",
    "tr": "Geniş ton yeniden inşası"
+  },
+  {
+   "zh": "失败",
+   "src": "qml/NetworkSourceDialog.qml",
+   "zh-TW": "失敗",
+   "en": "Failed",
+   "ja": "失敗",
+   "ko": "실패",
+   "es": "Error",
+   "fr": "Échec",
+   "de": "Fehlgeschlagen",
+   "pt-BR": "Falhou",
+   "ru": "Ошибка",
+   "tr": "Başarısız"
   },
   {
    "zh": "失败 · 点击重试",
@@ -38993,20 +39063,6 @@
    "tr": "PS5’e uyandırma isteği gönderilemedi. Ağı kontrol edip yeniden deneyin."
   },
   {
-   "zh": "无法启动 Streamlink 组件，请检查路径配置",
-   "src": "src/ui/bridge/OnlineStream.cpp",
-   "zh-TW": "無法啟動 Streamlink 組件，請檢查路徑設定",
-   "en": "Cannot launch Streamlink; check path configuration",
-   "ja": "Streamlink コンポーネントを起動できません。パス設定を確認してください",
-   "ko": "Streamlink 구성 요소를 시작할 수 없습니다. 경로 설정을 확인하세요",
-   "es": "No se puede iniciar Streamlink; revisa la ruta configurada",
-   "fr": "Impossible de lancer Streamlink ; vérifiez la configuration du chemin",
-   "de": "Streamlink kann nicht gestartet werden; Pfadkonfiguration prüfen",
-   "pt-BR": "Não foi possível iniciar o Streamlink; verifique o caminho",
-   "ru": "Не удалось запустить Streamlink; проверьте путь в настройках",
-   "tr": "Streamlink başlatılamıyor; yol yapılandırmasını kontrol edin"
-  },
-  {
    "zh": "无法启动 Windows 字幕读取器",
    "src": "src/ui/LiveTranslation.cpp",
    "zh-TW": "無法啟動 Windows 字幕讀取器",
@@ -45895,20 +45951,6 @@
    "tr": "Görüntüleniyor"
   },
   {
-   "zh": "正在查询 Twitch 直播清晰度…",
-   "src": "src/ui/bridge/OnlineStream.cpp",
-   "zh-TW": "正在查詢 Twitch 直播清晰度…",
-   "en": "Querying Twitch stream qualities…",
-   "ja": "Twitch ライブ画質を取得中…",
-   "ko": "Twitch 라이브 화질 조회 중…",
-   "es": "Consultando calidades de Twitch…",
-   "fr": "Récupération des qualités Twitch…",
-   "de": "Frage Twitch-Qualitäten ab…",
-   "pt-BR": "Consultando qualidades da Twitch…",
-   "ru": "Запрос доступных качеств Twitch…",
-   "tr": "Twitch yayın kaliteleri sorgulanıyor…"
-  },
-  {
    "zh": "正在查询…当前播放继续",
    "src": "qml/CaptureSourceDialog.qml",
    "zh-TW": "正在查詢…當前播放繼續",
@@ -46607,6 +46649,20 @@
    "pt-BR": "Conectando via PSN…",
    "ru": "Подключение через PSN…",
    "tr": "PSN üzerinden bağlanılıyor…"
+  },
+  {
+   "zh": "正在通过远程求解器重试解析 %1…",
+   "src": "src/ui/bridge/OnlineStream.cpp",
+   "zh-TW": "正在透過遠端求解器重試解析 %1…",
+   "en": "Retrying %1 with remote solver…",
+   "ja": "リモートソルバーで %1 の解析を再試行しています…",
+   "ko": "원격 솔버로 %1 분석을 다시 시도하는 중…",
+   "es": "Reintentando analizar %1 con el solucionador remoto…",
+   "fr": "Nouvelle tentative d'analyse de %1 avec le solveur distant…",
+   "de": "%1 wird mit dem Remote-Solver erneut aufgelöst…",
+   "pt-BR": "Tentando novamente resolver %1 com o solucionador remoto…",
+   "ru": "Повторный разбор %1 через удалённый решатель…",
+   "tr": "%1 uzak çözücü ile yeniden çözümleniyor…"
   },
   {
    "zh": "正在重启 Veyra",
@@ -66627,6 +66683,20 @@
    "pt-BR": "Redefinir ajustes do mouse",
    "ru": "Сбросить настройки мыши",
    "tr": "Fare ayarlarını sıfırla"
+  },
+  {
+   "zh": "重试",
+   "src": "qml/NetworkSourceDialog.qml",
+   "zh-TW": "重試",
+   "en": "Retry",
+   "ja": "再試行",
+   "ko": "다시 시도",
+   "es": "Reintentar",
+   "fr": "Réessayer",
+   "de": "Erneut versuchen",
+   "pt-BR": "Tentar novamente",
+   "ru": "Повторить",
+   "tr": "Yeniden dene"
   },
   {
    "zh": "重连",

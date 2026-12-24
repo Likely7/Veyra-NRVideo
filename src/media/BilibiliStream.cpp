@@ -535,17 +535,36 @@ OnlineStreamResult parseBilibiliDashPlayurl(const QByteArray& jsonBytes,
             if (av.isObject()) considerAudio(av.toObject());
         }
 
-        // Build deduplicated quality ladder by qn (choosing best codec & upos URL).
+        // Build deduplicated quality ladder by qn (choosing best codec & upos URL),
+        // while keeping alternate CDN URLs and alternate codecs in `fallbacks`.
         struct VideoPick {
             OnlineQualityOption opt;
+            QStringList rankedUrls;
             int codecPrio = 0;
         };
-        QMap<int, VideoPick> byQn;
+        auto rankBiliUrls = [](const QString& baseUrl, const QStringList& backups) {
+            QStringList all;
+            if (!baseUrl.trimmed().isEmpty()) all.push_back(baseUrl.trimmed());
+            for (const QString& b : backups) {
+                const QString t = b.trimmed();
+                if (!t.isEmpty() && !all.contains(t)) all.push_back(t);
+            }
+            std::stable_sort(all.begin(), all.end(), [](const QString& a, const QString& b) {
+                return scoreBiliCdnHost(a) > scoreBiliCdnHost(b);
+            });
+            QStringList valid;
+            for (const QString& u : all) {
+                if (scoreBiliCdnHost(u) >= 0) valid.push_back(u);
+            }
+            return valid;
+        };
+        QMap<int, QList<VideoPick>> byQn;
         for (const QJsonValue& vv : dash.value(QStringLiteral("video")).toArray()) {
             const QJsonObject v = vv.toObject();
             const QStringList backups = readBackupUrls(v);
-            const QString chosen = selectBestBiliCdnUrl(readBaseUrl(v), backups);
-            if (chosen.isEmpty()) continue;
+            const QStringList ranked = rankBiliUrls(readBaseUrl(v), backups);
+            if (ranked.isEmpty()) continue;
+            const QString chosen = ranked.front();
 
             const int qn = v.value(QStringLiteral("id")).toInt(0);
             const int codecid = v.value(QStringLiteral("codecid")).toInt(0);
@@ -555,6 +574,7 @@ OnlineStreamResult parseBilibiliDashPlayurl(const QByteArray& jsonBytes,
 
             VideoPick pick;
             pick.codecPrio = cPrio;
+            pick.rankedUrls = ranked;
             pick.opt.qn = qn;
             pick.opt.width = v.value(QStringLiteral("width")).toInt(0);
             pick.opt.height = v.value(QStringLiteral("height")).toInt(0);
@@ -577,13 +597,42 @@ OnlineStreamResult parseBilibiliDashPlayurl(const QByteArray& jsonBytes,
             pick.opt.requiresVip = (qn >= 112);
             pick.opt.requiresLogin = (qn >= 64);
 
-            auto it = byQn.find(qn);
-            if (it == byQn.end() || cPrio > it->codecPrio || (cPrio == it->codecPrio && bw > it->opt.bandwidth)) {
-                byQn.insert(qn, std::move(pick));
-            }
+            byQn[qn].push_back(std::move(pick));
         }
 
-        QList<VideoPick> sorted = byQn.values();
+        QList<VideoPick> sorted;
+        sorted.reserve(byQn.size());
+        for (auto it = byQn.begin(); it != byQn.end(); ++it) {
+            auto& group = it.value();
+            std::sort(group.begin(), group.end(), [](const VideoPick& a, const VideoPick& b) {
+                if (a.codecPrio != b.codecPrio) return a.codecPrio > b.codecPrio;
+                return a.opt.bandwidth > b.opt.bandwidth;
+            });
+            VideoPick primary = std::move(group.front());
+            QStringList seenUrls{primary.opt.videoUrl};
+            auto addFallback = [&](const QString& url, const QString& codec, const QString& formatId) {
+                if (url.isEmpty() || seenUrls.contains(url) || primary.opt.fallbacks.size() >= 4) return;
+                seenUrls.push_back(url);
+                OnlineStreamVariant v;
+                v.formatId = formatId;
+                v.videoCodec = codec;
+                v.videoUrl = url;
+                v.audioUrl = bestAudio.url;
+                v.requestHeaders = res.requestHeaders;
+                v.userAgent = res.userAgent;
+                primary.opt.fallbacks.push_back(std::move(v));
+            };
+            // Alternate CDN mirrors for the primary codec first.
+            for (int u = 1; u < primary.rankedUrls.size(); ++u) {
+                addFallback(primary.rankedUrls[u], primary.opt.videoCodec,
+                            primary.opt.id + QStringLiteral("-cdn%1").arg(u));
+            }
+            // Alternate codecs in the same quality tier next.
+            for (int k = 1; k < group.size(); ++k) {
+                addFallback(group[k].opt.videoUrl, group[k].opt.videoCodec, group[k].opt.id);
+            }
+            sorted.push_back(std::move(primary));
+        }
         std::sort(sorted.begin(), sorted.end(), [](const VideoPick& a, const VideoPick& b) {
             if (a.opt.qn != b.opt.qn) return a.opt.qn > b.opt.qn;
             return a.opt.bandwidth > b.opt.bandwidth;
@@ -702,6 +751,17 @@ OnlineStreamResult parseBilibiliLivePlayInfo(const QByteArray& jsonBytes,
                 c.opt.label = QStringLiteral("%1 · %2 · %3").arg(c.opt.badge, fmtName.toUpper(), c.opt.videoCodec);
                 c.opt.videoUrl = chosen;
                 c.opt.backupVideoUrls = fullUrls.mid(1);
+                for (int u = 0; u < fullUrls.size() && c.opt.fallbacks.size() < 4; ++u) {
+                    if (fullUrls[u] == chosen || scoreBiliCdnHost(fullUrls[u]) < 0) continue;
+                    OnlineStreamVariant v;
+                    v.formatId = c.opt.id + QStringLiteral("-cdn%1").arg(u);
+                    v.videoCodec = c.opt.videoCodec;
+                    v.videoUrl = fullUrls[u];
+                    v.requestHeaders = res.requestHeaders;
+                    v.userAgent = res.userAgent;
+                    v.isHls = (proto == QLatin1String("http_hls") || fullUrls[u].contains(QLatin1String(".m3u8"), Qt::CaseInsensitive));
+                    c.opt.fallbacks.push_back(std::move(v));
+                }
                 // Prefer HLS fMP4 / HTTP-FLV and HEVC/AVC.
                 int score = curQn;
                 if (fmtName == QLatin1String("fmp4")) score += 500;
@@ -1333,30 +1393,70 @@ void BilibiliClient::ensureGuestBuvid3(const OnlineAuthState& auth, AuthUpdatedC
 }
 
 void BilibiliClient::ensureWbiKeys(const OnlineAuthState& auth, AuthUpdatedCallback callback, bool forceRefresh) {
-    ensureGuestBuvid3(auth, [this, callback = std::move(callback), forceRefresh](OnlineAuthState withBuvid) mutable {
-        if (!forceRefresh && isBilibiliWbiKeyFresh(withBuvid)) {
-            if (callback) callback(std::move(withBuvid));
-            return;
+    OnlineAuthState startAuth = auth;
+    if (startAuth.buvid3.isEmpty() && !cachedGuestBuvid3_.isEmpty()) {
+        startAuth.buvid3 = cachedGuestBuvid3_;
+    }
+    const bool needBuvid = startAuth.buvid3.isEmpty();
+    const bool needWbi = forceRefresh || !isBilibiliWbiKeyFresh(startAuth);
+    if (!needBuvid && !needWbi) {
+        if (callback) callback(std::move(startAuth));
+        return;
+    }
+    struct WbiJoin {
+        OnlineAuthState auth;
+        bool buvidDone = false;
+        bool wbiDone = false;
+        AuthUpdatedCallback cb;
+    };
+    auto st = std::make_shared<WbiJoin>();
+    st->auth = std::move(startAuth);
+    st->buvidDone = !needBuvid;
+    st->wbiDone = !needWbi;
+    st->cb = std::move(callback);
+    auto finishIfReady = [st]() {
+        if (st->buvidDone && st->wbiDone && st->cb) {
+            auto cb = std::move(st->cb);
+            cb(std::move(st->auth));
         }
-        QNetworkReply* reply = getJson(QStringLiteral("https://api.bilibili.com/x/web-interface/nav"), withBuvid);
-        connect(reply, &QNetworkReply::finished, this,
-                [this, reply, updated = std::move(withBuvid), callback = std::move(callback)]() mutable {
-            reply->deleteLater();
-            if (reply->error() == QNetworkReply::NoError) {
-                const QJsonObject data = QJsonDocument::fromJson(reply->readAll()).object().value(QStringLiteral("data")).toObject();
+    };
+    if (needBuvid) {
+        QNetworkReply* spiReply = getJson(QStringLiteral("https://api.bilibili.com/x/frontend/finger/spi"), st->auth);
+        connect(spiReply, &QNetworkReply::finished, this, [this, spiReply, st, finishIfReady]() {
+            spiReply->deleteLater();
+            if (spiReply->error() == QNetworkReply::NoError) {
+                const QJsonObject data = QJsonDocument::fromJson(spiReply->readAll()).object().value(QStringLiteral("data")).toObject();
+                const QString b3 = data.value(QStringLiteral("b_3")).toString().trimmed();
+                if (!b3.isEmpty()) {
+                    cachedGuestBuvid3_ = b3;
+                    st->auth.buvid3 = b3;
+                    emit buvid3Updated(b3);
+                }
+            }
+            st->buvidDone = true;
+            finishIfReady();
+        });
+    }
+    if (needWbi) {
+        QNetworkReply* navReply = getJson(QStringLiteral("https://api.bilibili.com/x/web-interface/nav"), st->auth);
+        connect(navReply, &QNetworkReply::finished, this, [this, navReply, st, finishIfReady]() {
+            navReply->deleteLater();
+            if (navReply->error() == QNetworkReply::NoError) {
+                const QJsonObject data = QJsonDocument::fromJson(navReply->readAll()).object().value(QStringLiteral("data")).toObject();
                 const QJsonObject wbi = data.value(QStringLiteral("wbi_img")).toObject();
                 const QString img = extractWbiKeyFromUrl(wbi.value(QStringLiteral("img_url")).toString());
                 const QString sub = extractWbiKeyFromUrl(wbi.value(QStringLiteral("sub_url")).toString());
                 if (!img.isEmpty() && !sub.isEmpty()) {
-                    updated.wbiImgKey = img;
-                    updated.wbiSubKey = sub;
-                    updated.wbiFetchedEpochSec = QDateTime::currentSecsSinceEpoch();
-                    emit wbiKeysUpdated(img, sub, updated.wbiFetchedEpochSec);
+                    st->auth.wbiImgKey = img;
+                    st->auth.wbiSubKey = sub;
+                    st->auth.wbiFetchedEpochSec = QDateTime::currentSecsSinceEpoch();
+                    emit wbiKeysUpdated(img, sub, st->auth.wbiFetchedEpochSec);
                 }
             }
-            if (callback) callback(std::move(updated));
+            st->wbiDone = true;
+            finishIfReady();
         });
-    });
+    }
 }
 
 void BilibiliClient::cancelResolve() {
@@ -1445,10 +1545,7 @@ void BilibiliClient::resolveAfterRedirect(const ClassifiedOnlineUrl& classified,
         });
         return;
     }
-    ensureWbiKeys(auth, [this, classified, gen, cb = std::move(callback)](OnlineAuthState freshAuth) mutable {
-        if (gen != resolveGen_) return;
-        resolveVod(classified, freshAuth, gen, std::move(cb));
-    });
+    resolveVod(classified, auth, gen, std::move(callback));
 }
 
 void BilibiliClient::requestVodPlayUrl(const ClassifiedOnlineUrl& classified, const OnlineAuthState& auth,
@@ -1503,48 +1600,91 @@ void BilibiliClient::resolveVod(const ClassifiedOnlineUrl& classified, const Onl
         ? QStringLiteral("https://api.bilibili.com/x/web-interface/view?bvid=") + classified.videoId
         : QStringLiteral("https://api.bilibili.com/x/web-interface/view?aid=") + classified.videoId.mid(2);
 
-    QNetworkReply* viewReply = getJson(viewUrl, auth);
-    connect(viewReply, &QNetworkReply::finished, this, [this, viewReply, classified, auth, gen, cb = std::move(callback)]() mutable {
-        viewReply->deleteLater();
-        if (gen != resolveGen_) return;
-        if (viewReply->error() != QNetworkReply::NoError) {
+    struct VodJoin {
+        bool viewDone = false;
+        bool viewOk = false;
+        bool wbiDone = false;
+        QString error;
+        int64_t aid = 0;
+        int64_t cid = 0;
+        QString bvid;
+        QString title;
+        QString author;
+        double duration = 0.0;
+        OnlineAuthState wbiAuth;
+        ResolveCallback cb;
+    };
+    auto st = std::make_shared<VodJoin>();
+    st->wbiAuth = auth;
+    st->cb = std::move(callback);
+
+    auto dispatch = [this, classified, gen, st]() {
+        if (gen != resolveGen_ || !st->cb) return;
+        if (st->viewDone && !st->viewOk) {
             OnlineStreamResult fail;
             fail.platform = OnlineStreamPlatform::BilibiliVideo;
             fail.sourcePageUrl = classified.canonicalUrl;
-            fail.error = QStringLiteral("获取 B 站视频信息失败，请检查网络连接");
-            if (cb) cb(std::move(fail));
+            fail.error = st->error;
+            auto cb = std::move(st->cb);
+            cb(std::move(fail));
+            return;
+        }
+        if (st->viewDone && st->wbiDone && st->viewOk) {
+            auto cb = std::move(st->cb);
+            requestVodPlayUrl(classified, st->wbiAuth, st->bvid, st->title, st->author,
+                              st->aid, st->cid, st->duration, gen, false, std::move(cb));
+        }
+    };
+
+    // Launch `view` and `ensureWbiKeys` (spi + nav) in parallel to eliminate 1-2 serial RTTs.
+    QNetworkReply* viewReply = getJson(viewUrl, auth);
+    connect(viewReply, &QNetworkReply::finished, this, [this, viewReply, classified, gen, st, dispatch]() {
+        viewReply->deleteLater();
+        if (gen != resolveGen_) return;
+        if (viewReply->error() != QNetworkReply::NoError) {
+            st->error = QStringLiteral("获取 B 站视频信息失败，请检查网络连接");
+            st->viewOk = false;
+            st->viewDone = true;
+            dispatch();
             return;
         }
         const QJsonObject root = QJsonDocument::fromJson(viewReply->readAll()).object();
         const QJsonObject data = root.value(QStringLiteral("data")).toObject();
         if (root.value(QStringLiteral("code")).toInt(-1) != 0 || data.isEmpty()) {
-            OnlineStreamResult fail;
-            fail.platform = OnlineStreamPlatform::BilibiliVideo;
-            fail.sourcePageUrl = classified.canonicalUrl;
-            fail.error = root.value(QStringLiteral("message")).toString(QStringLiteral("视频不存在或不可访问"));
-            if (cb) cb(std::move(fail));
+            st->error = root.value(QStringLiteral("message")).toString(QStringLiteral("视频不存在或不可访问"));
+            st->viewOk = false;
+            st->viewDone = true;
+            dispatch();
             return;
         }
 
-        const int64_t aid = data.value(QStringLiteral("aid")).toInteger(0);
-        const QString bvid = data.value(QStringLiteral("bvid")).toString(classified.videoId);
-        QString title = data.value(QStringLiteral("title")).toString().trimmed();
-        const QString author = data.value(QStringLiteral("owner")).toObject().value(QStringLiteral("name")).toString().trimmed();
-        int64_t cid = data.value(QStringLiteral("cid")).toInteger(0);
-        double duration = data.value(QStringLiteral("duration")).toDouble(0.0);
+        st->aid = data.value(QStringLiteral("aid")).toInteger(0);
+        st->bvid = data.value(QStringLiteral("bvid")).toString(classified.videoId);
+        st->title = data.value(QStringLiteral("title")).toString().trimmed();
+        st->author = data.value(QStringLiteral("owner")).toObject().value(QStringLiteral("name")).toString().trimmed();
+        st->cid = data.value(QStringLiteral("cid")).toInteger(0);
+        st->duration = data.value(QStringLiteral("duration")).toDouble(0.0);
 
         const QJsonArray pages = data.value(QStringLiteral("pages")).toArray();
         if (classified.pageIndex > 1 && classified.pageIndex <= pages.size()) {
             const QJsonObject pg = pages.at(classified.pageIndex - 1).toObject();
             const int64_t pgCid = pg.value(QStringLiteral("cid")).toInteger(0);
-            if (pgCid > 0) cid = pgCid;
+            if (pgCid > 0) st->cid = pgCid;
             const double pgDur = pg.value(QStringLiteral("duration")).toDouble(0.0);
-            if (pgDur > 0.0) duration = pgDur;
+            if (pgDur > 0.0) st->duration = pgDur;
             const QString part = pg.value(QStringLiteral("part")).toString().trimmed();
-            if (!part.isEmpty()) title += QStringLiteral(" · P%1 %2").arg(classified.pageIndex).arg(part);
+            if (!part.isEmpty()) st->title += QStringLiteral(" · P%1 %2").arg(classified.pageIndex).arg(part);
         }
+        st->viewOk = true;
+        st->viewDone = true;
+        dispatch();
+    });
 
-        requestVodPlayUrl(classified, auth, bvid, title, author, aid, cid, duration, gen, false, std::move(cb));
+    ensureWbiKeys(auth, [this, gen, st, dispatch](OnlineAuthState freshAuth) mutable {
+        if (gen != resolveGen_) return;
+        st->wbiAuth = std::move(freshAuth);
+        st->wbiDone = true;
+        dispatch();
     });
 }
 

@@ -46,12 +46,19 @@ Item {
         property int pickedQuality: -1
         property int onlineSettingsOpened: 0
         property int onlineResolveCanceled: 0
+        property int onlineRetried: 0
+        property int onlineErrorDismissed: 0
         property var onlineStreamState: ({
             active: true,
             resolving: false,
             resolveStatus: "",
             platform: "bilibili",
             platformLabel: "B站视频",
+            lastUrl: "",
+            lastPlatformLabel: "",
+            lastError: "",
+            failed: false,
+            canRetry: false,
             qualityIndex: 0,
             qualityLabel: "4K 超清 · HDR · HEVC",
             qualityBadge: "4K HDR",
@@ -71,6 +78,8 @@ Item {
         function openNetworkAddress(url) { return String(url || "").trim().length > 0 }
         function openOnlineSettings() { onlineSettingsOpened += 1 }
         function cancelOnlineResolve() { onlineResolveCanceled += 1 }
+        function retryLastOnlineStream() { onlineRetried += 1; return true }
+        function dismissOnlineError() { onlineErrorDismissed += 1 }
         function selectOnlineQuality(idx) { pickedQuality = idx; return true }
         function setPreference(k, v) { const next = Object.assign({}, preferences); next[k] = v; preferences = next; return true }
         function importM3uFileDialog() {}
@@ -171,6 +180,31 @@ Item {
             compare(menu.items.length, 2)
             menu.picked(1, menu.items[1])
             compare(veyra.pickedQuality, 1)
+        }
+
+        function test_networkDialogFailurePrefillAndRetry() {
+            const address = findObj(networkDialog, "network-address")
+            const errBanner = findObj(networkDialog, "network-online-error")
+            const retryBtn = findObj(networkDialog, "network-online-retry")
+            verify(address !== null && errBanner !== null && retryBtn !== null)
+
+            address.text = ""
+            veyra.onlineStreamState = Object.assign({}, veyra.onlineStreamState, {
+                active: false,
+                failed: true,
+                canRetry: true,
+                lastUrl: "https://www.youtube.com/watch?v=tO01J-M3g0U",
+                lastPlatformLabel: "YouTube",
+                lastError: "无法连接到服务器或地址不可用"
+            })
+            host.dialog = "network"
+            tryCompare(address, "text", "https://www.youtube.com/watch?v=tO01J-M3g0U")
+            tryCompare(errBanner, "visible", true)
+
+            const beforeRetry = veyra.onlineRetried
+            retryBtn.clicked()
+            compare(veyra.onlineRetried, beforeRetry + 1)
+            compare(host.dialog, "")
         }
     }
 }

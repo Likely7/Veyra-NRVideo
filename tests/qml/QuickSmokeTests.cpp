@@ -275,13 +275,15 @@ QtObject {
     property var rifeDownload: ({ready: false, downloading: false, progress: 0, status: ""})
     function downloadRife() {}
     function cancelRifeDownload() {}
-    property var onlineStreamState: ({active: false, resolving: false, resolveStatus: "", platform: "", platformLabel: "", sourceUrl: "", title: "", author: "", isLive: false, qualityIndex: 0, qualityLabel: "", qualityBadge: "", qualities: [], notice: "", hasDanmaku: false})
+    property var onlineStreamState: ({active: false, resolving: false, resolveStatus: "", platform: "", platformLabel: "", sourceUrl: "", title: "", author: "", isLive: false, qualityIndex: 0, qualityLabel: "", qualityBadge: "", qualities: [], notice: "", lastUrl: "", lastPlatformLabel: "", lastError: "", failed: false, canRetry: false, hasDanmaku: false})
     property var bilibiliAuth: ({loggedIn: false, username: "", uid: "", isVip: false, vipLabel: "", qrActive: false, qrState: "idle", qrImage: "", qrMessage: ""})
     property var onlineResolverTools: ({rootDir: "", ytdlpInstalled: false, ytdlpPath: "", ytdlpManaged: false, ytdlpCustom: "", denoInstalled: false, denoPath: "", denoManaged: false, denoCustom: "", streamlinkInstalled: false, streamlinkPath: "", streamlinkManaged: false, streamlinkCustom: "", allReady: false, busy: false, percent: 0, status: ""})
     property bool danmakuEnabled: true
     property int selectedOnlineQualityIndex: -1
     property int onlineSettingsOpened: 0
     property int onlineResolveCanceled: 0
+    property int onlineRetried: 0
+    property int onlineErrorDismissed: 0
     function classifyOnlineUrl(url) {
         const s = String(url || "").trim()
         if (s.indexOf("bilibili.com/video/BV") >= 0) return {supported: true, platform: "bilibili", platformLabel: "B站视频", hint: "支持原生直连增强播放", isLive: false, needsResolver: false, needsBiliLogin: true}
@@ -291,6 +293,8 @@ QtObject {
     }
     function openNetworkAddress(url) { return String(url || "").trim().length > 0 }
     function cancelOnlineResolve() { onlineResolveCanceled += 1 }
+    function retryLastOnlineStream() { onlineRetried += 1; return true }
+    function dismissOnlineError() { onlineErrorDismissed += 1 }
     function selectOnlineQuality(idx) { selectedOnlineQualityIndex = idx; return true }
     function startBilibiliQrLogin() {}
     function cancelBilibiliQrLogin() {}
