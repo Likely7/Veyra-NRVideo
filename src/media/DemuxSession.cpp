@@ -472,14 +472,47 @@ std::shared_ptr<DemuxSession> DemuxSession::open(const OpenParams& params, std::
     s.irq_->owner = params.cancelled;
     s.reconnectBudgetMs_ = int64_t(envNumber(L"VEYRA_TEST_RECONNECT_BUDGET_MS", 60000));
     std::wstring failure;
+    bool switchedFallback = false;
+    std::wstring switchedFallbackAudio;
+    bool switchedViaRefresh = false;
     if (!s.openContext(&failure, true)) {
-        if (isHttpExpiryError(s.lastOpenError_) && s.tryRefreshEndpoint(s.lastOpenError_, 0)) {
-            failure.clear();
-            if (!s.openContext(&failure, true)) {
-                if (error) *error = failure;
-                return nullptr;
+        const int firstErr = s.lastOpenError_;
+        const bool canTryFallbacks = isHttpExpiryError(firstErr) || firstErr == AVERROR_HTTP_NOT_FOUND;
+        bool opened = false;
+        if (canTryFallbacks && !s.settings_.fallbackEndpoints.empty()) {
+            for (size_t idx = 0; idx < s.settings_.fallbackEndpoints.size(); ++idx) {
+                if (s.stop_.load() || (s.cancelled_ && s.cancelled_->load())) break;
+                const auto& fb = s.settings_.fallbackEndpoints[idx];
+                if (fb.videoUrl.empty() || fb.videoUrl == s.path_) continue;
+                log::warn("net-session", std::format(
+                    "initial open failed code={} text={}; trying same-tier fallback #{}/{} label={}",
+                    s.lastOpenError_, errorText(s.lastOpenError_), idx + 1,
+                    s.settings_.fallbackEndpoints.size(), fb.label));
+                s.path_ = fb.videoUrl;
+                s.settings_.requestHeaders = fb.requestHeaders;
+                s.settings_.userAgent = fb.userAgent;
+                s.network_ = networkMediaInput(s.path_);
+                failure.clear();
+                if (s.openContext(&failure, true)) {
+                    opened = true;
+                    switchedFallback = true;
+                    switchedFallbackAudio = fb.audioUrl;
+                    log::info("net-session", std::format(
+                        "fallback endpoint succeeded label={} hasAudio={}",
+                        fb.label, fb.audioUrl.empty() ? 0 : 1));
+                    break;
+                }
             }
-        } else {
+        }
+        if (!opened) {
+            const int refreshErr = isHttpExpiryError(s.lastOpenError_) ? s.lastOpenError_ : firstErr;
+            if (isHttpExpiryError(refreshErr) && s.tryRefreshEndpoint(refreshErr, 0)) {
+                switchedViaRefresh = true;
+                failure.clear();
+                opened = s.openContext(&failure, true);
+            }
+        }
+        if (!opened) {
             if (error) *error = failure;
             return nullptr;
         }
@@ -520,6 +553,22 @@ std::shared_ptr<DemuxSession> DemuxSession::open(const OpenParams& params, std::
         }
     }
     s.audioIndex_.store(audio);
+    if (switchedFallback) {
+        std::lock_guard lock(s.m_);
+        ++s.refreshedAudio_.version;
+        s.refreshedAudio_.audioUrl = switchedFallbackAudio;
+        s.refreshedAudio_.requestHeaders = s.settings_.requestHeaders;
+        s.refreshedAudio_.userAgent = s.settings_.userAgent;
+        s.refreshedAudio_.useSharedSession = switchedFallbackAudio.empty() && audio >= 0;
+    } else if (switchedViaRefresh && audio >= 0) {
+        std::lock_guard lock(s.m_);
+        if (s.refreshedAudio_.audioUrl.empty()) {
+            ++s.refreshedAudio_.version;
+            s.refreshedAudio_.requestHeaders = s.settings_.requestHeaders;
+            s.refreshedAudio_.userAgent = s.settings_.userAgent;
+            s.refreshedAudio_.useSharedSession = true;
+        }
+    }
     s.streams_.resize(context->nb_streams);
     for (unsigned i = 0; i < context->nb_streams; ++i) {
         const AVStream* st = context->streams[i];
@@ -902,6 +951,7 @@ bool DemuxSession::tryRefreshEndpoint(int code, int64_t positionUs) {
         refreshedAudio_.audioUrl = refreshed->audioUrl;
         refreshedAudio_.requestHeaders = refreshed->requestHeaders;
         refreshedAudio_.userAgent = refreshed->userAgent;
+        refreshedAudio_.useSharedSession = false;
     }
     log::info("net-session", std::format("signed URL refreshed hasAudio={} headersLen={}",
                                          refreshed->audioUrl.empty() ? 0 : 1,

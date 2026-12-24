@@ -43,6 +43,9 @@ bool AudioPipeline::open(const std::wstring& path,const std::atomic<bool>* cance
     // this one has to do the same. Starting a second thread over a live one is what
     // surfaced as "bad allocation" when a DASH source re-opened its audio address.
     if(thread_.joinable())return false;
+    // Reset stopFlag_ before wiring InputInterrupt: stopThread() leaves stopFlag_ = true,
+    // which would otherwise abort avformat_open_input() in 0.1 ms on reopen/reconnect.
+    stopFlag_.store(false);
     damagedSkipCount_=0;readFailureRun_=0;readFailureSince_={};authExpired_.store(false);
     // 上一次播放的缓冲状态不能残留到这一次，否则新音轨一上来就被判成「要暂停」。
     // The previous playback's buffering state must not leak into this one, or the new
@@ -117,6 +120,9 @@ void AudioPipeline::noteDamagedAudio(int code)
 bool AudioPipeline::open(std::shared_ptr<media::DemuxSession> session)
 {
     if(!session||thread_.joinable())return false;
+    stopFlag_.store(false);
+    damagedSkipCount_=0;readFailureRun_=0;readFailureSince_={};authExpired_.store(false);
+    networkHoldExternal_=false;
     session_=std::move(session);
     queueMode_=true;
     // 共享会话模式：音频数据来自 DemuxSession，不走独立网络请求，清掉标志。
@@ -461,6 +467,8 @@ double AudioPipeline::requestSeek(double targetMs)
     if(videoSync_)holdForVideo();
     std::unique_lock<std::mutex> lock(mutex_);
     seekTargetMs_ = targetMs;
+    seekInMemoryOnly_ = false;
+    seekSucceeded_ = false;
     seekDone_ = false;
     seekRequested_ = true;
     wake_.notify_all();
@@ -471,6 +479,37 @@ double AudioPipeline::requestSeek(double targetMs)
         else veyra::log::error("audio", "seek prefill timed out");
     }
     return seekDone_ ? firstPtsAfterSeek_.load() : std::numeric_limits<double>::quiet_NaN();
+}
+
+bool AudioPipeline::discardUntil(double targetMs)
+{
+    if (!std::isfinite(targetMs)) return false;
+    if (!thread_.joinable()) {
+        std::lock_guard<std::mutex> lock(mutex_);
+        if (segments_.empty()) return false;
+        const double head = segments_.front().startPtsMs;
+        const double tail = segments_.back().startPtsMs + double(segments_.back().frames) * segments_.back().stepMs;
+        if (targetMs < head - 5.0 || targetMs > tail - 40.0) return false;
+        trimRingBefore(targetMs);
+        return true;
+    }
+    {
+        std::lock_guard<std::mutex> lock(mutex_);
+        if (segments_.empty()) return false;
+        const double head = segments_.front().startPtsMs;
+        const double tail = segments_.back().startPtsMs + double(segments_.back().frames) * segments_.back().stepMs;
+        if (targetMs < head - 5.0 || targetMs > tail - 50.0) return false;
+    }
+    if (videoSync_) holdForVideo();
+    std::unique_lock<std::mutex> lock(mutex_);
+    seekTargetMs_ = targetMs;
+    seekInMemoryOnly_ = true;
+    seekSucceeded_ = false;
+    seekDone_ = false;
+    seekRequested_ = true;
+    wake_.notify_all();
+    seekDoneCv_.wait_for(lock, std::chrono::milliseconds(500), [this] { return seekDone_; });
+    return seekDone_ && seekSucceeded_;
 }
 
 void AudioPipeline::pushDecoded(const AVFrame* frame)
@@ -1458,8 +1497,28 @@ void AudioPipeline::runOnAudioThread(AudioRenderer* renderer, bool ownEndpoint, 
         retryAt = std::chrono::steady_clock::now() + std::chrono::milliseconds(500);
         log::warn("audio-recovery",std::format("endpoint unavailable hr=0x{:08X} holdPtsMs={:.3f}",unsigned(endpointError_.load()),recoveryTargetMs));
     };
-    auto rewind = [&](double target) {
+    auto rewind = [&](double target, bool inMemoryOnly = false) {
         const auto seekBegin=std::chrono::steady_clock::now();
+        // Fast path: when target is already decoded inside our PCM ring (common for small
+        // initial A/V offsets on DASH streams), trim in memory instead of doing a remote HTTP seek.
+        if(!session_&&(inMemoryOnly||networkTarget_)){
+            std::lock_guard lock(mutex_);
+            if(!segments_.empty()){
+                const double head=segments_.front().startPtsMs;
+                const double tail=segments_.back().startPtsMs+double(segments_.back().frames)*segments_.back().stepMs;
+                const double minAhead=inMemoryOnly?40.0:100.0;
+                if(target>=head-5.0&&target<=tail-minAhead){
+                    trimRingBefore(target);
+                    discardUntilPtsMs_=-1.0;
+                    clockExhausted_=decodedEof_&&segments_.empty();
+                    log::info("audio-seek",std::format("targetMs={:.3f} firstPtsMs={:.3f} totalMs={:.3f} (in-memory ring trim)",
+                        target,!segments_.empty()?segments_.front().startPtsMs:-1.0,
+                        std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-seekBegin).count()));
+                    return true;
+                }
+            }
+            if(inMemoryOnly)return false;
+        }
         // The seek and its prefill read synchronously, as before; read-ahead
         // resumes from the new position afterwards.
         pauseReader();
@@ -1468,7 +1527,7 @@ void AudioPipeline::runOnAudioThread(AudioRenderer* renderer, bool ownEndpoint, 
             // Shared session: no file to seek. The prefill may have to wait for the network.
             prefillWait_=true;prefillDeadline_=std::chrono::steady_clock::now()+std::chrono::seconds(20);
             rewindSession(target);
-            decodeBlock();
+            if(!inMemoryOnly)decodeBlock();
             prefillWait_=false;
             discardUntilPtsMs_=-1;
             clockExhausted_=decodedEof_&&headPtsMs()<0;
@@ -1637,16 +1696,30 @@ void AudioPipeline::runOnAudioThread(AudioRenderer* renderer, bool ownEndpoint, 
             if (seekRequested_) {
                 seekRequested_ = false;
                 const double target = seekTargetMs_;
+                const bool inMemoryOnly = seekInMemoryOnly_;
+                seekInMemoryOnly_ = false;
+                if (inMemoryOnly && !session_) {
+                    const bool inRange = !segments_.empty() &&
+                        target >= segments_.front().startPtsMs - 5.0 &&
+                        target <= (segments_.back().startPtsMs + double(segments_.back().frames) * segments_.back().stepMs) - 40.0;
+                    if (!inRange) {
+                        seekSucceeded_ = false;
+                        seekDone_ = true;
+                        lock.unlock();
+                        seekDoneCv_.notify_all();
+                        continue;
+                    }
+                }
                 seekCount_.fetch_add(1);
                 lock.unlock();
                 needAnchor = false;   // the seek anchors the endpoint itself
                 if (endpointReady) renderer->fadeAndReset(*this,stopFlag_);
                 lastClockMs=recoveryTargetMs=target;
-                const bool seekOk=rewind(target);
+                const bool seekOk=rewind(target,inMemoryOnly);
                 double startPts = seekOk?headPtsMs():std::numeric_limits<double>::quiet_NaN();
                 if (seekOk&&startPts < 0.0) startPts = target;
                 firstPtsAfterSeek_.store(startPts);
-                if(!seekOk&&renderer)recovering(E_FAIL);
+                if(!seekOk&&!inMemoryOnly&&renderer)recovering(E_FAIL);
                 if (seekOk&&endpointReady && !clockExhausted_) {
                     pauseApplied=shouldPause();
                     if (!renderer->startAnchored(*this,pauseApplied)) recovering(renderer->lastError());
@@ -1658,11 +1731,12 @@ void AudioPipeline::runOnAudioThread(AudioRenderer* renderer, bool ownEndpoint, 
                 {
                     std::lock_guard<std::mutex> l2(mutex_);
                     discardUntilPtsMs_ = -1.0;
+                    seekSucceeded_ = seekOk;
                     seekDone_ = true;
                 }
                 seekDoneCv_.notify_all();
-                veyra::log::info("audio", std::format("seek done targetMs={:.0f} startPtsMs={:.1f} bufferedMs={:.0f}",
-                    target, startPts, bufferedMs()));
+                veyra::log::info("audio", std::format("seek done targetMs={:.0f} startPtsMs={:.1f} bufferedMs={:.0f} inMemory={}",
+                    target, startPts, bufferedMs(), inMemoryOnly ? 1 : 0));
                 continue;
             }
         }
@@ -1743,7 +1817,7 @@ void AudioPipeline::startThread(AudioRenderer* renderer, bool ownEndpoint, doubl
     readStallEveryMs_=std::max(10.0,envMs(L"VEYRA_TEST_AUDIO_READ_STALL_EVERY_MS",1000));
     nextReadStall_={};maxReadMs_=0;
     if(readStallMs_>0)log::warn("audio-test",std::format("injected file read stall {:.0f} ms every {:.0f} ms (test only) directRead={}",readStallMs_,readStallEveryMs_,directReadForTest_));
-    stopFlag_=false;seekRequested_=false;seekDone_=true;discardUntilPtsMs_=-1;readRetrying_=false;
+    stopFlag_=false;seekRequested_=false;seekDone_=true;seekInMemoryOnly_=false;seekSucceeded_=true;discardUntilPtsMs_=-1;readRetrying_=false;
     endpointRecovering_=renderer&&ownEndpoint;endpointError_=S_OK;endpointRecoveries_=0;clockExhausted_=false;
     queueMode_=session_!=nullptr;   // a shared session is always read through its queue
     thread_ = std::thread(&AudioPipeline::runOnAudioThread, this, renderer, ownEndpoint, initialMs);

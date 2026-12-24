@@ -17,7 +17,12 @@ DialogLayer {
         : ({ supported: false })
     readonly property var onlineState: veyra.onlineStreamState || ({})
     onOpened: Qt.callLater(() => {
-        if (networkDialog.shown) networkAddress.focusEditor()
+        if (!networkDialog.shown) return
+        const remembered = (networkDialog.onlineState && networkDialog.onlineState.lastUrl) || ""
+        if (remembered.length > 0 && (networkAddress.text.trim().length === 0 || networkDialog.onlineState.failed === true)) {
+            networkAddress.text = remembered
+        }
+        networkAddress.focusEditor()
     })
     Connections {
         target: veyra
@@ -66,6 +71,49 @@ DialogLayer {
                 color: Theme.t1
                 font.family: Theme.fontUi
                 font.pixelSize: 12
+            }
+        }
+    }
+    Rectangle {
+        id: onlineErrorBanner
+        objectName: "network-online-error"
+        visible: !!(networkDialog.onlineState && networkDialog.onlineState.failed && networkDialog.onlineState.lastError)
+        Layout.fillWidth: true
+        implicitHeight: errorRow.implicitHeight + 16
+        radius: 10
+        color: Theme.errGlow
+        border.width: 1
+        border.color: Theme.err
+        RowLayout {
+            id: errorRow
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.verticalCenter: parent.verticalCenter
+            anchors.margins: 10
+            spacing: 8
+            VTag {
+                kind: "err"
+                text: (networkDialog.onlineState && networkDialog.onlineState.lastPlatformLabel) || qsTr("失败")
+            }
+            Text {
+                Layout.fillWidth: true
+                text: (networkDialog.onlineState && networkDialog.onlineState.lastError) || ""
+                wrapMode: Text.Wrap
+                color: Theme.t1
+                font.family: Theme.fontUi
+                font.pixelSize: 12
+            }
+            VButton {
+                objectName: "network-online-retry"
+                primary: true
+                iconName: "refresh"
+                text: qsTr("重试")
+                enabled: !!(networkDialog.onlineState && networkDialog.onlineState.canRetry)
+                onClicked: {
+                    if (typeof veyra.retryLastOnlineStream === "function" && veyra.retryLastOnlineStream()) {
+                        dialogHost.close()
+                    }
+                }
             }
         }
     }

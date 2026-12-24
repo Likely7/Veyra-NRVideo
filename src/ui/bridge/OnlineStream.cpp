@@ -54,17 +54,40 @@ void closeJobHandle(HANDLE& job) {
 }
 
 void terminateChildProcess(QProcess*& proc, HANDLE& job, bool synchronous = false) {
-    if (proc) {
-        proc->disconnect();
-        if (proc->state() != QProcess::NotRunning) {
-            proc->kill();
-            if (synchronous) proc->waitForFinished(1500);
-        }
-        if (synchronous) delete proc;
-        else proc->deleteLater();
-        proc = nullptr;
-    }
+    // Close the job handle first so JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE immediately
+    // terminates the entire child process tree (e.g. Streamlink + Python/FFmpeg helpers).
     closeJobHandle(job);
+    if (proc) {
+        QProcess* p = proc;
+        proc = nullptr;
+        p->disconnect();
+        if (p->state() != QProcess::NotRunning) {
+            p->kill();
+            p->waitForFinished(synchronous ? 1500 : 300);
+        }
+        if (synchronous) {
+            delete p;
+        } else if (p->state() == QProcess::NotRunning) {
+            p->deleteLater();
+        } else {
+            // Still exiting asynchronously: detach from parent and defer deletion until
+            // finished (with a 3 s failsafe) so Qt never logs "QProcess: Destroyed while
+            // process is still running".
+            p->setParent(nullptr);
+            QPointer<QProcess> guard(p);
+            QObject::connect(p, &QProcess::finished, p, [p](int, QProcess::ExitStatus) {
+                p->deleteLater();
+            });
+            QTimer::singleShot(3000, p, [guard]() {
+                if (!guard) return;
+                if (guard->state() != QProcess::NotRunning) {
+                    guard->kill();
+                    guard->waitForFinished(500);
+                }
+                guard->deleteLater();
+            });
+        }
+    }
 }
 
 bool startWindowlessProcess(QProcess* proc, HANDLE& job, const QString& program,
@@ -112,9 +135,18 @@ QString locateResolverExecutable(const QString& customPref, const QString& manag
     return {};
 }
 
+bool ytDlpNeedsRemoteEjsRetry(const QString& stderrText) {
+    if (stderrText.isEmpty()) return false;
+    return stderrText.contains(QLatin1String("ejs"), Qt::CaseInsensitive) ||
+        stderrText.contains(QLatin1String("challenge"), Qt::CaseInsensitive) ||
+        stderrText.contains(QLatin1String("remote-components"), Qt::CaseInsensitive) ||
+        stderrText.contains(QLatin1String("nsig"), Qt::CaseInsensitive) ||
+        stderrText.contains(QLatin1String("signature solving"), Qt::CaseInsensitive);
+}
+
 QStringList buildYtDlpArgs(const QString& targetUrl, const QString& denoPath,
                            const QString& authMode, const QString& cookiesPath,
-                           const QString& extractorArgs) {
+                           const QString& extractorArgs, bool allowRemoteEjs = false) {
     QStringList args;
     args << QStringLiteral("--no-playlist")
          << QStringLiteral("--dump-single-json")
@@ -122,9 +154,11 @@ QStringList buildYtDlpArgs(const QString& targetUrl, const QString& denoPath,
          << QStringLiteral("--no-progress");
     if (!denoPath.isEmpty() && QFileInfo::exists(denoPath)) {
         args << QStringLiteral("--js-runtimes")
-             << QStringLiteral("deno:%1").arg(denoPath)
-             << QStringLiteral("--remote-components")
-             << QStringLiteral("ejs:github");
+             << QStringLiteral("deno:%1").arg(denoPath);
+        if (allowRemoteEjs) {
+            args << QStringLiteral("--remote-components")
+                 << QStringLiteral("ejs:github");
+        }
     }
     if (authMode == QLatin1String("firefox")) {
         args << QStringLiteral("--cookies-from-browser") << QStringLiteral("firefox");
@@ -133,9 +167,20 @@ QStringList buildYtDlpArgs(const QString& targetUrl, const QString& denoPath,
         args << QStringLiteral("--cookies") << cookiesPath.trimmed();
     }
     const QString extra = extractorArgs.trimmed();
-    if (!extra.isEmpty() && extra.size() <= 512 && !extra.contains(QLatin1Char('\n')) &&
-        !extra.contains(QLatin1Char('\r'))) {
-        args << QStringLiteral("--extractor-args") << extra;
+    if (extra.isEmpty()) {
+        args << QStringLiteral("--extractor-args") << QStringLiteral("youtube:skip=translated_subs");
+    } else if (extra.size() <= 512 && !extra.contains(QLatin1Char('\n')) &&
+               !extra.contains(QLatin1Char('\r'))) {
+        if (extra.startsWith(QLatin1String("youtube:"), Qt::CaseInsensitive) &&
+            !extra.contains(QLatin1String("skip="), Qt::CaseInsensitive)) {
+            args << QStringLiteral("--extractor-args")
+                 << (QStringLiteral("youtube:skip=translated_subs;") + extra.mid(8));
+        } else {
+            if (!extra.contains(QLatin1String("youtube:"), Qt::CaseInsensitive)) {
+                args << QStringLiteral("--extractor-args") << QStringLiteral("youtube:skip=translated_subs");
+            }
+            args << QStringLiteral("--extractor-args") << extra;
+        }
     }
     args << QStringLiteral("--") << targetUrl;
     return args;
@@ -318,6 +363,8 @@ std::shared_ptr<media::StreamRefreshCallback> makeBilibiliRefreshCallback(
 }
 
 // Thread-safe synchronous 403/401/410 CDN URL refresh callback for yt-dlp streams.
+// Remembers format IDs that already failed with initial 403 so refresh prefers an
+// alternate same-tier variant (e.g. VP9.2 direct or m3u8_native HLS) instead of looping.
 std::shared_ptr<media::StreamRefreshCallback> makeYtDlpRefreshCallback(
     const QString& sourcePageUrl,
     media::OnlineStreamPlatform platform,
@@ -327,39 +374,64 @@ std::shared_ptr<media::StreamRefreshCallback> makeYtDlpRefreshCallback(
     const QString& cookiesPath,
     const QString& extractorArgs,
     const QString& preferredId,
+    const QString& preferredFormatId,
     int preferredHeight) {
+    struct RefreshMemory {
+        std::mutex mutex;
+        QSet<QString> failedFormats;
+        QString activeFormatId;
+    };
+    auto mem = std::make_shared<RefreshMemory>();
+    mem->activeFormatId = preferredFormatId;
+
     return std::make_shared<media::StreamRefreshCallback>(
         [sourcePageUrl, platform, ytDlpPath, denoPath, authMode, cookiesPath,
-         extractorArgs, preferredId, preferredHeight](int /*httpStatus*/, int64_t /*posUs*/) -> std::optional<media::RefreshedStreamUrls> {
+         extractorArgs, preferredId, preferredFormatId, preferredHeight, mem](
+            int /*httpStatus*/, int64_t posUs) -> std::optional<media::RefreshedStreamUrls> {
             if (ytDlpPath.isEmpty() || !QFileInfo::exists(ytDlpPath)) return std::nullopt;
-            QProcess proc;
-            HANDLE job = nullptr;
-            const QStringList args = buildYtDlpArgs(sourcePageUrl, denoPath, authMode, cookiesPath, extractorArgs);
-            if (!startWindowlessProcess(&proc, job, ytDlpPath, args)) {
-                closeJobHandle(job);
-                return std::nullopt;
-            }
-            QByteArray stdoutData;
-            QElapsedTimer elapsed;
-            elapsed.start();
-            while (proc.state() != QProcess::NotRunning && elapsed.elapsed() < 20000) {
-                proc.waitForReadyRead(150);
-                // Always drain both pipes so a verbose yt-dlp stderr never blocks the child process.
-                (void)proc.readAllStandardError();
-                stdoutData.append(proc.readAllStandardOutput());
-                if (stdoutData.size() > kYtDlpMaxStdoutBytes) {
-                    proc.kill();
-                    break;
+
+            auto runYtDlp = [&](bool allowRemoteEjs, QByteArray& outStdout, QByteArray& outStderr) -> bool {
+                outStdout.clear();
+                outStderr.clear();
+                QProcess proc;
+                HANDLE job = nullptr;
+                const QStringList args = buildYtDlpArgs(
+                    sourcePageUrl, denoPath, authMode, cookiesPath, extractorArgs, allowRemoteEjs);
+                if (!startWindowlessProcess(&proc, job, ytDlpPath, args)) {
+                    closeJobHandle(job);
+                    return false;
                 }
+                QElapsedTimer elapsed;
+                elapsed.start();
+                while (proc.state() != QProcess::NotRunning && elapsed.elapsed() < 20000) {
+                    proc.waitForReadyRead(150);
+                    // Always drain both pipes so a verbose yt-dlp stderr never blocks the child process.
+                    const QByteArray errChunk = proc.readAllStandardError();
+                    if (outStderr.size() < 65536) outStderr.append(errChunk);
+                    outStdout.append(proc.readAllStandardOutput());
+                    if (outStdout.size() > kYtDlpMaxStdoutBytes) {
+                        proc.kill();
+                        break;
+                    }
+                }
+                const QByteArray tailErr = proc.readAllStandardError();
+                if (outStderr.size() < 65536) outStderr.append(tailErr);
+                outStdout.append(proc.readAllStandardOutput());
+                if (proc.state() != QProcess::NotRunning) {
+                    proc.kill();
+                    proc.waitForFinished(1000);
+                }
+                closeJobHandle(job);
+                return proc.exitStatus() == QProcess::NormalExit && proc.exitCode() == 0;
+            };
+
+            QByteArray stdoutData;
+            QByteArray stderrData;
+            bool ok = runYtDlp(false, stdoutData, stderrData);
+            if (!ok && !denoPath.isEmpty() && ytDlpNeedsRemoteEjsRetry(QString::fromUtf8(stderrData))) {
+                ok = runYtDlp(true, stdoutData, stderrData);
             }
-            (void)proc.readAllStandardError();
-            stdoutData.append(proc.readAllStandardOutput());
-            if (proc.state() != QProcess::NotRunning) {
-                proc.kill();
-                proc.waitForFinished(1000);
-            }
-            closeJobHandle(job);
-            if (proc.exitStatus() != QProcess::NormalExit || proc.exitCode() != 0) return std::nullopt;
+            if (!ok) return std::nullopt;
 
             const auto parsed = media::parseYtDlpJson(stdoutData, sourcePageUrl, platform);
             if (!parsed.ok || parsed.qualities.isEmpty()) return std::nullopt;
@@ -374,14 +446,71 @@ std::shared_ptr<media::StreamRefreshCallback> makeYtDlpRefreshCallback(
                 }
             }
             const auto& q = parsed.qualities[pick];
-            if (q.videoUrl.isEmpty()) return std::nullopt;
+
+            struct CandEndpoint {
+                QString formatId;
+                QString videoUrl;
+                QString audioUrl;
+                QString requestHeaders;
+                QString userAgent;
+                bool isHls = false;
+            };
+            QList<CandEndpoint> cands;
+            cands.push_back({
+                q.formatId, q.videoUrl, q.audioUrl,
+                !q.requestHeaders.isEmpty() ? q.requestHeaders : parsed.requestHeaders,
+                !q.userAgent.isEmpty() ? q.userAgent : parsed.userAgent,
+                q.videoUrl.contains(QLatin1String(".m3u8"), Qt::CaseInsensitive),
+            });
+            for (const auto& fb : q.fallbacks) {
+                if (fb.videoUrl.isEmpty()) continue;
+                cands.push_back({
+                    fb.formatId, fb.videoUrl, fb.audioUrl,
+                    !fb.requestHeaders.isEmpty() ? fb.requestHeaders : (!q.requestHeaders.isEmpty() ? q.requestHeaders : parsed.requestHeaders),
+                    !fb.userAgent.isEmpty() ? fb.userAgent : (!q.userAgent.isEmpty() ? q.userAgent : parsed.userAgent),
+                    fb.isHls,
+                });
+            }
+
+            CandEndpoint chosen = cands.front();
+            {
+                std::lock_guard lock(mem->mutex);
+                if (posUs <= 0) {
+                    // Initial 403: remember the previous format as failed and switch to a different one.
+                    if (!mem->activeFormatId.isEmpty()) mem->failedFormats.insert(mem->activeFormatId);
+                    if (!preferredFormatId.isEmpty()) mem->failedFormats.insert(preferredFormatId);
+                    bool foundAlternate = false;
+                    // Prefer an unfailed HLS fallback when direct failed, or any distinct unfailed format.
+                    for (const auto& c : cands) {
+                        if (!c.formatId.isEmpty() && !mem->failedFormats.contains(c.formatId)) {
+                            chosen = c;
+                            foundAlternate = true;
+                            if (c.isHls) break;
+                        }
+                    }
+                    if (!foundAlternate && cands.size() > 1) {
+                        chosen = cands.back();
+                    }
+                } else {
+                    // Mid-playback refresh: match activeFormatId to preserve decoder codec compatibility.
+                    for (const auto& c : cands) {
+                        if (!mem->activeFormatId.isEmpty() && c.formatId == mem->activeFormatId) {
+                            chosen = c;
+                            break;
+                        }
+                    }
+                }
+                mem->activeFormatId = chosen.formatId;
+            }
+            if (chosen.videoUrl.isEmpty()) return std::nullopt;
             media::RefreshedStreamUrls refreshed;
-            refreshed.videoUrl = wideOf(q.videoUrl);
-            refreshed.audioUrl = wideOf(q.audioUrl);
-            refreshed.requestHeaders = wideOf(!q.requestHeaders.isEmpty() ? q.requestHeaders : parsed.requestHeaders);
-            refreshed.userAgent = wideOf(!q.userAgent.isEmpty() ? q.userAgent : parsed.userAgent);
-            veyra::log::info("online-refresh", std::format("yt-dlp refreshed ok=1 hasAudio={}",
-                                                           !q.audioUrl.isEmpty() ? 1 : 0));
+            refreshed.videoUrl = wideOf(chosen.videoUrl);
+            refreshed.audioUrl = wideOf(chosen.audioUrl);
+            refreshed.requestHeaders = wideOf(chosen.requestHeaders);
+            refreshed.userAgent = wideOf(chosen.userAgent);
+            veyra::log::info("online-refresh", std::format(
+                "yt-dlp refreshed ok=1 format={} isHls={} hasAudio={}",
+                chosen.formatId.toStdString(), chosen.isHls ? 1 : 0, !chosen.audioUrl.isEmpty() ? 1 : 0));
             return refreshed;
         });
 }
@@ -473,17 +602,15 @@ void QmlPlayerBridge::setupOnlineStream() {
                 impl_->onlineAuth.wbiImgKey = imgKey;
                 impl_->onlineAuth.wbiSubKey = subKey;
                 impl_->onlineAuth.wbiFetchedEpochSec = fetchedAt;
-                if (impl_->onlineAuth.hasBilibiliSession()) {
-                    media::saveOnlineAuth(onlineAuthFilePath(impl_->dataDir), impl_->onlineAuth);
-                }
+                // Persist both logged-in and guest daily WBI keys so cold restarts skip /nav.
+                media::saveOnlineAuth(onlineAuthFilePath(impl_->dataDir), impl_->onlineAuth);
             });
     connect(i.biliClient.get(), &media::BilibiliClient::buvid3Updated, this,
             [this](const QString& buvid3) {
                 if (buvid3.isEmpty()) return;
                 impl_->onlineAuth.buvid3 = buvid3;
-                if (impl_->onlineAuth.hasBilibiliSession()) {
-                    media::saveOnlineAuth(onlineAuthFilePath(impl_->dataDir), impl_->onlineAuth);
-                }
+                // Persist guest buvid3 as well so cold restarts skip /finger/spi.
+                media::saveOnlineAuth(onlineAuthFilePath(impl_->dataDir), impl_->onlineAuth);
             });
     connect(i.biliClient.get(), &media::BilibiliClient::liveDanmakuReceived, this,
             [this](const media::DanmakuItem& item) {
@@ -502,7 +629,7 @@ void QmlPlayerBridge::setupOnlineStream() {
 void QmlPlayerBridge::teardownOnlineStream() {
     auto& i = *impl_;
     cancelOnlineResolverInstall();
-    stopOnlineStreamSession(false);
+    stopOnlineStreamSession(false, true);
     if (i.biliClient) {
         i.biliClient->cancelQrLogin();
         i.biliClient->cancelResolve();
@@ -524,11 +651,12 @@ void QmlPlayerBridge::teardownOnlineStream() {
     }
 }
 
-void QmlPlayerBridge::stopOnlineStreamSession(bool keepStreamState) {
+void QmlPlayerBridge::stopOnlineStreamSession(bool keepStreamState, bool synchronous) {
     auto& i = *impl_;
     ++i.onlineResolveGen;
     const bool wasResolving = i.onlineResolving;
     const bool wasActive = i.onlineActiveStream.ok || !i.onlineSourcePageUrl.isEmpty();
+    const bool wasFailed = i.onlineFailed;
     i.onlineResolving = false;
     i.onlineResolveStatus.clear();
 
@@ -538,9 +666,9 @@ void QmlPlayerBridge::stopOnlineStreamSession(bool keepStreamState) {
     }
     if (i.twitchChat) i.twitchChat->disconnectFromChannel();
 
-    terminateChildProcess(i.ytDlpProcess, i.ytDlpJob, false);
-    terminateChildProcess(i.streamlinkProbeProcess, i.streamlinkProbeJob, false);
-    terminateChildProcess(i.streamlinkRelayProcess, i.streamlinkRelayJob, false);
+    terminateChildProcess(i.ytDlpProcess, i.ytDlpJob, synchronous);
+    terminateChildProcess(i.streamlinkProbeProcess, i.streamlinkProbeJob, synchronous);
+    terminateChildProcess(i.streamlinkRelayProcess, i.streamlinkRelayJob, synchronous);
     if (i.streamlinkReadyTimer) {
         i.streamlinkReadyTimer->stop();
     }
@@ -557,8 +685,43 @@ void QmlPlayerBridge::stopOnlineStreamSession(bool keepStreamState) {
     if (!keepStreamState) {
         i.onlineActiveStream = {};
         i.onlineSourcePageUrl.clear();
+        i.onlineFailed = false;
+        i.lastOnlineError.clear();
+        i.onlinePlaybackSession = 0;
     }
-    if (wasResolving || wasActive) emit onlineStreamChanged();
+    if (wasResolving || wasActive || wasFailed) emit onlineStreamChanged();
+}
+
+void QmlPlayerBridge::setOnlineFailure(const QString& message) {
+    auto& i = *impl_;
+    i.onlineResolving = false;
+    i.onlineResolveStatus.clear();
+    i.onlineFailed = true;
+    i.lastOnlineError = message;
+    emit onlineStreamChanged();
+    if (!message.isEmpty()) emit notice(message, true);
+}
+
+void QmlPlayerBridge::clearOnlineFailure() {
+    auto& i = *impl_;
+    if (!i.onlineFailed && i.lastOnlineError.isEmpty()) return;
+    i.onlineFailed = false;
+    i.lastOnlineError.clear();
+    emit onlineStreamChanged();
+}
+
+bool QmlPlayerBridge::retryLastOnlineStream() {
+    const auto& i = *impl_;
+    const QString url = !i.lastOnlineAttemptUrl.isEmpty()
+        ? i.lastOnlineAttemptUrl
+        : (!i.onlineSourcePageUrl.isEmpty() ? i.onlineSourcePageUrl : QString::fromStdWString(i.sourceLabel));
+    if (url.trimmed().isEmpty()) return false;
+    clearOnlineFailure();
+    return openNetworkAddress(url);
+}
+
+void QmlPlayerBridge::dismissOnlineError() {
+    clearOnlineFailure();
 }
 
 // --- properties -------------------------------------------------------------
@@ -602,6 +765,11 @@ QVariantMap QmlPlayerBridge::onlineStreamState() const {
         {QStringLiteral("qualityBadge"), activeQ ? activeQ->badge : QString()},
         {QStringLiteral("qualities"), qualities},
         {QStringLiteral("notice"), s.notice},
+        {QStringLiteral("lastUrl"), i.lastOnlineAttemptUrl},
+        {QStringLiteral("lastPlatformLabel"), !i.lastOnlinePlatformLabel.isEmpty() ? i.lastOnlinePlatformLabel : classified.platformLabel},
+        {QStringLiteral("lastError"), i.lastOnlineError},
+        {QStringLiteral("failed"), i.onlineFailed},
+        {QStringLiteral("canRetry"), !i.lastOnlineAttemptUrl.isEmpty() && !i.onlineResolving},
         {QStringLiteral("hasDanmaku"), i.danmakuScheduler.hasContent() || s.isLive ||
             s.platform == media::OnlineStreamPlatform::BilibiliVideo ||
             s.platform == media::OnlineStreamPlatform::BilibiliBangumi ||
@@ -731,6 +899,11 @@ bool QmlPlayerBridge::openOnlineStreamUrl(const media::ClassifiedOnlineUrl& clas
     auto& i = *impl_;
     const uint64_t gen = ++i.onlineResolveGen;
     i.onlineSourcePageUrl = classified.canonicalUrl;
+    i.lastOnlineAttemptUrl = classified.canonicalUrl;
+    i.lastOnlinePlatformLabel = classified.platformLabel;
+    i.onlineFailed = false;
+    i.lastOnlineError.clear();
+    i.onlinePlaybackSession = 0;
     i.onlineResolving = true;
     i.onlineResolveStatus = tr("正在解析 %1…").arg(classified.platformLabel);
     emit onlineStreamChanged();
@@ -749,8 +922,7 @@ bool QmlPlayerBridge::openOnlineStreamUrl(const media::ClassifiedOnlineUrl& clas
                 impl_->onlineResolving = false;
                 impl_->onlineResolveStatus.clear();
                 if (!result.ok || result.qualities.isEmpty()) {
-                    emit onlineStreamChanged();
-                    emit notice(result.error.isEmpty() ? tr("B站视频解析失败") : result.error, true);
+                    setOnlineFailure(result.error.isEmpty() ? tr("B站视频解析失败") : result.error);
                     return;
                 }
                 const auto* q = result.activeQuality();
@@ -786,211 +958,210 @@ bool QmlPlayerBridge::openOnlineStreamUrl(const media::ClassifiedOnlineUrl& clas
         return true;
     }
 
-    // 2. Twitch Live (managed Streamlink local HTTP relay + read-only IRC chat)
+    // 2. Twitch Live (one-step Streamlink local HTTP relay on `best` + parallel background
+    //    `--json` quality-ladder backfill + read-only IRC chat). Eliminates the 4-6 s
+    //    serial probe stall before playback starts.
     if (classified.platform == media::OnlineStreamPlatform::TwitchLive) {
         refreshOnlineResolverTools();
         const QString streamlinkPath = i.onlineToolsCache.value(QStringLiteral("streamlinkPath")).toString();
         if (streamlinkPath.isEmpty()) {
-            i.onlineResolving = false;
-            i.onlineResolveStatus.clear();
-            emit onlineStreamChanged();
-            emit notice(tr("播放 Twitch 直播需要 Streamlink 组件，请前往「设置 → 在线视频平台」一键安装"), true);
+            setOnlineFailure(tr("播放 Twitch 直播需要 Streamlink 组件，请前往「设置 → 在线视频平台」一键安装"));
             openOnlineSettings();
             return false;
         }
-        i.onlineResolveStatus = tr("正在查询 Twitch 直播清晰度…");
+        const quint16 port = allocateEphemeralLoopbackPort();
+        if (port == 0) {
+            setOnlineFailure(tr("无法分配本地端口用于 Twitch 低延迟中继"));
+            return false;
+        }
+
+        const QString relayUrl = QStringLiteral("http://127.0.0.1:%1/").arg(port);
+        media::OnlineQualityOption bestOpt;
+        bestOpt.id = QStringLiteral("twitch-best");
+        bestOpt.formatId = QStringLiteral("best");
+        bestOpt.label = tr("原画（最佳画质）");
+        bestOpt.badge = tr("原画");
+        bestOpt.videoUrl = relayUrl;
+
+        media::OnlineStreamResult res;
+        res.ok = true;
+        res.platform = media::OnlineStreamPlatform::TwitchLive;
+        res.sourcePageUrl = classified.canonicalUrl;
+        res.resolvedPageUrl = classified.canonicalUrl;
+        res.title = QStringLiteral("Twitch · %1").arg(classified.videoId);
+        res.author = classified.videoId;
+        res.isLive = true;
+        res.usesStreamlinkRelay = true;
+        res.qualities.push_back(std::move(bestOpt));
+        res.selectedQualityIndex = 0;
+
+        i.streamlinkRelayPort = port;
+        i.onlineActiveStream = res;
+        i.onlineResolveStatus = tr("正在启动 Streamlink 低延迟中继…");
         emit onlineStreamChanged();
 
-        i.streamlinkProbeProcess = new QProcess(this);
-        auto stdoutBuf = std::make_shared<QByteArray>();
-        auto stderrBuf = std::make_shared<QByteArray>();
-        connect(i.streamlinkProbeProcess, &QProcess::readyReadStandardOutput, this, [this, stdoutBuf] {
-            if (!impl_->streamlinkProbeProcess) return;
-            if (stdoutBuf->size() < kStreamlinkProbeMaxBytes)
-                stdoutBuf->append(impl_->streamlinkProbeProcess->readAllStandardOutput());
+        QStringList relayArgs;
+        relayArgs << QStringLiteral("--player-external-http")
+                  << QStringLiteral("--player-external-http-continuous=true")
+                  << QStringLiteral("--player-external-http-interface") << QStringLiteral("127.0.0.1")
+                  << QStringLiteral("--player-external-http-port") << QString::number(port)
+                  << QStringLiteral("--twitch-low-latency")
+                  << QStringLiteral("--twitch-supported-codecs=h264,h265,av1")
+                  << QStringLiteral("--") << classified.canonicalUrl
+                  << QStringLiteral("best");
+
+        i.streamlinkRelayProcess = new QProcess(this);
+        auto relayOpened = std::make_shared<bool>(false);
+        auto relayLogTail = std::make_shared<QByteArray>();
+        auto asyncProbeActive = std::make_shared<bool>(false);
+        const QString expectedBind = QStringLiteral("127.0.0.1:%1").arg(port);
+        auto failRelayEarly = [this, gen, relayOpened, relayLogTail] {
+            if (*relayOpened || gen != impl_->onlineResolveGen) return;
+            *relayOpened = true;
+            if (impl_->streamlinkReadyTimer) impl_->streamlinkReadyTimer->stop();
+            terminateChildProcess(impl_->streamlinkRelayProcess, impl_->streamlinkRelayJob, false);
+            terminateChildProcess(impl_->streamlinkProbeProcess, impl_->streamlinkProbeJob, false);
+            const QString errText = QString::fromUtf8(*relayLogTail);
+            if (errText.contains(QLatin1String("No playable streams"), Qt::CaseInsensitive)) {
+                setOnlineFailure(tr("该 Twitch 频道当前未开播"));
+            } else {
+                setOnlineFailure(tr("Streamlink 中继提前退出，频道可能已下播"));
+            }
+        };
+        auto markRelayReady = [this, gen, classified, relayOpened] {
+            if (*relayOpened || gen != impl_->onlineResolveGen) return;
+            *relayOpened = true;
+            if (impl_->streamlinkReadyTimer) impl_->streamlinkReadyTimer->stop();
+            impl_->onlineResolving = false;
+            impl_->onlineResolveStatus.clear();
+            auto readyStream = impl_->onlineActiveStream;
+            openResolvedOnlineStream(readyStream, -1.0, {});
+            if (impl_->twitchChat && !classified.videoId.isEmpty()) {
+                impl_->twitchChat->connectToChannel(classified.videoId);
+            }
+        };
+        auto drainRelayPipe = [this, gen, relayOpened, relayLogTail, expectedBind, markRelayReady](const QByteArray& chunk) {
+            if (chunk.isEmpty() || gen != impl_->onlineResolveGen) return;
+            if (!*relayOpened) {
+                relayLogTail->append(chunk);
+                if (relayLogTail->size() > 8192) {
+                    *relayLogTail = relayLogTail->right(4096);
+                }
+                const QString text = QString::fromUtf8(*relayLogTail);
+                if (text.contains(QLatin1String("Starting server"), Qt::CaseInsensitive) ||
+                    text.contains(expectedBind, Qt::CaseInsensitive)) {
+                    markRelayReady();
+                }
+            }
+        };
+        connect(i.streamlinkRelayProcess, &QProcess::readyReadStandardOutput, this, [this, drainRelayPipe] {
+            if (impl_->streamlinkRelayProcess) drainRelayPipe(impl_->streamlinkRelayProcess->readAllStandardOutput());
         });
-        connect(i.streamlinkProbeProcess, &QProcess::readyReadStandardError, this, [this, stderrBuf] {
+        connect(i.streamlinkRelayProcess, &QProcess::readyReadStandardError, this, [this, drainRelayPipe] {
+            if (impl_->streamlinkRelayProcess) drainRelayPipe(impl_->streamlinkRelayProcess->readAllStandardError());
+        });
+        connect(i.streamlinkRelayProcess, &QProcess::finished, this, [this, gen, drainRelayPipe, failRelayEarly](int, QProcess::ExitStatus) {
+            if (gen != impl_->onlineResolveGen) return;
+            if (impl_->streamlinkRelayProcess) {
+                drainRelayPipe(impl_->streamlinkRelayProcess->readAllStandardOutput());
+                drainRelayPipe(impl_->streamlinkRelayProcess->readAllStandardError());
+            }
+            failRelayEarly();
+        });
+        if (!startWindowlessProcess(i.streamlinkRelayProcess, i.streamlinkRelayJob, streamlinkPath, relayArgs)) {
+            terminateChildProcess(i.streamlinkRelayProcess, i.streamlinkRelayJob, false);
+            setOnlineFailure(tr("启动 Streamlink 失败，请检查组件路径"));
+            return false;
+        }
+
+        // Watch for timeout or non-blocking loopback probe if Streamlink stays quiet.
+        if (!i.streamlinkReadyTimer) {
+            i.streamlinkReadyTimer = new QTimer(this);
+        }
+        i.streamlinkReadyTimer->setInterval(150);
+        i.streamlinkReadyTimer->disconnect();
+        auto startedAt = std::make_shared<QElapsedTimer>();
+        startedAt->start();
+        connect(i.streamlinkReadyTimer, &QTimer::timeout, this,
+                [this, gen, port, startedAt, relayOpened, asyncProbeActive, markRelayReady, failRelayEarly] {
+                    if (*relayOpened || gen != impl_->onlineResolveGen) {
+                        impl_->streamlinkReadyTimer->stop();
+                        return;
+                    }
+                    if (!impl_->streamlinkRelayProcess ||
+                        impl_->streamlinkRelayProcess->state() == QProcess::NotRunning) {
+                        failRelayEarly();
+                        return;
+                    }
+                    if (startedAt->elapsed() > kStreamlinkReadyTimeoutMs) {
+                        impl_->streamlinkReadyTimer->stop();
+                        terminateChildProcess(impl_->streamlinkRelayProcess, impl_->streamlinkRelayJob, false);
+                        terminateChildProcess(impl_->streamlinkProbeProcess, impl_->streamlinkProbeJob, false);
+                        setOnlineFailure(tr("等待 Twitch 直播流就绪超时"));
+                        return;
+                    }
+                    if (startedAt->elapsed() >= 800 && !*asyncProbeActive) {
+                        *asyncProbeActive = true;
+                        auto* probe = new QTcpSocket(this);
+                        connect(probe, &QTcpSocket::connected, this,
+                                [probe, asyncProbeActive, markRelayReady] {
+                                    *asyncProbeActive = false;
+                                    probe->abort();
+                                    probe->deleteLater();
+                                    markRelayReady();
+                                });
+                        connect(probe, &QTcpSocket::errorOccurred, this,
+                                [probe, asyncProbeActive](QAbstractSocket::SocketError) {
+                                    *asyncProbeActive = false;
+                                    probe->deleteLater();
+                                });
+                        probe->connectToHost(QHostAddress::LocalHost, port);
+                    }
+                });
+        i.streamlinkReadyTimer->start();
+
+        // Concurrently query available quality tiers in the background and silently
+        // backfill `onlineActiveStream.qualities` without interrupting playback.
+        i.streamlinkProbeProcess = new QProcess(this);
+        auto probeStdout = std::make_shared<QByteArray>();
+        connect(i.streamlinkProbeProcess, &QProcess::readyReadStandardOutput, this, [this, probeStdout] {
             if (!impl_->streamlinkProbeProcess) return;
-            if (stderrBuf->size() < 65536)
-                stderrBuf->append(impl_->streamlinkProbeProcess->readAllStandardError());
+            if (probeStdout->size() < kStreamlinkProbeMaxBytes)
+                probeStdout->append(impl_->streamlinkProbeProcess->readAllStandardOutput());
+        });
+        connect(i.streamlinkProbeProcess, &QProcess::readyReadStandardError, this, [this] {
+            if (impl_->streamlinkProbeProcess) (void)impl_->streamlinkProbeProcess->readAllStandardError();
         });
         QTimer::singleShot(kStreamlinkProbeTimeoutMs, this, [this, gen] {
             if (gen != impl_->onlineResolveGen || !impl_->streamlinkProbeProcess) return;
             terminateChildProcess(impl_->streamlinkProbeProcess, impl_->streamlinkProbeJob, false);
-            impl_->onlineResolving = false;
-            impl_->onlineResolveStatus.clear();
-            emit onlineStreamChanged();
-            emit notice(tr("Twitch 直播解析超时，请检查网络连接"), true);
         });
         connect(i.streamlinkProbeProcess, &QProcess::finished, this,
-                [this, gen, classified, streamlinkPath, stdoutBuf, stderrBuf, startupFullscreen](
-                    int exitCode, QProcess::ExitStatus exitStatus) {
+                [this, gen, classified, relayUrl, probeStdout](int exitCode, QProcess::ExitStatus exitStatus) {
                     if (gen != impl_->onlineResolveGen) return;
+                    if (impl_->streamlinkProbeProcess) {
+                        if (probeStdout->size() < kStreamlinkProbeMaxBytes)
+                            probeStdout->append(impl_->streamlinkProbeProcess->readAllStandardOutput());
+                        (void)impl_->streamlinkProbeProcess->readAllStandardError();
+                    }
                     terminateChildProcess(impl_->streamlinkProbeProcess, impl_->streamlinkProbeJob, false);
-                    QList<media::OnlineQualityOption> qualities;
-                    if (exitStatus == QProcess::NormalExit && exitCode == 0) {
-                        qualities = media::parseStreamlinkJson(*stdoutBuf, classified.canonicalUrl);
-                    }
-                    if (qualities.isEmpty()) {
-                        // Fallback to "best" when channel is live but JSON metadata omitted streams.
-                        if (exitCode != 0 && !stderrBuf->isEmpty()) {
-                            const QString err = QString::fromUtf8(*stderrBuf).trimmed();
-                            if (err.contains(QLatin1String("No playable streams"), Qt::CaseInsensitive)) {
-                                impl_->onlineResolving = false;
-                                impl_->onlineResolveStatus.clear();
-                                emit onlineStreamChanged();
-                                emit notice(tr("该 Twitch 频道当前未开播"), true);
-                                return;
-                            }
-                        }
-                        media::OnlineQualityOption best;
-                        best.id = QStringLiteral("twitch-best");
-                        best.formatId = QStringLiteral("best");
-                        best.label = tr("原画（最佳画质）");
-                        best.badge = tr("原画");
-                        qualities.append(best);
-                    }
-
-                    media::OnlineStreamResult res;
-                    res.ok = true;
-                    res.platform = media::OnlineStreamPlatform::TwitchLive;
-                    res.sourcePageUrl = classified.canonicalUrl;
-                    res.resolvedPageUrl = classified.canonicalUrl;
-                    res.title = QStringLiteral("Twitch · %1").arg(classified.videoId);
-                    res.author = classified.videoId;
-                    res.isLive = true;
-                    res.usesStreamlinkRelay = true;
-                    res.qualities = std::move(qualities);
-                    res.selectedQualityIndex = 0;
-
-                    // Launch Streamlink local HTTP relay for quality index 0.
-                    const quint16 port = allocateEphemeralLoopbackPort();
-                    if (port == 0) {
-                        impl_->onlineResolving = false;
-                        impl_->onlineResolveStatus.clear();
-                        emit onlineStreamChanged();
-                        emit notice(tr("无法分配本地端口用于 Twitch 低延迟中继"), true);
+                    if (exitStatus != QProcess::NormalExit || exitCode != 0) return;
+                    auto qualities = media::parseStreamlinkJson(*probeStdout, classified.canonicalUrl);
+                    if (qualities.isEmpty()) return;
+                    if (!impl_->onlineActiveStream.usesStreamlinkRelay ||
+                        impl_->onlineActiveStream.sourcePageUrl != classified.canonicalUrl) {
                         return;
                     }
-                    impl_->streamlinkRelayPort = port;
-                    impl_->onlineActiveStream = res;
-                    impl_->onlineResolveStatus = tr("正在启动 Streamlink 低延迟中继…");
+                    // The relay is already playing `best` (the highest resolution/fps tier).
+                    qualities[0].videoUrl = relayUrl;
+                    impl_->onlineActiveStream.qualities = std::move(qualities);
+                    impl_->onlineActiveStream.selectedQualityIndex = 0;
+                    veyra::log::info("online-stream", std::format(
+                        "twitch qualities backfilled count={} top={}",
+                        impl_->onlineActiveStream.qualities.size(),
+                        impl_->onlineActiveStream.qualities[0].formatId.toStdString()));
                     emit onlineStreamChanged();
-
-                    const QString relayUrl = QStringLiteral("http://127.0.0.1:%1/").arg(port);
-                    impl_->onlineActiveStream.qualities[0].videoUrl = relayUrl;
-
-                    QStringList relayArgs;
-                    relayArgs << QStringLiteral("--player-external-http")
-                              << QStringLiteral("--player-external-http-continuous=true")
-                              << QStringLiteral("--player-external-http-interface") << QStringLiteral("127.0.0.1")
-                              << QStringLiteral("--player-external-http-port") << QString::number(port)
-                              << QStringLiteral("--twitch-low-latency")
-                              << QStringLiteral("--twitch-supported-codecs=h264,h265,av1")
-                              << QStringLiteral("--") << classified.canonicalUrl
-                              << impl_->onlineActiveStream.qualities[0].formatId;
-
-                    impl_->streamlinkRelayProcess = new QProcess(this);
-                    auto relayOpened = std::make_shared<bool>(false);
-                    auto relayLogTail = std::make_shared<QByteArray>();
-                    auto asyncProbeActive = std::make_shared<bool>(false);
-                    const QString expectedBind = QStringLiteral("127.0.0.1:%1").arg(port);
-                    auto markRelayReady = [this, gen, classified, relayOpened] {
-                        if (*relayOpened || gen != impl_->onlineResolveGen) return;
-                        *relayOpened = true;
-                        if (impl_->streamlinkReadyTimer) impl_->streamlinkReadyTimer->stop();
-                        impl_->onlineResolving = false;
-                        impl_->onlineResolveStatus.clear();
-                        auto readyStream = impl_->onlineActiveStream;
-                        openResolvedOnlineStream(readyStream, -1.0, {});
-                        if (impl_->twitchChat && !classified.videoId.isEmpty()) {
-                            impl_->twitchChat->connectToChannel(classified.videoId);
-                        }
-                    };
-                    auto drainRelayPipe = [this, gen, relayOpened, relayLogTail, expectedBind, markRelayReady](const QByteArray& chunk) {
-                        if (chunk.isEmpty() || gen != impl_->onlineResolveGen) return;
-                        if (!*relayOpened) {
-                            relayLogTail->append(chunk);
-                            if (relayLogTail->size() > 4096) {
-                                *relayLogTail = relayLogTail->right(2048);
-                            }
-                            const QString text = QString::fromUtf8(*relayLogTail);
-                            if (text.contains(QLatin1String("Starting server"), Qt::CaseInsensitive) ||
-                                text.contains(expectedBind, Qt::CaseInsensitive)) {
-                                markRelayReady();
-                            }
-                        }
-                    };
-                    connect(impl_->streamlinkRelayProcess, &QProcess::readyReadStandardOutput, this, [this, drainRelayPipe] {
-                        if (impl_->streamlinkRelayProcess) drainRelayPipe(impl_->streamlinkRelayProcess->readAllStandardOutput());
-                    });
-                    connect(impl_->streamlinkRelayProcess, &QProcess::readyReadStandardError, this, [this, drainRelayPipe] {
-                        if (impl_->streamlinkRelayProcess) drainRelayPipe(impl_->streamlinkRelayProcess->readAllStandardError());
-                    });
-                    if (!startWindowlessProcess(impl_->streamlinkRelayProcess, impl_->streamlinkRelayJob,
-                                                streamlinkPath, relayArgs)) {
-                        terminateChildProcess(impl_->streamlinkRelayProcess, impl_->streamlinkRelayJob, false);
-                        impl_->onlineResolving = false;
-                        impl_->onlineResolveStatus.clear();
-                        emit onlineStreamChanged();
-                        emit notice(tr("启动 Streamlink 失败，请检查组件路径"), true);
-                        return;
-                    }
-
-                    // Watch for early exit, timeout, or non-blocking loopback probe if Streamlink stays quiet.
-                    if (!impl_->streamlinkReadyTimer) {
-                        impl_->streamlinkReadyTimer = new QTimer(this);
-                        impl_->streamlinkReadyTimer->setInterval(250);
-                    }
-                    impl_->streamlinkReadyTimer->disconnect();
-                    auto startedAt = std::make_shared<QElapsedTimer>();
-                    startedAt->start();
-                    connect(impl_->streamlinkReadyTimer, &QTimer::timeout, this,
-                            [this, gen, port, startedAt, relayOpened, asyncProbeActive, markRelayReady] {
-                                if (*relayOpened || gen != impl_->onlineResolveGen) {
-                                    impl_->streamlinkReadyTimer->stop();
-                                    return;
-                                }
-                                if (!impl_->streamlinkRelayProcess ||
-                                    impl_->streamlinkRelayProcess->state() == QProcess::NotRunning) {
-                                    impl_->streamlinkReadyTimer->stop();
-                                    terminateChildProcess(impl_->streamlinkRelayProcess, impl_->streamlinkRelayJob, false);
-                                    impl_->onlineResolving = false;
-                                    impl_->onlineResolveStatus.clear();
-                                    emit onlineStreamChanged();
-                                    emit notice(tr("Streamlink 中继提前退出，频道可能已下播"), true);
-                                    return;
-                                }
-                                if (startedAt->elapsed() > kStreamlinkReadyTimeoutMs) {
-                                    impl_->streamlinkReadyTimer->stop();
-                                    terminateChildProcess(impl_->streamlinkRelayProcess, impl_->streamlinkRelayJob, false);
-                                    impl_->onlineResolving = false;
-                                    impl_->onlineResolveStatus.clear();
-                                    emit onlineStreamChanged();
-                                    emit notice(tr("等待 Twitch 直播流就绪超时"), true);
-                                    return;
-                                }
-                                if (startedAt->elapsed() >= 2000 && !*asyncProbeActive) {
-                                    *asyncProbeActive = true;
-                                    auto* probe = new QTcpSocket(this);
-                                    connect(probe, &QTcpSocket::connected, this,
-                                            [probe, asyncProbeActive, markRelayReady] {
-                                                *asyncProbeActive = false;
-                                                probe->abort();
-                                                probe->deleteLater();
-                                                markRelayReady();
-                                            });
-                                    connect(probe, &QTcpSocket::errorOccurred, this,
-                                            [probe, asyncProbeActive](QAbstractSocket::SocketError) {
-                                                *asyncProbeActive = false;
-                                                probe->deleteLater();
-                                            });
-                                    probe->connectToHost(QHostAddress::LocalHost, port);
-                                }
-                            });
-                    impl_->streamlinkReadyTimer->start();
                 });
-
         const QStringList probeArgs = {
             QStringLiteral("--json"),
             QStringLiteral("--twitch-supported-codecs=h264,h265,av1"),
@@ -999,11 +1170,6 @@ bool QmlPlayerBridge::openOnlineStreamUrl(const media::ClassifiedOnlineUrl& clas
         };
         if (!startWindowlessProcess(i.streamlinkProbeProcess, i.streamlinkProbeJob, streamlinkPath, probeArgs)) {
             terminateChildProcess(i.streamlinkProbeProcess, i.streamlinkProbeJob, false);
-            i.onlineResolving = false;
-            i.onlineResolveStatus.clear();
-            emit onlineStreamChanged();
-            emit notice(tr("无法启动 Streamlink 组件，请检查路径配置"), true);
-            return false;
         }
         return true;
     }
@@ -1013,11 +1179,8 @@ bool QmlPlayerBridge::openOnlineStreamUrl(const media::ClassifiedOnlineUrl& clas
     const QString ytDlpPath = i.onlineToolsCache.value(QStringLiteral("ytdlpPath")).toString();
     const QString denoPath = i.onlineToolsCache.value(QStringLiteral("denoPath")).toString();
     if (ytDlpPath.isEmpty()) {
-        i.onlineResolving = false;
-        i.onlineResolveStatus.clear();
-        emit onlineStreamChanged();
-        emit notice(tr("播放 %1 需要 yt-dlp 解析组件，请前往「设置 → 在线视频平台」一键安装")
-                        .arg(classified.platformLabel), true);
+        setOnlineFailure(tr("播放 %1 需要 yt-dlp 解析组件，请前往「设置 → 在线视频平台」一键安装")
+                             .arg(classified.platformLabel));
         openOnlineSettings();
         return false;
     }
@@ -1025,114 +1188,134 @@ bool QmlPlayerBridge::openOnlineStreamUrl(const media::ClassifiedOnlineUrl& clas
     const QString authMode = i.prefString("onlineYtAuthMode");
     const QString cookiesPath = i.prefString("onlineYtCookiesPath");
     const QString extractorArgs = i.prefString("onlineYtExtractorArgs");
-    const QStringList args = buildYtDlpArgs(classified.canonicalUrl, denoPath, authMode, cookiesPath, extractorArgs);
 
-    i.ytDlpProcess = new QProcess(this);
-    auto stdoutBuf = std::make_shared<QByteArray>();
-    auto stderrBuf = std::make_shared<QByteArray>();
-    connect(i.ytDlpProcess, &QProcess::readyReadStandardOutput, this, [this, stdoutBuf] {
-        if (!impl_->ytDlpProcess) return;
-        if (stdoutBuf->size() < kYtDlpMaxStdoutBytes) {
-            stdoutBuf->append(impl_->ytDlpProcess->readAllStandardOutput());
-        } else {
-            impl_->ytDlpProcess->kill();
-        }
-    });
-    connect(i.ytDlpProcess, &QProcess::readyReadStandardError, this, [this, stderrBuf] {
-        if (!impl_->ytDlpProcess) return;
-        if (stderrBuf->size() < 65536) stderrBuf->append(impl_->ytDlpProcess->readAllStandardError());
-    });
-    QTimer::singleShot(kYtDlpTimeoutMs, this, [this, gen] {
-        if (gen != impl_->onlineResolveGen || !impl_->ytDlpProcess) return;
+    auto launchYtDlp = std::make_shared<std::function<bool(bool)>>();
+    *launchYtDlp = [this, gen, classified, ytDlpPath, denoPath, authMode, cookiesPath, extractorArgs,
+                    startupFullscreen, launchYtDlp](bool allowRemoteEjs) -> bool {
+        if (gen != impl_->onlineResolveGen) return false;
         terminateChildProcess(impl_->ytDlpProcess, impl_->ytDlpJob, false);
-        impl_->onlineResolving = false;
-        impl_->onlineResolveStatus.clear();
-        emit onlineStreamChanged();
-        emit notice(tr("在线视频解析超时（30 秒），请检查网络或代理设置"), true);
-    });
-    connect(i.ytDlpProcess, &QProcess::finished, this,
-            [this, gen, classified, ytDlpPath, denoPath, authMode, cookiesPath, extractorArgs,
-             stdoutBuf, stderrBuf, startupFullscreen](int exitCode, QProcess::ExitStatus exitStatus) {
-                if (gen != impl_->onlineResolveGen) return;
-                terminateChildProcess(impl_->ytDlpProcess, impl_->ytDlpJob, false);
-                impl_->onlineResolving = false;
-                impl_->onlineResolveStatus.clear();
+        const QStringList args = buildYtDlpArgs(
+            classified.canonicalUrl, denoPath, authMode, cookiesPath, extractorArgs, allowRemoteEjs);
 
-                if (exitStatus != QProcess::NormalExit || exitCode != 0) {
-                    const QString rawErr = QString::fromUtf8(*stderrBuf).trimmed();
-                    const QString firstLine = rawErr.section(QLatin1Char('\n'), 0, 0).left(180);
-                    emit onlineStreamChanged();
-                    emit notice(firstLine.isEmpty()
-                        ? tr("yt-dlp 解析失败（退出码 %1）").arg(exitCode)
-                        : tr("yt-dlp 解析失败：%1").arg(firstLine), true);
-                    return;
-                }
-
-                auto parsed = media::parseYtDlpJson(*stdoutBuf, classified.canonicalUrl, classified.platform);
-                if (!parsed.ok || parsed.qualities.isEmpty()) {
-                    emit onlineStreamChanged();
-                    emit notice(parsed.error.isEmpty() ? tr("未解析出可播放的视频流") : parsed.error, true);
-                    return;
-                }
-
-                const auto* q = parsed.activeQuality();
-                auto refreshCb = makeYtDlpRefreshCallback(
-                    classified.canonicalUrl, classified.platform, ytDlpPath, denoPath,
-                    authMode, cookiesPath, extractorArgs, q ? q->id : QString(), q ? q->height : 0);
-                openResolvedOnlineStream(parsed, -1.0, std::move(refreshCb));
-
-                // Asynchronously download top 2 VTT/SRT subtitle tracks into <dataDir>/subs/
-                if (!parsed.subtitles.isEmpty()) {
-                    if (!impl_->onlineSubNam) impl_->onlineSubNam = new QNetworkAccessManager(this);
-                    const QString subsDir = onlineSubsDirectory(impl_->dataDir);
-                    QDir().mkpath(subsDir);
-                    const int maxSubs = std::min<int>(2, parsed.subtitles.size());
-                    for (int k = 0; k < maxSubs; ++k) {
-                        const auto sub = parsed.subtitles[k];
-                        if (sub.url.isEmpty()) continue;
-                        QNetworkRequest req{QUrl(sub.url)};
-                        req.setAttribute(QNetworkRequest::RedirectPolicyAttribute,
-                                         QNetworkRequest::NoLessSafeRedirectPolicy);
-                        if (!parsed.userAgent.isEmpty()) {
-                            req.setRawHeader("User-Agent", parsed.userAgent.toUtf8());
-                        }
-                        QNetworkReply* reply = impl_->onlineSubNam->get(req);
-                        connect(reply, &QNetworkReply::finished, this, [this, gen, reply, subsDir, sub, k] {
-                            reply->deleteLater();
-                            if (gen != impl_->onlineResolveGen || reply->error() != QNetworkReply::NoError) return;
-                            const QByteArray bytes = reply->readAll();
-                            if (bytes.isEmpty() || bytes.size() > 8 * 1024 * 1024) return;
-                            const QString ext = sub.format == QLatin1String("srt")
-                                ? QStringLiteral("srt") : QStringLiteral("vtt");
-                            const QString filePath = QDir(subsDir).filePath(
-                                QStringLiteral("online-%1-%2.%3")
-                                    .arg(sanitizeSubtitleFileStem(sub.language))
-                                    .arg(k)
-                                    .arg(ext));
-                            QSaveFile f(filePath);
-                            if (f.open(QIODevice::WriteOnly)) {
-                                f.write(bytes);
-                                if (f.commit()) {
-                                    if (k >= 0 && k < impl_->onlineActiveStream.subtitles.size()) {
-                                        impl_->onlineActiveStream.subtitles[k].localPath = filePath;
-                                    }
-                                    queueResolvedSubtitles({filePath});
-                                }
-                            }
-                        });
+        impl_->ytDlpProcess = new QProcess(this);
+        auto stdoutBuf = std::make_shared<QByteArray>();
+        auto stderrBuf = std::make_shared<QByteArray>();
+        connect(impl_->ytDlpProcess, &QProcess::readyReadStandardOutput, this, [this, stdoutBuf] {
+            if (!impl_->ytDlpProcess) return;
+            if (stdoutBuf->size() < kYtDlpMaxStdoutBytes) {
+                stdoutBuf->append(impl_->ytDlpProcess->readAllStandardOutput());
+            } else {
+                impl_->ytDlpProcess->kill();
+            }
+        });
+        connect(impl_->ytDlpProcess, &QProcess::readyReadStandardError, this, [this, stderrBuf] {
+            if (!impl_->ytDlpProcess) return;
+            if (stderrBuf->size() < 65536) stderrBuf->append(impl_->ytDlpProcess->readAllStandardError());
+        });
+        QTimer::singleShot(kYtDlpTimeoutMs, this, [this, gen, allowRemoteEjs] {
+            if (gen != impl_->onlineResolveGen || !impl_->ytDlpProcess) return;
+            (void)allowRemoteEjs;
+            terminateChildProcess(impl_->ytDlpProcess, impl_->ytDlpJob, false);
+            setOnlineFailure(tr("在线视频解析超时（30 秒），请检查网络或代理设置"));
+        });
+        connect(impl_->ytDlpProcess, &QProcess::finished, this,
+                [this, gen, classified, ytDlpPath, denoPath, authMode, cookiesPath, extractorArgs,
+                 stdoutBuf, stderrBuf, allowRemoteEjs, launchYtDlp](int exitCode, QProcess::ExitStatus exitStatus) {
+                    if (gen != impl_->onlineResolveGen) return;
+                    if (impl_->ytDlpProcess) {
+                        if (stdoutBuf->size() < kYtDlpMaxStdoutBytes)
+                            stdoutBuf->append(impl_->ytDlpProcess->readAllStandardOutput());
+                        if (stderrBuf->size() < 65536)
+                            stderrBuf->append(impl_->ytDlpProcess->readAllStandardError());
                     }
-                }
-            });
+                    terminateChildProcess(impl_->ytDlpProcess, impl_->ytDlpJob, false);
 
-    if (!startWindowlessProcess(i.ytDlpProcess, i.ytDlpJob, ytDlpPath, args)) {
-        terminateChildProcess(i.ytDlpProcess, i.ytDlpJob, false);
-        i.onlineResolving = false;
-        i.onlineResolveStatus.clear();
-        emit onlineStreamChanged();
-        emit notice(tr("无法启动 yt-dlp 组件，请检查路径配置"), true);
-        return false;
-    }
-    return true;
+                    if (exitStatus != QProcess::NormalExit || exitCode != 0) {
+                        const QString rawErr = QString::fromUtf8(*stderrBuf).trimmed();
+                        if (!allowRemoteEjs && !denoPath.isEmpty() && ytDlpNeedsRemoteEjsRetry(rawErr)) {
+                            veyra::log::warn("online-stream", "yt-dlp reported EJS/challenge error; retrying with --remote-components ejs:github");
+                            impl_->onlineResolveStatus = tr("正在通过远程求解器重试解析 %1…").arg(classified.platformLabel);
+                            emit onlineStreamChanged();
+                            (*launchYtDlp)(true);
+                            return;
+                        }
+                        *launchYtDlp = {};
+                        const QString firstLine = rawErr.section(QLatin1Char('\n'), 0, 0).left(180);
+                        setOnlineFailure(firstLine.isEmpty()
+                            ? tr("yt-dlp 解析失败（退出码 %1）").arg(exitCode)
+                            : tr("yt-dlp 解析失败：%1").arg(firstLine));
+                        return;
+                    }
+                    *launchYtDlp = {};
+                    impl_->onlineResolving = false;
+                    impl_->onlineResolveStatus.clear();
+
+                    auto parsed = media::parseYtDlpJson(*stdoutBuf, classified.canonicalUrl, classified.platform);
+                    if (!parsed.ok || parsed.qualities.isEmpty()) {
+                        setOnlineFailure(parsed.error.isEmpty() ? tr("未解析出可播放的视频流") : parsed.error);
+                        return;
+                    }
+
+                    const auto* q = parsed.activeQuality();
+                    auto refreshCb = makeYtDlpRefreshCallback(
+                        classified.canonicalUrl, classified.platform, ytDlpPath, denoPath,
+                        authMode, cookiesPath, extractorArgs,
+                        q ? q->id : QString(), q ? q->formatId : QString(), q ? q->height : 0);
+                    openResolvedOnlineStream(parsed, -1.0, std::move(refreshCb));
+
+                    // Asynchronously download top 2 VTT/SRT subtitle tracks into <dataDir>/subs/
+                    if (!parsed.subtitles.isEmpty()) {
+                        if (!impl_->onlineSubNam) impl_->onlineSubNam = new QNetworkAccessManager(this);
+                        const QString subsDir = onlineSubsDirectory(impl_->dataDir);
+                        QDir().mkpath(subsDir);
+                        const int maxSubs = std::min<int>(2, parsed.subtitles.size());
+                        for (int k = 0; k < maxSubs; ++k) {
+                            const auto sub = parsed.subtitles[k];
+                            if (sub.url.isEmpty()) continue;
+                            QNetworkRequest req{QUrl(sub.url)};
+                            req.setAttribute(QNetworkRequest::RedirectPolicyAttribute,
+                                             QNetworkRequest::NoLessSafeRedirectPolicy);
+                            if (!parsed.userAgent.isEmpty()) {
+                                req.setRawHeader("User-Agent", parsed.userAgent.toUtf8());
+                            }
+                            QNetworkReply* reply = impl_->onlineSubNam->get(req);
+                            connect(reply, &QNetworkReply::finished, this, [this, gen, reply, subsDir, sub, k] {
+                                reply->deleteLater();
+                                if (gen != impl_->onlineResolveGen || reply->error() != QNetworkReply::NoError) return;
+                                const QByteArray bytes = reply->readAll();
+                                if (bytes.isEmpty() || bytes.size() > 8 * 1024 * 1024) return;
+                                const QString ext = sub.format == QLatin1String("srt")
+                                    ? QStringLiteral("srt") : QStringLiteral("vtt");
+                                const QString filePath = QDir(subsDir).filePath(
+                                    QStringLiteral("online-%1-%2.%3")
+                                        .arg(sanitizeSubtitleFileStem(sub.language))
+                                        .arg(k)
+                                        .arg(ext));
+                                QSaveFile f(filePath);
+                                if (f.open(QIODevice::WriteOnly)) {
+                                    f.write(bytes);
+                                    if (f.commit()) {
+                                        if (k >= 0 && k < impl_->onlineActiveStream.subtitles.size()) {
+                                            impl_->onlineActiveStream.subtitles[k].localPath = filePath;
+                                        }
+                                        queueResolvedSubtitles({filePath});
+                                    }
+                                }
+                            });
+                        }
+                    }
+                });
+
+        if (!startWindowlessProcess(impl_->ytDlpProcess, impl_->ytDlpJob, ytDlpPath, args)) {
+            terminateChildProcess(impl_->ytDlpProcess, impl_->ytDlpJob, false);
+            *launchYtDlp = {};
+            setOnlineFailure(tr("无法启动 yt-dlp 组件，请检查路径配置"));
+            return false;
+        }
+        return true;
+    };
+
+    return (*launchYtDlp)(false);
 }
 
 bool QmlPlayerBridge::openResolvedOnlineStream(
@@ -1146,6 +1329,12 @@ bool QmlPlayerBridge::openResolvedOnlineStream(
     i.onlineActiveStream = result;
     const QString canonicalPage = !result.sourcePageUrl.isEmpty() ? result.sourcePageUrl : q->videoUrl;
     i.onlineSourcePageUrl = canonicalPage;
+    i.lastOnlineAttemptUrl = canonicalPage;
+    if (i.lastOnlinePlatformLabel.isEmpty()) {
+        i.lastOnlinePlatformLabel = media::classifyOnlineUrl(canonicalPage).platformLabel;
+    }
+    i.onlineFailed = false;
+    i.lastOnlineError.clear();
 
     i.screenCropPreview = false;
     endExclusionMove(false);
@@ -1186,23 +1375,40 @@ bool QmlPlayerBridge::openResolvedOnlineStream(
     options.network.timeshiftSeconds = i.prefInt("networkTimeshift", 0);
     options.network.corrupt = media::corruptPolicyFromId(i.prefString("networkCorrupt").toStdString());
 
-    // Wire separate DASH audio URL, per-quality sanitized HTTP headers, UA, and 403 refresh callback.
+    // Wire separate DASH audio URL, per-quality sanitized HTTP headers, UA, same-tier
+    // fallback variants, snappier online VOD startup buffer, and 403 refresh callback.
     options.audioPath = wideOf(q->audioUrl);
     const QString effectiveUa = !q->userAgent.isEmpty() ? q->userAgent : result.userAgent;
     const QString effectiveHeaders = !q->requestHeaders.isEmpty() ? q->requestHeaders : result.requestHeaders;
     options.network.userAgent = wideOf(effectiveUa);
     options.network.requestHeaders = wideOf(effectiveHeaders);
+    options.network.onlineDirectStream = true;
+    options.network.fallbackEndpoints.clear();
+    for (const auto& fb : q->fallbacks) {
+        if (fb.videoUrl.isEmpty()) continue;
+        media::NetworkFallbackEndpoint ep;
+        ep.videoUrl = wideOf(fb.videoUrl);
+        ep.audioUrl = wideOf(fb.audioUrl);
+        const QString fbUa = !fb.userAgent.isEmpty() ? fb.userAgent : effectiveUa;
+        const QString fbHeaders = !fb.requestHeaders.isEmpty() ? fb.requestHeaders : effectiveHeaders;
+        ep.userAgent = wideOf(fbUa);
+        ep.requestHeaders = wideOf(fbHeaders);
+        ep.label = (!fb.formatId.isEmpty() ? fb.formatId : fb.videoCodec).toStdString();
+        if (fb.isHls) ep.label += ep.label.empty() ? "hls" : "-hls";
+        options.network.fallbackEndpoints.push_back(std::move(ep));
+    }
     options.network.refreshCallback = std::move(customRefresh);
     options.iptvHlgMode = static_cast<source::IptvHlgMode>(iptvHlgMode());
 
     veyra::log::info("online-stream", std::format(
-        "open quality={} codec={} hdr={} separateAudio={} live={} page={}",
+        "open quality={} codec={} hdr={} separateAudio={} fallbacks={} live={} page={}",
         q->id.toStdString(), q->videoCodec.toStdString(), q->hdr ? 1 : 0,
-        !q->audioUrl.isEmpty() ? 1 : 0, result.isLive ? 1 : 0,
-        media::redactUrlForLog(canonicalPage).toStdString()));
+        !q->audioUrl.isEmpty() ? 1 : 0, options.network.fallbackEndpoints.size(),
+        result.isLive ? 1 : 0, media::redactUrlForLog(canonicalPage).toStdString()));
 
     i.engine.open(i.videoWindow, wideOf(q->videoUrl), options);
     bindOpeningSession(i.startupFullscreen.awaitingSession());
+    i.onlinePlaybackSession = i.openingSessionId;
     i.playlistSession = i.openingSessionId;
     i.resumeSession = 0;
     i.resumeAt = 0.0;
@@ -1364,7 +1570,7 @@ bool QmlPlayerBridge::selectOnlineQuality(int index) {
             i.onlineActiveStream.sourcePageUrl, i.onlineActiveStream.platform,
             ytDlpPath, denoPath, i.prefString("onlineYtAuthMode"),
             i.prefString("onlineYtCookiesPath"), i.prefString("onlineYtExtractorArgs"),
-            q.id, q.height);
+            q.id, q.formatId, q.height);
     }
 
     auto updated = i.onlineActiveStream;

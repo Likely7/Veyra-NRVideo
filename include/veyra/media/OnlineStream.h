@@ -45,6 +45,16 @@ struct ClassifiedOnlineUrl {
     bool supported() const noexcept { return platform != OnlineStreamPlatform::None; }
 };
 
+struct OnlineStreamVariant {
+    QString formatId;
+    QString videoCodec;
+    QString videoUrl;
+    QString audioUrl;
+    QString requestHeaders;
+    QString userAgent;
+    bool isHls = false;
+};
+
 struct OnlineQualityOption {
     QString id;             // Stable identifier, e.g. "bili-120-hevc" / "yt-313+251" / "twitch-1080p60"
     QString label;          // User-facing label, e.g. "4K 超清 · HDR · HEVC"
@@ -61,6 +71,7 @@ struct OnlineQualityOption {
     QString audioUrl;       // Non-empty for separate DASH audio tracks
     QStringList backupVideoUrls;
     QStringList backupAudioUrls;
+    QList<OnlineStreamVariant> fallbacks; // Ordered same-tier fallback variants (alt codec / CDN / HLS)
     int qn = 0;             // Bilibili quality id
     QString formatId;       // yt-dlp format selector or Streamlink stream name
     QString requestHeaders; // Optional per-format CRLF headers overriding result.requestHeaders

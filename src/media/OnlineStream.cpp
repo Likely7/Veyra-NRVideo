@@ -415,6 +415,11 @@ OnlineStreamResult parseYtDlpJson(const QByteArray& jsonBytes, const QString& so
         QString userAgent;
         double abr = 0.0;
         int64_t score = INT64_MIN;
+        bool isHls = false;
+    };
+    auto isHlsFormat = [](const QString& protocol, const QString& url) -> bool {
+        return protocol == QLatin1String("m3u8_native") || protocol == QLatin1String("m3u8") ||
+            url.contains(QLatin1String(".m3u8"), Qt::CaseInsensitive);
     };
     QList<AudioCand> audioCandidates;
     const QJsonArray formats = root.value(QStringLiteral("formats")).toArray();
@@ -423,8 +428,16 @@ OnlineStreamResult parseYtDlpJson(const QByteArray& jsonBytes, const QString& so
         if (isUnplayableFormat(f)) continue;
         const QString url = f.value(QStringLiteral("url")).toString().trimmed();
         if (!isValidMediaHttpUrl(url)) continue;
+        const QString protocol = f.value(QStringLiteral("protocol")).toString().toLower();
         const QString vcodec = f.value(QStringLiteral("vcodec")).toString(QStringLiteral("none"));
-        const QString acodec = f.value(QStringLiteral("acodec")).toString(QStringLiteral("none"));
+        const QString rawAcodec = f.value(QStringLiteral("acodec")).toString();
+        const QString audioExt = f.value(QStringLiteral("audio_ext")).toString().toLower();
+        const QString resolution = f.value(QStringLiteral("resolution")).toString().toLower();
+        const bool hlsAudioOnly = isHlsFormat(protocol, url) && vcodec == QLatin1String("none") &&
+            ((!audioExt.isEmpty() && audioExt != QLatin1String("none")) || resolution == QLatin1String("audio only"));
+        const QString acodec = (!rawAcodec.isEmpty() && rawAcodec != QLatin1String("none"))
+            ? rawAcodec
+            : (hlsAudioOnly ? QStringLiteral("mp4a") : QStringLiteral("none"));
         if (vcodec != QLatin1String("none") || acodec == QLatin1String("none") || acodec.isEmpty()) continue;
         const QString ext = f.value(QStringLiteral("ext")).toString().toLower();
         const QString note = f.value(QStringLiteral("format_note")).toString().toLower();
@@ -440,17 +453,31 @@ OnlineStreamResult parseYtDlpJson(const QByteArray& jsonBytes, const QString& so
         if (isDubbedOrDesc) langRank -= 1000000ll;
         else if (isOriginal) langRank += 500000ll;
 
-        const int64_t score = langRank + int64_t(audioCodecScore(acodec, ext)) * 1000ll + int64_t(std::round(abr));
+        int64_t tierBonus = 0;
+        if (abr <= 0.0) {
+            if (note.contains(QLatin1String("high"))) tierBonus = 200;
+            else if (note.contains(QLatin1String("low"))) tierBonus = -200;
+        }
+        const int64_t score = langRank + int64_t(audioCodecScore(acodec, ext)) * 1000ll +
+            int64_t(std::round(abr)) + tierBonus;
         const QMap<QString, QString> hdrs = collectHeaders(f);
         const QString ua = findHeaderCI(hdrs, QStringLiteral("User-Agent"));
         audioCandidates.push_back({url, shortCodecName(acodec), f.value(QStringLiteral("format_id")).toString(),
-                                   ua.isEmpty() ? rootUa : ua, abr, score});
+                                   ua.isEmpty() ? rootUa : ua, abr, score, isHlsFormat(protocol, url)});
     }
     std::sort(audioCandidates.begin(), audioCandidates.end(), [](const AudioCand& a, const AudioCand& b) {
         return a.score > b.score;
     });
-    auto pickAudioForUa = [&](const QString& videoUa) -> const AudioCand* {
+    auto pickAudioForUa = [&](const QString& videoUa, bool preferHls) -> const AudioCand* {
         if (audioCandidates.isEmpty()) return nullptr;
+        if (!videoUa.isEmpty()) {
+            for (const auto& a : audioCandidates) {
+                if (a.isHls == preferHls && a.userAgent == videoUa) return &a;
+            }
+        }
+        for (const auto& a : audioCandidates) {
+            if (a.isHls == preferHls) return &a;
+        }
         if (!videoUa.isEmpty()) {
             for (const auto& a : audioCandidates) {
                 if (a.userAgent == videoUa) return &a;
@@ -464,6 +491,7 @@ OnlineStreamResult parseYtDlpJson(const QByteArray& jsonBytes, const QString& so
         OnlineQualityOption opt;
         int rankCodec = 0;
         bool isDash = false;
+        bool isHls = false;
         QMap<QString, QString> headers;
     };
     QList<VideoCand> candidates;
@@ -481,6 +509,8 @@ OnlineStreamResult parseYtDlpJson(const QByteArray& jsonBytes, const QString& so
         if (height <= 0 && !res.isLive) continue;
         const double fps = f.value(QStringLiteral("fps")).toDouble(0.0);
         const double tbrKbps = f.value(QStringLiteral("tbr")).toDouble(f.value(QStringLiteral("vbr")).toDouble(0.0));
+        const QString protocol = f.value(QStringLiteral("protocol")).toString().toLower();
+        const bool isHls = isHlsFormat(protocol, url);
         const QString dyn = f.value(QStringLiteral("dynamic_range")).toString().toUpper();
         const bool dovi = dyn.contains(QLatin1String("DV")) || dyn.contains(QLatin1String("DOLBY")) ||
             vcodec.toLower().startsWith(QLatin1String("dvh1")) || vcodec.toLower().startsWith(QLatin1String("dvhe"));
@@ -495,7 +525,7 @@ OnlineStreamResult parseYtDlpJson(const QByteArray& jsonBytes, const QString& so
         const QString videoUa = findHeaderCI(mergedHeaders, QStringLiteral("User-Agent"));
 
         const bool videoOnly = (acodec == QLatin1String("none") || acodec.isEmpty());
-        const AudioCand* pairedAudio = videoOnly ? pickAudioForUa(videoUa) : nullptr;
+        const AudioCand* pairedAudio = videoOnly ? pickAudioForUa(videoUa, isHls) : nullptr;
         if (videoOnly && (!pairedAudio || pairedAudio->url.isEmpty()) && !res.isLive) continue;
 
         VideoCand c;
@@ -522,6 +552,7 @@ OnlineStreamResult parseYtDlpJson(const QByteArray& jsonBytes, const QString& so
         c.opt.label = labelParts.join(QStringLiteral(" · "));
         c.rankCodec = codecScore(vcodec);
         c.isDash = videoOnly;
+        c.isHls = isHls;
         c.headers = std::move(mergedHeaders);
         candidates.push_back(std::move(c));
     }
@@ -539,33 +570,70 @@ OnlineStreamResult parseYtDlpJson(const QByteArray& jsonBytes, const QString& so
             c.opt.requestHeaders = formatFfmpegHeaders(rootHeaders, &c.opt.userAgent);
             c.opt.badge = res.isLive ? QStringLiteral("直播") : qualityBadgeFromSpec(c.opt.height, c.opt.fps, false, false);
             c.opt.label = c.opt.badge;
+            c.isHls = directUrl.contains(QLatin1String(".m3u8"), Qt::CaseInsensitive);
             c.headers = rootHeaders;
             candidates.push_back(std::move(c));
         }
     }
 
-    // Deduplicate by (height, highFps, hdr, dovi), keeping muxed streams over split on live,
-    // otherwise highest codec score then bitrate.
-    QMap<QString, VideoCand> dedup;
+    // Group by (height, fpsBucket, hdr, dovi), pick the primary stream per tier, and keep
+    // ordered same-tier fallback variants (alternate direct codecs first, then m3u8_native HLS)
+    // so HTTP 403/401/410 on the primary URL can switch immediately without re-running yt-dlp.
+    QMap<QString, QList<VideoCand>> buckets;
     for (const auto& c : candidates) {
         const int fpsBucket = c.opt.fps >= 55.0 ? 60 : (c.opt.fps >= 45.0 ? 50 : 30);
         const QString key = QStringLiteral("%1_%2_%3_%4").arg(c.opt.height).arg(fpsBucket).arg(c.opt.hdr ? 1 : 0).arg(c.opt.dolbyVision ? 1 : 0);
-        auto it = dedup.find(key);
-        if (it == dedup.end()) {
-            dedup.insert(key, c);
-        } else {
-            bool better = false;
-            if (res.isLive && c.isDash != it->isDash) {
-                better = !c.isDash; // Prefer muxed HLS/progressive on live so A/V share one DemuxSession.
-            } else {
-                better = (c.rankCodec > it->rankCodec) ||
-                    (c.rankCodec == it->rankCodec && c.opt.bandwidth > it->opt.bandwidth);
-            }
-            if (better) *it = c;
-        }
+        buckets[key].push_back(c);
     }
 
-    QList<VideoCand> sorted = dedup.values();
+    QList<VideoCand> sorted;
+    sorted.reserve(buckets.size());
+    for (auto it = buckets.begin(); it != buckets.end(); ++it) {
+        auto& group = it.value();
+        std::sort(group.begin(), group.end(), [&](const VideoCand& a, const VideoCand& b) {
+            if (res.isLive && a.isDash != b.isDash) return !a.isDash;
+            if (!res.isLive && a.isHls != b.isHls) return !a.isHls;
+            if (a.rankCodec != b.rankCodec) return a.rankCodec > b.rankCodec;
+            return a.opt.bandwidth > b.opt.bandwidth;
+        });
+
+        VideoCand primary = group.front();
+        QSet<QString> seenUrls{primary.opt.videoUrl};
+        QSet<QString> seenFormatIds;
+        if (!primary.opt.formatId.isEmpty()) seenFormatIds.insert(primary.opt.formatId);
+
+        QList<OnlineStreamVariant> directFallbacks;
+        QList<OnlineStreamVariant> hlsFallbacks;
+        for (int k = 1; k < group.size(); ++k) {
+            const auto& alt = group[k];
+            if (alt.opt.videoUrl.isEmpty() || seenUrls.contains(alt.opt.videoUrl)) continue;
+            if (!alt.opt.formatId.isEmpty() && seenFormatIds.contains(alt.opt.formatId)) continue;
+            seenUrls.insert(alt.opt.videoUrl);
+            if (!alt.opt.formatId.isEmpty()) seenFormatIds.insert(alt.opt.formatId);
+
+            OnlineStreamVariant v;
+            v.formatId = alt.opt.formatId;
+            v.videoCodec = alt.opt.videoCodec;
+            v.videoUrl = alt.opt.videoUrl;
+            v.audioUrl = alt.opt.audioUrl;
+            v.requestHeaders = alt.opt.requestHeaders;
+            v.userAgent = alt.opt.userAgent;
+            v.isHls = alt.isHls;
+            if (v.isHls) hlsFallbacks.push_back(std::move(v));
+            else directFallbacks.push_back(std::move(v));
+        }
+
+        constexpr int kMaxFallbacks = 4;
+        const int directCap = hlsFallbacks.isEmpty() ? kMaxFallbacks : (kMaxFallbacks - 1);
+        for (int k = 0; k < directFallbacks.size() && primary.opt.fallbacks.size() < directCap; ++k) {
+            primary.opt.fallbacks.push_back(directFallbacks[k]);
+        }
+        for (int k = 0; k < hlsFallbacks.size() && primary.opt.fallbacks.size() < kMaxFallbacks; ++k) {
+            primary.opt.fallbacks.push_back(hlsFallbacks[k]);
+        }
+        sorted.push_back(std::move(primary));
+    }
+
     std::sort(sorted.begin(), sorted.end(), [&](const VideoCand& a, const VideoCand& b) {
         if (res.isLive && a.isDash != b.isDash) return !a.isDash;
         if (a.opt.height != b.opt.height) return a.opt.height > b.opt.height;

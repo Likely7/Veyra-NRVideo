@@ -290,6 +290,124 @@ int runOnlineStreamE2e(const QString& profile, const QString& videoV1Url, const 
     return failures ? 1 : 0;
 }
 
+int runOnlineFallbackE2e(const QString& profile, const QString& primary403VideoUrl,
+                         const QString& primary403AudioUrl, const QString& fallbackVideoUrl,
+                         const QString& fallbackAudioUrl, const QString& dead403Url) {
+    if (!QDir::isAbsolutePath(profile)) return 2;
+    QDir().mkpath(profile);
+    int assertions = 0, failures = 0;
+    auto check = [&](bool ok, const char* what) {
+        ++assertions;
+        if (!ok) ++failures;
+        std::printf("%s %s\n", ok ? "PASS" : "FAIL", what);
+        std::fflush(stdout);
+    };
+
+    QWindow video;
+    video.resize(640, 360);
+    video.show();
+    check(QTest::qWaitForWindowExposed(&video, 5000), "fallback e2e video window exposed");
+
+    veyra::engine::EngineController engine;
+    veyra::ui::QmlPlayerBridge bridge(engine, std::filesystem::path(profile.toStdWString()));
+    bridge.attachVideoWindow(video.winId());
+    bridge.setMuted(true);
+
+    // 1. Primary video+audio return HTTP 403; same-tier fallback succeeds instantly WITHOUT
+    //    invoking the slow yt-dlp refresh callback, and EngineController syncs the fallback audio URL!
+    veyra::media::OnlineStreamResult stream;
+    stream.ok = true;
+    stream.platform = veyra::media::OnlineStreamPlatform::YouTube;
+    stream.sourcePageUrl = QStringLiteral("https://www.youtube.com/watch?v=tO01J-M3g0U");
+    stream.resolvedPageUrl = stream.sourcePageUrl;
+    stream.title = QStringLiteral("403 Instant Fallback E2E");
+    stream.durationSeconds = 4.0;
+    stream.userAgent = QStringLiteral("Veyra-E2E/1.0");
+
+    veyra::media::OnlineQualityOption q0;
+    q0.id = QStringLiteral("yt-701+251");
+    q0.formatId = QStringLiteral("701");
+    q0.label = QStringLiteral("4K60 HDR · AV1");
+    q0.badge = QStringLiteral("4K60 HDR");
+    q0.width = 640;
+    q0.height = 360;
+    q0.fps = 30.0;
+    q0.hdr = true;
+    q0.videoCodec = QStringLiteral("AV1");
+    q0.audioCodec = QStringLiteral("Opus");
+    q0.videoUrl = primary403VideoUrl;
+    q0.audioUrl = primary403AudioUrl;
+
+    veyra::media::OnlineStreamVariant fb;
+    fb.formatId = QStringLiteral("642");
+    fb.videoCodec = QStringLiteral("VP9");
+    fb.videoUrl = fallbackVideoUrl;
+    fb.audioUrl = fallbackAudioUrl;
+    fb.userAgent = QStringLiteral("Veyra-E2E/1.0");
+    fb.isHls = true;
+    q0.fallbacks.push_back(fb);
+    stream.qualities.push_back(q0);
+
+    auto refreshHits = std::make_shared<std::atomic<int>>(0);
+    auto refreshCb = std::make_shared<veyra::media::StreamRefreshCallback>(
+        [refreshHits](int, int64_t) -> std::optional<veyra::media::RefreshedStreamUrls> {
+            refreshHits->fetch_add(1, std::memory_order_relaxed);
+            return std::nullopt;
+        });
+
+    QElapsedTimer t;
+    t.start();
+    const uint64_t prevSession = engine.snapshot().sessionId;
+    check(bridge.openResolvedOnlineStream(stream, -1.0, refreshCb), "openResolvedOnlineStream accepted 403+fallback stream");
+    check(QTest::qWaitFor([&] {
+        const auto snap = engine.snapshot();
+        return snap.sessionId != prevSession && snap.metrics.flow.counters.realPresented >= 8 && !snap.failed;
+    }, 10000), "primary HTTP 403 switched to same-tier fallback and presented >= 8 frames");
+    const qint64 fallbackFirstMs = t.elapsed();
+    const auto snapOk = engine.snapshot();
+    check(snapOk.audioAvailable, "EngineController synchronized fallback separate audio URL cleanly");
+    check(refreshHits->load() == 0, "instant fallback bypassed slow yt-dlp refresh callback (refreshHits == 0)");
+    check(!bridge.onlineStreamState().value(QStringLiteral("failed")).toBool(), "onlineStreamState.failed is false on fallback success");
+    std::printf("INFO fallbackFirstMs=%lld refreshHits=%d audioAvailable=%d\n",
+                static_cast<long long>(fallbackFirstMs), refreshHits->load(), snapOk.audioAvailable ? 1 : 0);
+
+    // 2. Hard failure (no working fallback): verify failure-state card fields + URL memory + dismiss.
+    veyra::media::OnlineStreamResult deadStream;
+    deadStream.ok = true;
+    deadStream.platform = veyra::media::OnlineStreamPlatform::YouTube;
+    deadStream.sourcePageUrl = QStringLiteral("https://www.youtube.com/watch?v=deadTest403");
+    deadStream.resolvedPageUrl = deadStream.sourcePageUrl;
+    deadStream.title = QStringLiteral("Hard Failure E2E");
+    veyra::media::OnlineQualityOption qDead;
+    qDead.id = QStringLiteral("yt-dead");
+    qDead.videoUrl = dead403Url;
+    deadStream.qualities.push_back(qDead);
+
+    const uint64_t prevDeadSession = engine.snapshot().sessionId;
+    check(bridge.openResolvedOnlineStream(deadStream, -1.0, {}), "openResolvedOnlineStream accepted dead stream");
+    check(QTest::qWaitFor([&] {
+        const auto st = bridge.onlineStreamState();
+        return engine.snapshot().sessionId != prevDeadSession && st.value(QStringLiteral("failed")).toBool();
+    }, 10000), "engine failure populates onlineStreamState.failed=true");
+    const auto failState = bridge.onlineStreamState();
+    check(failState.value(QStringLiteral("lastUrl")).toString() == deadStream.sourcePageUrl,
+          "failure preserves lastUrl for one-click retry / prefill");
+    check(!failState.value(QStringLiteral("lastError")).toString().isEmpty(),
+          "failure preserves non-empty lastError message");
+    check(failState.value(QStringLiteral("canRetry")).toBool(),
+          "failure exposes canRetry=true");
+    bridge.dismissOnlineError();
+    check(!bridge.onlineStreamState().value(QStringLiteral("failed")).toBool(),
+          "dismissOnlineError clears failed flag");
+    check(bridge.onlineStreamState().value(QStringLiteral("lastUrl")).toString() == deadStream.sourcePageUrl,
+          "dismissOnlineError still remembers lastUrl for NetworkSourceDialog prefill");
+
+    bridge.stopPlayback();
+    std::printf("%s online fallback e2e checks=%d failures=%d\n",
+                failures ? "FAIL" : "PASS", assertions, failures);
+    return failures ? 1 : 0;
+}
+
 int runInstallOnlineTools(const QString& profile) {
     if (!QDir::isAbsolutePath(profile)) return 2;
     QDir().mkpath(profile);
@@ -374,6 +492,7 @@ int runLiveOnlineVfg(const QString& profile, const QString& url, bool expectDanm
     totalTimer.start();
     QElapsedTimer playTimer;
     bool firstFrameSeen = false;
+    qint64 firstFrameMs = -1;
     uint64_t peakDanmakuSerial = 0;
 
     while (totalTimer.elapsed() < 60000) {
@@ -384,6 +503,7 @@ int runLiveOnlineVfg(const QString& profile, const QString& url, bool expectDanm
         if (snap.sessionId != prevSession && snap.failed) break;
         if (!firstFrameSeen && snap.sessionId != prevSession && snap.metrics.flow.counters.realPresented >= 1) {
             firstFrameSeen = true;
+            firstFrameMs = totalTimer.elapsed();
             playTimer.start();
         }
         if (firstFrameSeen && playTimer.elapsed() >= 6000) break;
@@ -402,15 +522,17 @@ int runLiveOnlineVfg(const QString& profile, const QString& url, bool expectDanm
         ? snap.metrics.flow.presentSubmitFps : bridge.submitFps();
     const uint64_t danmakuSerial = std::max(peakDanmakuSerial, engine.displayOverlays().danmakuChat.serial());
     const bool failed = snap.failed || !firstFrameSeen;
+    const int qualityCount = st.value(QStringLiteral("qualities")).toList().size();
 
     bridge.stopPlayback();
     QTest::qWait(1000);
 
     std::printf(
-        "LIVE_RESULT ok=%d realPresented=%llu generatedPresented=%llu audioAvailable=%d fgActive=%d "
+        "LIVE_RESULT ok=%d firstFrameMs=%lld realPresented=%llu generatedPresented=%llu audioAvailable=%d fgActive=%d "
         "source=%ux%u sourceFps=%.2f submitFps=%.2f danmakuSerial=%llu expectDanmaku=%d "
-        "active=%d isLive=%d failed=%d quality=\"%s\" title=\"%s\"\n",
+        "active=%d isLive=%d failed=%d qualityCount=%d quality=\"%s\" title=\"%s\"\n",
         (realPresented >= 15 && generatedPresented >= 10 && !failed && (!expectDanmaku || danmakuSerial > 0)) ? 1 : 0,
+        static_cast<long long>(firstFrameMs),
         static_cast<unsigned long long>(realPresented),
         static_cast<unsigned long long>(generatedPresented),
         audioAvailable ? 1 : 0,
@@ -422,6 +544,7 @@ int runLiveOnlineVfg(const QString& profile, const QString& url, bool expectDanm
         st.value(QStringLiteral("active")).toBool() ? 1 : 0,
         st.value(QStringLiteral("isLive")).toBool() ? 1 : 0,
         failed ? 1 : 0,
+        qualityCount,
         st.value(QStringLiteral("qualityLabel")).toString().toUtf8().constData(),
         st.value(QStringLiteral("title")).toString().toUtf8().constData());
     std::fflush(stdout);
@@ -435,13 +558,14 @@ int main(int argc, char** argv) {
     const bool replay = argc == 4 && QByteArray(argv[2]) == "--network-replay";
     const bool m3uE2e = argc == 5 && QByteArray(argv[2]) == "--m3u-e2e";
     const bool onlineE2e = argc == 8 && QByteArray(argv[2]) == "--online-e2e";
+    const bool onlineFallbackE2e = argc == 8 && QByteArray(argv[2]) == "--online-fallback-e2e";
     const bool installToolsFlagFirst = argc == 3 && QByteArray(argv[1]) == "--install-online-tools";
     const bool installToolsProfileFirst = argc == 3 && QByteArray(argv[2]) == "--install-online-tools";
     const bool liveVfgFlagFirst = argc == 5 && QByteArray(argv[1]) == "--live-online-vfg";
     const bool liveVfgProfileFirst = argc == 5 && QByteArray(argv[2]) == "--live-online-vfg";
     const bool installTools = installToolsFlagFirst || installToolsProfileFirst;
     const bool liveVfg = liveVfgFlagFirst || liveVfgProfileFirst;
-    if (argc != 2 && !replay && !m3uE2e && !onlineE2e && !installTools && !liveVfg) return 2;
+    if (argc != 2 && !replay && !m3uE2e && !onlineE2e && !onlineFallbackE2e && !installTools && !liveVfg) return 2;
     // Disable the application's background update poll for the isolated test.
     char disableUpdate[] = "--portable-update-probe";
     char* appArgs[] = {argv[0], argv[1], disableUpdate, nullptr};
@@ -465,6 +589,11 @@ int main(int argc, char** argv) {
         return runOnlineStreamE2e(path, QString::fromLocal8Bit(argv[3]), QString::fromLocal8Bit(argv[4]),
                                   QString::fromLocal8Bit(argv[5]), QString::fromLocal8Bit(argv[6]),
                                   QString::fromLocal8Bit(argv[7]));
+    }
+    if (onlineFallbackE2e) {
+        return runOnlineFallbackE2e(path, QString::fromLocal8Bit(argv[3]), QString::fromLocal8Bit(argv[4]),
+                                    QString::fromLocal8Bit(argv[5]), QString::fromLocal8Bit(argv[6]),
+                                    QString::fromLocal8Bit(argv[7]));
     }
     if (!QDir::isAbsolutePath(path) || QFileInfo::exists(path)) return 2;
     QDir().mkpath(path);

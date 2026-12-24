@@ -855,11 +855,100 @@ VPage {
             }
             Text {
                 anchors.centerIn: parent
-                visible: !veyra.hasSource
+                visible: !veyra.hasSource && !proOnlineFailureCard.visible
                 text: veyra.statusText
                 color: Theme.t3
                 font.family: Theme.fontUi
                 font.pixelSize: Theme.fsH3
+            }
+            Rectangle {
+                id: proOnlineFailureCard
+                objectName: "pro-online-failure-card"
+                readonly property var onlineState: veyra.onlineStreamState || ({})
+                visible: !!(onlineState.failed && !veyra.running && !veyra.openingSource && !onlineState.resolving)
+                anchors.centerIn: parent
+                width: Math.min(parent.width - 48, 460)
+                implicitHeight: failCardCol.implicitHeight + 28
+                radius: 12
+                color: Theme.card
+                border.width: 1
+                border.color: Theme.err
+                ColumnLayout {
+                    id: failCardCol
+                    anchors.left: parent.left
+                    anchors.right: parent.right
+                    anchors.verticalCenter: parent.verticalCenter
+                    anchors.margins: 14
+                    spacing: 10
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: 8
+                        VTag {
+                            objectName: "pro-online-failure-platform"
+                            kind: "err"
+                            text: (proOnlineFailureCard.onlineState && proOnlineFailureCard.onlineState.lastPlatformLabel) || qsTr("在线播放")
+                        }
+                        Text {
+                            Layout.fillWidth: true
+                            text: qsTr("在线视频播放失败")
+                            color: Theme.t1
+                            font.family: Theme.fontUi
+                            font.pixelSize: Theme.fsH3
+                            font.weight: Font.DemiBold
+                            font.variableAxes: Theme.axesDemiBold
+                            elide: Text.ElideRight
+                        }
+                        VButton {
+                            objectName: "pro-online-failure-dismiss"
+                            icon: true
+                            ghost: true
+                            iconName: "x"
+                            implicitWidth: 26
+                            implicitHeight: 26
+                            tip: qsTr("关闭提示")
+                            onClicked: if (typeof veyra.dismissOnlineError === "function") veyra.dismissOnlineError()
+                        }
+                    }
+                    Text {
+                        objectName: "pro-online-failure-reason"
+                        Layout.fillWidth: true
+                        text: (proOnlineFailureCard.onlineState && proOnlineFailureCard.onlineState.lastError) || veyra.statusText
+                        wrapMode: Text.Wrap
+                        color: Theme.t2
+                        font.family: Theme.fontUi
+                        font.pixelSize: Theme.fsBody
+                    }
+                    Text {
+                        objectName: "pro-online-failure-url"
+                        Layout.fillWidth: true
+                        visible: text.length > 0
+                        text: (proOnlineFailureCard.onlineState && proOnlineFailureCard.onlineState.lastUrl) || ""
+                        elide: Text.ElideMiddle
+                        color: Theme.t3
+                        font.family: Theme.fontMono
+                        font.pixelSize: Theme.fsSmall
+                    }
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: 8
+                        VButton {
+                            objectName: "pro-online-failure-retry"
+                            primary: true
+                            iconName: "refresh"
+                            text: qsTr("重试")
+                            enabled: !!(proOnlineFailureCard.onlineState && proOnlineFailureCard.onlineState.canRetry)
+                            onClicked: if (typeof veyra.retryLastOnlineStream === "function") veyra.retryLastOnlineStream()
+                        }
+                        VButton {
+                            objectName: "pro-online-failure-edit"
+                            ghost: true
+                            iconName: "cast"
+                            text: qsTr("修改地址")
+                            onClicked: root.requestDialog("network")
+                        }
+                        Item { Layout.fillWidth: true }
+                    }
+                }
             }
         }
 
