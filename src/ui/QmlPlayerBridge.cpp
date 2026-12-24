@@ -95,6 +95,12 @@ QmlPlayerBridge::QmlPlayerBridge(engine::EngineController& engine, std::filesyst
     auto* vrrProfile = new NvidiaVrrProfileController(impl_->dataDir, this);
     nvidiaVrrProfile_ = vrrProfile;
     connect(vrrProfile, &NvidiaVrrProfileController::notice, this, &QmlPlayerBridge::notice);
+    connect(vrrProfile, &NvidiaVrrProfileController::changed, this, [this, vrrProfile] {
+        if (vrrProfile->restartRequired() && !impl_->nvidiaDrsRestartPending) {
+            impl_->nvidiaDrsRestartPending = true;
+            emit nvidiaDrsRestartPendingChanged();
+        }
+    });
     connect(this, &QmlPlayerBridge::preferencesChanged, vrrProfile, &NvidiaVrrProfileController::changed);
     auto* checker = new UpdateChecker(version(), this);
     updates_ = checker;

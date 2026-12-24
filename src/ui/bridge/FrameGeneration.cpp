@@ -599,6 +599,41 @@ void QmlPlayerBridge::setDisplaySync(int value) {
     impl_->presentation.display = static_cast<engine::DisplaySync>(value);
     applyPresentation();
 }
+bool QmlPlayerBridge::nvidiaDrsRestartPending() const { return impl_->nvidiaDrsRestartPending; }
+void QmlPlayerBridge::syncNvidiaPowerProfileAsync() {
+    // Synchronize the isolated NVIDIA DRS profile against the G-SYNC partitioned
+    // policy (#707) on a background thread so UI stays non-blocking. Rely on NVAPI
+    // availability directly (not primaryGpuVendor()) so hybrid/Optimus systems stay
+    // in sync, and use a monotonic generation so rapid toggles are latest-wins.
+    const auto genPtr = impl_->vrrDrsSyncGen;
+    const uint64_t myGen = genPtr->fetch_add(1, std::memory_order_acq_rel) + 1;
+    const auto selfPath = QCoreApplication::applicationFilePath().toStdWString();
+    const bool wantVrr = impl_->presentation.variableRefresh;
+    const auto powerMode = base::parseNvidiaPowerProfileMode(nvidiaPowerProfileMode().toStdString());
+    auto result = std::make_shared<base::NvidiaPowerProfileResult>();
+    auto skipped = std::make_shared<bool>(false);
+    auto* worker = QThread::create([selfPath, wantVrr, powerMode, genPtr, myGen, result, skipped] {
+        if (genPtr->load(std::memory_order_acquire) != myGen) {
+            *skipped = true;
+            return;
+        }
+        *result = base::ensureNvidiaPreferMaxPowerProfile(selfPath, wantVrr, powerMode, genPtr.get(), myGen);
+    });
+    connect(worker, &QThread::finished, this, [this, genPtr, myGen, result, skipped] {
+        if (*skipped || genPtr->load(std::memory_order_acquire) != myGen) return;
+        if (result->status != base::NvidiaPowerProfileStatus::Unavailable)
+            log::info("gpu-power-profile", base::formatNvidiaPowerProfileDiagnostic(*result));
+        if (result->changed && result->status == base::NvidiaPowerProfileStatus::Applied) {
+            if (!impl_->nvidiaDrsRestartPending) {
+                impl_->nvidiaDrsRestartPending = true;
+                emit nvidiaDrsRestartPendingChanged();
+            }
+            emit notice(tr("配置已写入 NVIDIA 驱动，需重启 Veyra 生效"), false);
+        }
+    });
+    connect(worker, &QThread::finished, worker, &QObject::deleteLater);
+    worker->start();
+}
 bool QmlPlayerBridge::variableRefresh() const { return impl_->presentation.variableRefresh; }
 void QmlPlayerBridge::setVariableRefresh(bool value) {
     if (impl_->presentation.variableRefresh == value) return;
@@ -606,32 +641,7 @@ void QmlPlayerBridge::setVariableRefresh(bool value) {
     // Turning it on reads the monitor again: the driver setting may have changed.
     if (value) impl_->engine.displayStates().invalidate("vrr-switch-on");
     applyPresentation();
-    // Keep the isolated NVIDIA DRS profile's Monitor Technology override aligned
-    // with Veyra's VRR switch (#707) on a background thread so UI stays non-blocking.
-    // Rely on NVAPI availability directly (not primaryGpuVendor()) so hybrid/Optimus
-    // systems stay in sync, and use a monotonic generation so rapid toggles are latest-wins.
-    const auto genPtr = impl_->vrrDrsSyncGen;
-    const uint64_t myGen = genPtr->fetch_add(1, std::memory_order_acq_rel) + 1;
-    const auto selfPath = QCoreApplication::applicationFilePath().toStdWString();
-    auto result = std::make_shared<base::NvidiaPowerProfileResult>();
-    auto skipped = std::make_shared<bool>(false);
-    auto* worker = QThread::create([selfPath, value, genPtr, myGen, result, skipped] {
-        if (genPtr->load(std::memory_order_acquire) != myGen) {
-            *skipped = true;
-            return;
-        }
-        *result = base::ensureNvidiaPreferMaxPowerProfile(selfPath, value, genPtr.get(), myGen);
-    });
-    connect(worker, &QThread::finished, this, [this, genPtr, myGen, result, skipped] {
-        if (*skipped || genPtr->load(std::memory_order_acquire) != myGen) return;
-        if (result->status != base::NvidiaPowerProfileStatus::Unavailable)
-            log::info("gpu-power-profile", base::formatNvidiaPowerProfileDiagnostic(*result));
-        if (result->changed && result->status == base::NvidiaPowerProfileStatus::Applied) {
-            emit notice(tr("已同步 NVIDIA 驱动刷新率配置，重启 Veyra 后生效"), false);
-        }
-    });
-    connect(worker, &QThread::finished, worker, &QObject::deleteLater);
-    worker->start();
+    syncNvidiaPowerProfileAsync();
 }
 int QmlPlayerBridge::vrrState() const { return impl_->vrrState; }
 int QmlPlayerBridge::displayHdr() const { return impl_->displayHdr; }

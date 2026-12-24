@@ -287,6 +287,8 @@ class QmlPlayerBridge : public QObject {
     Q_PROPERTY(bool launchAtLogin READ launchAtLogin NOTIFY launchAtLoginChanged)
     Q_PROPERTY(QString gpuPriorityMode READ gpuPriorityMode NOTIFY preferencesChanged)
     Q_PROPERTY(QString gpuPriorityStatus READ gpuPriorityStatus NOTIFY preferencesChanged)
+    Q_PROPERTY(QString nvidiaPowerProfileMode READ nvidiaPowerProfileMode NOTIFY preferencesChanged)
+    Q_PROPERTY(bool nvidiaDrsRestartPending READ nvidiaDrsRestartPending NOTIFY nvidiaDrsRestartPendingChanged)
     Q_PROPERTY(bool enhancementPrewarmAvailable READ enhancementPrewarmAvailable CONSTANT)
     // The interface language in use after "auto" is resolved;
     // preferences.language holds the choice itself.
@@ -1070,6 +1072,8 @@ public:
     Q_INVOKABLE void setLaunchAtLogin(bool enabled);
     QString gpuPriorityMode() const;
     QString gpuPriorityStatus() const;
+    QString nvidiaPowerProfileMode() const;
+    bool nvidiaDrsRestartPending() const;
     bool enhancementPrewarmAvailable() const;
     QString uiLanguage() const;
     // main.cpp hands over the QML engine so a language change retranslates the scene.
@@ -1951,6 +1955,7 @@ signals:
     // Emitted when the capture device or screen-target lists are re-enumerated.
     void captureChanged();
     void uiDeviceGenerationChanged();
+    void nvidiaDrsRestartPendingChanged();
     // User-facing notices the UI shows as a transient message: a rejected
     // chain edit, an export that finished, a failed open.
     void notice(const QString& text, bool isError);
@@ -2038,6 +2043,7 @@ private:
     bool commitGamepadButtonMap(const QVariantList& targets);
     // "自动" GPU priority: High in a window, Realtime in fullscreen (no-op for an explicit choice).
     void applyAutomaticGpuPriority();
+    void syncNvidiaPowerProfileAsync();
     void scheduleEnhancementPrewarm();
     // Hold-to-compare key (press/release), handled for the whole application.
     bool eventFilter(QObject* watched, QEvent* event) override;

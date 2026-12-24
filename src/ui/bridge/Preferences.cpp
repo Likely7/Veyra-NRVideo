@@ -198,6 +198,11 @@ QString QmlPlayerBridge::gpuPriorityMode() const {
     const auto mode = impl_->prefString("gpuPriority");
     return isGpuPriorityMode(mode) ? mode : QStringLiteral("realtime");
 }
+QString QmlPlayerBridge::nvidiaPowerProfileMode() const {
+    const auto mode = impl_->prefString("nvidiaPowerProfileMode");
+    if (mode == QLatin1String("always") || mode == QLatin1String("off")) return mode;
+    return QStringLiteral("auto");
+}
 void QmlPlayerBridge::applyAutomaticGpuPriority() {
     if (gpuPriorityMode() != QLatin1String("auto")) return;
     const auto target = automaticGpuPriority(impl_->presentation.fullscreen);
@@ -508,6 +513,10 @@ bool QmlPlayerBridge::setPreference(const QString& key, const QVariant& value) {
         const QString v = value.toString();
         if (!isGpuPriorityMode(v)) return false;
         stored = v;
+    } else if (key == QLatin1String("nvidiaPowerProfileMode")) {
+        const QString v = value.toString();
+        if (v != QLatin1String("auto") && v != QLatin1String("always") && v != QLatin1String("off")) return false;
+        stored = v;
     } else if (key == QLatin1String("presentScaling")) {
         const QString v = value.toString();
         if (v != QLatin1String("high") && v != QLatin1String("fast")) return false;
@@ -698,6 +707,7 @@ void QmlPlayerBridge::applyPreference(const QString& key) {
             : mode == QLatin1String("high") ? gfx::GpuPriority::High : gfx::GpuPriority::Realtime;
         gfx::requestGpuPriority(priority, automatic);
     }
+    if (key == QLatin1String("nvidiaPowerProfileMode")) syncNvidiaPowerProfileAsync();
     if(key==QLatin1String("overlayCompat"))updateLiveCompanionCompat();
     if(key==QLatin1String("obsCompat"))applyCoRunningCap();
     if(key==QLatin1String("processAtDisplaySize"))impl_->engine.setDisplayProcessing(impl_->prefBool("processAtDisplaySize",false));
