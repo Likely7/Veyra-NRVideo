@@ -12,6 +12,7 @@ class NvidiaVrrProfileController final : public QObject {
     Q_PROPERTY(bool busy READ busy NOTIFY changed)
     Q_PROPERTY(bool canRepair READ canRepair NOTIFY changed)
     Q_PROPERTY(bool canRestore READ canRestore NOTIFY changed)
+    Q_PROPERTY(bool restartRequired READ restartRequired NOTIFY changed)
     Q_PROPERTY(QString summary READ summary NOTIFY changed)
     Q_PROPERTY(QString detail READ detail NOTIFY changed)
 public:
@@ -23,6 +24,7 @@ public:
         return plan.allowed && plan.changes();
     }
     bool canRestore() const { return !busy_ && restoreAvailable_; }
+    bool restartRequired() const { return restartRequired_; }
     QString summary() const;
     QString detail() const;
     Q_INVOKABLE void check();

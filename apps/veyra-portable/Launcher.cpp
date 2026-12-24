@@ -464,10 +464,12 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         const auto program = activeDir / playerName;
         const bool updateProbe = std::find(playerArgs.begin(), playerArgs.end(), L"--portable-update-probe") != playerArgs.end();
         if (!updateProbe) {
-            // Configure NVIDIA per-app PREFERRED_PSTATE=PREFER_MAX + matching VRR_APP_OVERRIDE (#707)
-            // before launching veyra_qml_ui.exe so D3D12/CUDA pick it up immediately on launch #1.
+            // Sync NVIDIA per-app power profile (partitioned by monitor G-SYNC state,
+            // saved presentation.vrr, and nvidiaPowerProfileMode, #707) before launching
+            // veyra_qml_ui.exe so D3D12/CUDA pick it up immediately on launch #1.
             const bool wantVrr = veyra::base::readSavedVrrPreference(currentProfile);
-            (void)veyra::base::ensureNvidiaPreferMaxPowerProfile(program.native(), wantVrr);
+            const auto powerMode = veyra::base::readSavedNvidiaPowerProfileMode(currentProfile);
+            (void)veyra::base::ensureNvidiaPreferMaxPowerProfile(program.native(), wantVrr, powerMode);
         }
         auto result = run(program, playerArgs);
         if (!result.failure && (result.exitCode == kInvalidImage || result.exitCode == kInvalidImageNotMz

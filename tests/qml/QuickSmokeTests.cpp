@@ -250,6 +250,10 @@ QtObject {
     // Off by default, as before these existed: only the low latency test turns them on.
     property bool nvidiaLowLatencyAvailable: false
     property int nvidiaLowLatency: 0
+    property string nvidiaPowerProfileMode: "auto"
+    property bool nvidiaDrsRestartPending: false
+    property int restartCalls: 0
+    function restartApplication() { ++restartCalls }
     property int iptvHlgMode: 0
     property string fileColorSource: ""
     property bool running: false

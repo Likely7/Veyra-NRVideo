@@ -6346,6 +6346,21 @@
    "pl": "Panel sterowania NVIDIA → Zarządzaj ustawieniami 3D → Ustawienia programu: dla veyra_qml_ui.exe ustaw „Synchronizacja pionowa” na „Użyj ustawienia aplikacji 3D”."
   },
   {
+   "zh": "NVIDIA 最高性能电源配置",
+   "src": "qml/SettingsPage.qml",
+   "zh-TW": "NVIDIA 最高效能電源設定",
+   "en": "NVIDIA maximum performance power profile",
+   "ja": "NVIDIA 最高パフォーマンス電源プロファイル",
+   "ko": "NVIDIA 최고 성능 전원 프로필",
+   "es": "Perfil de energía de máximo rendimiento NVIDIA",
+   "fr": "Profil d'alimentation NVIDIA performances maximales",
+   "de": "NVIDIA-Energieprofil für maximale Leistung",
+   "pt-BR": "Perfil de energia de desempenho máximo NVIDIA",
+   "ru": "Профиль питания NVIDIA (максимальная производительность)",
+   "tr": "NVIDIA maksimum performans güç profili",
+   "pl": "Profil zasilania NVIDIA o maksymalnej wydajności"
+  },
+  {
    "zh": "NVIDIA 的 DLSS 补帧性能模式（测试版）：补帧更省 GPU，画质可能略降。RTX 40 仅在 2 倍时使用这份运行库，3 倍及以上仍用原版；导出仍用标准模式",
    "src": "src/ui/bridge/FrameGeneration.cpp",
    "zh-TW": "NVIDIA 的 DLSS 補幀效能模式（測試版）：補幀更省 GPU，畫質可能略降。RTX 40 只在 2 倍時使用這份執行庫，3 倍及以上仍用原版；匯出仍用標準模式",
@@ -6374,6 +6389,21 @@
    "ru": "Драйверная ИИ-интерполяция NVIDIA — не совмещайте со встроенной генерацией кадров",
    "tr": "Sürücü düzeyinde NVIDIA AI ara kare ekleme — uygulama içi kare üretimiyle birlikte kullanmayın",
    "pl": "Interpolacja AI NVIDIA na poziomie sterownika — nie łącz z generowaniem klatek w aplikacji"
+  },
+  {
+   "zh": "NVIDIA 驱动配置已更新",
+   "src": "qml/SettingsPage.qml",
+   "zh-TW": "NVIDIA 驅動設定已更新",
+   "en": "NVIDIA driver profile updated",
+   "ja": "NVIDIA ドライバー設定を更新しました",
+   "ko": "NVIDIA 드라이버 프로필 업데이트됨",
+   "es": "Perfil del controlador NVIDIA actualizado",
+   "fr": "Profil du pilote NVIDIA mis à jour",
+   "de": "NVIDIA-Treiberprofil aktualisiert",
+   "pt-BR": "Perfil do driver NVIDIA atualizado",
+   "ru": "Профиль драйвера NVIDIA обновлён",
+   "tr": "NVIDIA sürücü profili güncellendi",
+   "pl": "Zaktualizowano profil sterownika NVIDIA"
   },
   {
    "zh": "OpenAI Whisper · MIT · 建议性能较强的 CPU",
@@ -25129,6 +25159,21 @@
    "pl": "Użyj 60 kl./s, jeśli karta to oferuje. 59,94 kl./s to inna popularna opcja bliska 60. Możesz przechwytywać w 60 kl./s, nawet jeśli gra działa w 30 kl./s."
   },
   {
+   "zh": "始终启用",
+   "src": "qml/SettingsPage.qml",
+   "zh-TW": "始終啟用",
+   "en": "Always",
+   "ja": "常に有効",
+   "ko": "항상 사용",
+   "es": "Siempre",
+   "fr": "Toujours",
+   "de": "Immer",
+   "pt-BR": "Sempre",
+   "ru": "Всегда",
+   "tr": "Her zaman",
+   "pl": "Zawsze"
+  },
+  {
    "zh": "始终在所有画质效果之后",
    "src": "qml/ProPage.qml",
    "zh-TW": "始終在所有畫質效果之後",
@@ -29312,21 +29357,6 @@
    "ru": "Снимки SDR и HDR сохранены вместе: %1 + %2",
    "tr": "Hem SDR hem HDR ekran görüntüleri kaydedildi: %1 + %2",
    "pl": "Zapisano zrzuty ekranu SDR i HDR: %1 + %2"
-  },
-  {
-   "zh": "已同步 NVIDIA 驱动刷新率配置，重启 Veyra 后生效",
-   "src": "src/ui/bridge/FrameGeneration.cpp",
-   "zh-TW": "已同步 NVIDIA 驅動重新整理率設定，重啟 Veyra 後生效",
-   "en": "Synced NVIDIA driver refresh-rate profile. Restart Veyra for it to take effect.",
-   "ja": "NVIDIA ドライバーのリフレッシュレート設定を同期しました。Veyra を再起動すると有効になります。",
-   "ko": "NVIDIA 드라이버 주사율 프로필을 동기화했습니다. Veyra를 다시 시작하면 적용됩니다.",
-   "es": "Se sincronizó el perfil de frecuencia de actualización del controlador NVIDIA. Reinicia Veyra para aplicarlo.",
-   "fr": "Profil de fréquence de rafraîchissement du pilote NVIDIA synchronisé. Redémarrez Veyra pour l’appliquer.",
-   "de": "NVIDIA-Treiberprofil für die Bildwiederholrate synchronisiert. Starten Sie Veyra neu, damit es wirksam wird.",
-   "pt-BR": "Perfil de taxa de atualização do driver NVIDIA sincronizado. Reinicie o Veyra para entrar em vigor.",
-   "ru": "Профиль частоты обновления драйвера NVIDIA синхронизирован. Перезапустите Veyra для применения.",
-   "tr": "NVIDIA sürücüsü yenileme hızı profili eşitlendi. Etkili olması için Veyra'yı yeniden başlatın.",
-   "pl": "Zsynchronizowano profil częstotliwości odświeżania sterownika NVIDIA. Uruchom ponownie Veyra, aby zastosować zmiany."
   },
   {
    "zh": "已向 Xbox 重新挂载虚拟手柄，约 0.5 秒后生效",
@@ -54427,7 +54457,7 @@
   },
   {
    "zh": "立即重启",
-   "src": "qml/UpdateDialog.qml",
+   "src": "qml/NvidiaVrrProfileRow.qml",
    "zh-TW": "立即重新啟動",
    "en": "Restart now",
    "ja": "今すぐ再起動",
@@ -68121,6 +68151,21 @@
    "pl": "Nazwa profilu"
   },
   {
+   "zh": "配置已写入 NVIDIA 驱动，需重启 Veyra 生效",
+   "src": "qml/NvidiaVrrProfileRow.qml",
+   "zh-TW": "設定已寫入 NVIDIA 驅動，需重新啟動 Veyra 生效",
+   "en": "Profile written to the NVIDIA driver; restart Veyra to take effect",
+   "ja": "設定を NVIDIA ドライバーに書き込みました。Veyra を再起動すると反映されます",
+   "ko": "설정이 NVIDIA 드라이버에 기록되었습니다. Veyra를 다시 시작해야 적용됩니다",
+   "es": "Configuración guardada en el controlador NVIDIA; reinicia Veyra para aplicarla",
+   "fr": "Configuration enregistrée dans le pilote NVIDIA ; redémarrez Veyra pour l'appliquer",
+   "de": "Profil im NVIDIA-Treiber gespeichert; Veyra neu starten, um die Änderung zu übernehmen",
+   "pt-BR": "Configuração gravada no driver NVIDIA; reinicie o Veyra para entrar em vigor",
+   "ru": "Настройка записана в драйвер NVIDIA; перезапустите Veyra для применения",
+   "tr": "Yapılandırma NVIDIA sürücüsüne yazıldı; etkili olması için Veyra'yı yeniden başlatın",
+   "pl": "Konfiguracja została zapisana w sterowniku NVIDIA; uruchom ponownie Veyra, aby zaczęła działać"
+  },
+  {
    "zh": "配置或恢复记录发生变化，已停止本次操作。请重新检查，必要时使用 Profile Inspector 手动处理。",
    "src": "src/ui/NvidiaVrrProfileController.cpp",
    "zh-TW": "設定或還原記錄發生變化，已停止本次操作。請重新檢查，必要時使用 Profile Inspector 手動處理。",
@@ -70909,6 +70954,21 @@
    "ru": "Выкл / вкл звук",
    "tr": "Sesi Kapat / Aç",
    "pl": "Wycisz / włącz dźwięk"
+  },
+  {
+   "zh": "非 G-SYNC 屏自动启用以防止 RTX 显卡补帧降频；G-SYNC 屏默认仅在开启可变刷新时启用，避免与桌面 G-SYNC 冲突导致黑屏或掉帧",
+   "src": "qml/SettingsPage.qml",
+   "zh-TW": "非 G-SYNC 螢幕自動啟用以防止 RTX 顯示卡補幀降頻；G-SYNC 螢幕預設僅在開啟可變更新時啟用，避免與桌面 G-SYNC 衝突導致黑屏或掉幀",
+   "en": "Enabled automatically on non-G-SYNC displays to prevent RTX GPU clock drops during frame generation; on G-SYNC displays, enabled by default only when Variable refresh is on to avoid black screens or frame drops from desktop G-SYNC conflicts",
+   "ja": "非 G-SYNC ディスプレイではフレーム生成中の RTX GPU クロック低下を防ぐため自動で有効になります。G-SYNC ディスプレイではデスクトップ G-SYNC との競合によるブラックアウトやコマ落ちを避けるため、既定では可変リフレッシュがオンのときのみ有効になります",
+   "ko": "비 G-SYNC 모니터에서는 프레임 생성 중 RTX GPU 클럭 저하를 방지하기 위해 자동으로 활성화됩니다. G-SYNC 모니터에서는 바탕 화면 G-SYNC 충돌로 인한 화면 꺼짐이나 프레임 드롭을 피하기 위해 기본적으로 가변 주사율이 켜진 경우에만 활성화됩니다",
+   "es": "Se activa automáticamente en pantallas sin G-SYNC para evitar caídas de frecuencia en GPU RTX al generar fotogramas; en pantallas G-SYNC solo se activa por defecto con la frecuencia variable activada para evitar pantallas en negro o caídas de FPS por conflictos con G-SYNC del escritorio",
+   "fr": "Activé automatiquement sur les écrans sans G-SYNC pour éviter les baisses de fréquence des GPU RTX lors de la génération d'images ; sur les écrans G-SYNC, activé par défaut uniquement lorsque le rafraîchissement variable est actif afin d'éviter les écrans noirs ou chutes d'images liés au G-SYNC du bureau",
+   "de": "Auf Nicht-G-SYNC-Displays automatisch aktiv, um RTX-GPU-Takteinbrüche bei der Zwischenbildberechnung zu verhindern; auf G-SYNC-Displays standardmäßig nur bei aktivierter variabler Bildwiederholrate aktiv, um Schwarzbilder oder Frame-Drops durch Desktop-G-SYNC-Konflikte zu vermeiden",
+   "pt-BR": "Ativado automaticamente em monitores sem G-SYNC para evitar queda de clock nas GPUs RTX durante a geração de quadros; em monitores G-SYNC, ativado por padrão apenas com a atualização variável ligada para evitar telas pretas ou quedas de FPS por conflitos com o G-SYNC da área de trabalho",
+   "ru": "Автоматически включается на мониторах без G-SYNC для предотвращения сброса частот RTX GPU при генерации кадров; на мониторах G-SYNC по умолчанию включается только при активной переменной частоте обновления, чтобы избежать чёрных экранов и просадок FPS из-за конфликта с G-SYNC рабочего стола",
+   "tr": "Kare oluşturma sırasında RTX GPU saat hızı düşüşlerini önlemek için G-SYNC olmayan ekranlarda otomatik olarak etkinleştirilir; G-SYNC ekranlarda masaüstü G-SYNC çakışmasından kaynaklanan siyah ekran veya kare düşüşlerini önlemek için varsayılan olarak yalnızca Değişken yenileme açıkken etkinleştirilir",
+   "pl": "Włączany automatycznie na ekranach bez G-SYNC, aby zapobiec spadkom taktowania kart RTX podczas generowania klatek; na ekranach G-SYNC domyślnie włączany tylko przy włączonej zmiennej częstotliwości odświeżania, aby uniknąć czarnych ekranów lub spadków FPS przez konflikt z G-SYNC pulpitu"
   },
   {
    "zh": "非压缩格式，采集到显示的延迟最低",

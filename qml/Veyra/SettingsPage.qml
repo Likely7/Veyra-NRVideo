@@ -1321,6 +1321,34 @@ VPage {
                             }
                         }
                         VRow {
+                            objectName: "set-nvidia-power-profile"
+                            label: qsTr("NVIDIA 最高性能电源配置")
+                            hintBelow: true
+                            hint: qsTr("非 G-SYNC 屏自动启用以防止 RTX 显卡补帧降频；G-SYNC 屏默认仅在开启可变刷新时启用，避免与桌面 G-SYNC 冲突导致黑屏或掉帧")
+                            VSeg {
+                                objectName: "set-nvidia-power-profile-mode"
+                                options: [
+                                    { id: "auto", label: qsTr("自动（推荐）") },
+                                    { id: "always", label: qsTr("始终启用") },
+                                    { id: "off", label: qsTr("关闭", "off") }
+                                ]
+                                current: veyra.nvidiaPowerProfileMode
+                                onPicked: id => veyra.setPreference("nvidiaPowerProfileMode", id)
+                            }
+                        }
+                        VRow {
+                            objectName: "set-nvidia-drs-restart"
+                            visible: veyra.nvidiaDrsRestartPending
+                            label: qsTr("NVIDIA 驱动配置已更新")
+                            hint: qsTr("配置已写入 NVIDIA 驱动，需重启 Veyra 生效")
+                            VButton {
+                                objectName: "set-nvidia-drs-restart-now"
+                                primary: true
+                                text: qsTr("立即重启")
+                                onClicked: veyra.restartApplication()
+                            }
+                        }
+                        VRow {
                             label: qsTr("送显画面缩放")
                             hint: qsTr("默认高质量（Lanczos-2 AA 抗混叠），全屏和窗口缩放更清晰锐利；中端显卡高刷吃紧时可切「省性能」（双线性）。")
                             VSeg {

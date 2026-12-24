@@ -190,8 +190,8 @@ public:
                 checked(call<Handle, Handle, Setting*>(0x577DD202, session, profile, &setting));
             }
         }
-        // When explicitly enabling windowed+fullscreen G-SYNC, clear any Fixed Refresh
-        // override previously placed by Veyra's power profile (#707) so G-SYNC is not blocked.
+        // When explicitly enabling windowed+fullscreen G-SYNC, clear any legacy
+        // Fixed Refresh override (e.g. left over from 2.2.7-beta.1) so G-SYNC is not blocked.
         const bool enablingGsync = !plan.removeProfile
             && ((plan.edits[0] == VrrProfileEdit::Set && plan.values[0] == 2u)
                 || (plan.edits[1] == VrrProfileEdit::Set && plan.values[1] == 2u));
