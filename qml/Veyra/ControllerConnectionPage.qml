@@ -656,7 +656,7 @@ ColumnLayout {
     RowLayout {
         Layout.fillWidth: true
         Layout.minimumHeight: Theme.rowMinHeight
-        visible: page.captureOnly && page.enabledForCapture
+        visible: page.control.available === true && (!page.captureOnly || page.enabledForCapture)
         spacing: 10
 
         ColumnLayout {

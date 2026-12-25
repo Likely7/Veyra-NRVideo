@@ -272,7 +272,7 @@ void QmlPlayerBridge::setupXbox() {
         auto& j = *impl_;
         const auto target = xboxInputTarget();
         const bool focused = QGuiApplication::focusWindow() != nullptr ||
-            ((target & 1) && j.prefBool("xboxControlBackground", false));
+            (target != 0 && j.prefBool("xboxControlBackground", false));
         j.engine.xboxController(j.controller.poll(focused));
         j.controller.feedback(j.engine.xboxFeedback(), focused);
     });
@@ -895,7 +895,8 @@ bool QmlPlayerBridge::ps5Connect(bool startupFullscreen) {
                 connect(i.controllerTimer, &QTimer::timeout, this, [this] {
                     auto& j = *impl_;
                     if (j.engine.remotePlayInputActive()) {
-                        const bool focused = QGuiApplication::focusWindow() != nullptr;
+                        const bool focused = QGuiApplication::focusWindow() != nullptr ||
+                            j.prefBool("ps5ControlBackground", false);
                         const auto physical = j.controller.poll(focused);
                         if (j.pollGyroCalibration(physical)) emit ps5GyroAimChanged();
                         j.engine.remotePlayController(physical);

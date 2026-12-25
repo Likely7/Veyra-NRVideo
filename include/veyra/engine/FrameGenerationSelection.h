@@ -49,4 +49,37 @@ constexpr FrameGenerationBackend restoredFrameGenerationBackend(
     if (available.dlss) return FrameGenerationBackend::Dlss;
     return saved; // No provider: the caller disables the effect with its reason.
 }
+
+struct VideoSrAvailability {
+    bool rtxVsr = false;   // sr2 (kDefaultVideoSrQuality)
+    bool fsr = false;      // sr5 (kVideoSrFsr)
+    bool nis = false;      // sr24 (kVideoSrNis)
+    bool amf = false;      // sr25 (kVideoSrAmf10)
+    bool xess = false;     // sr27 (kVideoSrXess)
+    bool fsr4 = false;     // sr28 (kVideoSrFsr4)
+    bool dlss = false;     // sr0
+};
+
+// Keep usable manual SR selections. When a saved SR quality (such as default
+// RTX Video SR = 2) cannot run on this adapter/package (#637), migrate to an
+// available backend: non-RTX NVIDIA prefers NVIDIA NIS (zero external runtime,
+// works on video/live/images), while AMD/Intel prefer FSR 3.1 then NIS.
+constexpr uint32_t restoredVideoSrQuality(uint32_t saved, bool savedAvailable,
+                                          VideoSrAvailability available,
+                                          uint32_t vendor = 0, bool rtx = false) {
+    if (savedAvailable) return saved;
+    if (vendor == 0x10DEu && !rtx) {
+        if (available.nis) return kVideoSrNis;
+        if (available.fsr) return kVideoSrFsr;
+    } else {
+        if (available.fsr) return kVideoSrFsr;
+        if (available.nis) return kVideoSrNis;
+    }
+    if (available.amf) return kVideoSrAmf10;
+    if (available.xess) return kVideoSrXess;
+    if (available.fsr4) return kVideoSrFsr4;
+    if (available.rtxVsr) return kDefaultVideoSrQuality;
+    if (available.dlss) return 0u;
+    return saved;
+}
 }

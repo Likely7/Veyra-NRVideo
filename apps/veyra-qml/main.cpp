@@ -135,8 +135,57 @@ bool g_videoHiddenByProbe = false;
 // window looked frozen (field report 2026-10-01).
 bool g_videoBlanked = false;
 
+// Hysteresis debounce for ordinary windowed-mode `covers -> full` region release:
+// hovering tooltips or floating bars rapidly toggled SetWindowRgn between
+// regionType=3 (DWM composed) and regionType=0 (Independent Flip / MPO), which
+// amplified G-SYNC / MPO transitions. During the 300 ms hold we keep a full-rect
+// region (CreateRectRgn(0, 0, w, h)) so video pixels are immediately unobstructed
+// while DWM remains composed; if no new cover arrives within 300 ms, we release
+// back to nullptr. Hard constraint: never delay on fullscreen, fullscreen
+// transition, resize, blankVideo, hide/first-open, cineIn inset, or full->covers.
+constexpr int kCoverReleaseDebounceMs = 300;
+QPointer<QTimer> g_coverReleaseTimer;
+QPointer<QQuickWindow> g_coverReleaseWindow;
+QPointer<QQuickItem> g_coverReleaseHost;
+QSize g_coverReleaseSize;
+QList<QRect> g_lastCoverKey;
+bool g_hadVideoCovers = false;
+bool g_pendingCoverFullRelease = false;
+QSize g_lastCoverAppliedSize;
+bool g_lastCoverAppliedFullscreen = false;
+
+void logVideoWindowState(QQuickWindow* window, QQuickItem* host, const char* event);
+
+void cancelCoverReleaseDebounce(bool clearCoverState) {
+    if (g_coverReleaseTimer && g_coverReleaseTimer->isActive()) {
+        g_coverReleaseTimer->stop();
+    }
+    g_pendingCoverFullRelease = false;
+    g_coverReleaseSize = {};
+    if (clearCoverState) {
+        g_hadVideoCovers = false;
+        g_lastCoverKey.clear();
+        g_lastCoverAppliedSize = {};
+    }
+}
+
+void releaseVideoRegionNow(QQuickWindow* window, QQuickItem* host, int w, int h, const char* reason) {
+    cancelCoverReleaseDebounce(false);
+    g_hadVideoCovers = false;
+    g_lastCoverAppliedSize = QSize(w, h);
+    g_lastCoverAppliedFullscreen = window && window->visibility() == QWindow::FullScreen;
+    if (!g_video) return;
+    SetLastError(0);
+    const int result = SetWindowRgn(g_video, nullptr, TRUE);
+    veyra::log::info("qml-window", std::format(
+        "SetWindowRgn full={}x{} reason={} result={} error={}",
+        w, h, reason, result, result ? 0 : GetLastError()));
+    if (window && host) logVideoWindowState(window, host, "region");
+}
+
 void blankVideo(const char* why) {
     if (!g_video || g_videoBlanked) return;
+    cancelCoverReleaseDebounce(true);
     g_videoBlanked = true;
     const int result = SetWindowRgn(g_video, CreateRectRgn(0, 0, 0, 0), TRUE);
     veyra::log::info("qml-window", std::format("blank video until the new source presents ({}) result={}", why, result));
@@ -227,7 +276,10 @@ bool syncVideoGeometry(QQuickWindow* window, QQuickItem* host) {
     if (host->width() < 1 || host->height() < 1 ||
         topLeft.x() + host->width() <= 0 || topLeft.y() + host->height() <= 0 ||
         topLeft.x() >= window->width() || topLeft.y() >= window->height()) {
-        if (IsWindowVisible(g_video)) ShowWindow(g_video, SW_HIDE);
+        if (IsWindowVisible(g_video)) {
+            cancelCoverReleaseDebounce(true);
+            ShowWindow(g_video, SW_HIDE);
+        }
         return false;
     }
     // Keep partial QML viewports stable while they animate. A viewport that
@@ -406,9 +458,10 @@ void syncVideoCovers(QQuickWindow* window, QQuickItem* host, qreal inset, bool h
     }
     const int w = std::max(1L, nativeClient.right);
     const int h = std::max(1L, nativeClient.bottom);
-    static QList<QRect> last;
+    const bool wasBlanked = g_videoBlanked;
+    const bool isFullscreen = window->visibility() == QWindow::FullScreen;
     // blankVideo() set the region behind this cache's back.
-    if (g_videoBlanked) { last.clear(); g_videoBlanked = false; }
+    if (g_videoBlanked) { g_lastCoverKey.clear(); g_videoBlanked = false; }
     QList<QRect> holes;       // x, y, w, h; the pixel radius rides along as a paired rect
     QStringList holeNames;
     const QRect client(0, 0, w, h);
@@ -438,10 +491,17 @@ void syncVideoCovers(QQuickWindow* window, QQuickItem* host, qreal inset, bool h
     {
         QList<QRect> key = holes;
         key << QRect(0, 0, insetBand, hdrComposedRegion ? 1 : 0) << QRect(0, 0, w, h);
-        if (key == last) return;
-        last = key;
+        if (key == g_lastCoverKey && !(g_pendingCoverFullRelease && isFullscreen)) {
+            g_lastCoverAppliedFullscreen = isFullscreen;
+            return;
+        }
+        g_lastCoverKey = key;
     }
     if (g_videoProbe == VideoProbeMode::NoRegion) {
+        cancelCoverReleaseDebounce(false);
+        g_hadVideoCovers = false;
+        g_lastCoverAppliedSize = QSize(w, h);
+        g_lastCoverAppliedFullscreen = isFullscreen;
         SetLastError(0);
         const int result = SetWindowRgn(g_video, nullptr, TRUE);
         veyra::log::info("qml-window", std::format(
@@ -453,6 +513,10 @@ void syncVideoCovers(QQuickWindow* window, QQuickItem* host, qreal inset, bool h
     // clip inset only ever runs without one. A cover opening mid-animation simply
     // takes the whole rectangle back for as long as it is up.
     if (holes.isEmpty() && insetBand > 0) {
+        cancelCoverReleaseDebounce(false);
+        g_hadVideoCovers = false;
+        g_lastCoverAppliedSize = QSize(w, h);
+        g_lastCoverAppliedFullscreen = isFullscreen;
         // The design's inset(12% 0 12% 0 round 8px): both bands off the top and
         // bottom, corners eased with the band so the last frame has no snap.
         const int radius = std::max(2, int(std::round(8 * dpr * (inset / 0.12))));
@@ -476,6 +540,10 @@ void syncVideoCovers(QQuickWindow* window, QQuickItem* host, qreal inset, bool h
         // DWM-composed HDR10 for systems hitting Win11/NVIDIA MPO washout, while default
         // keeps nullptr so fullscreen HDR10 retains Independent Flip & smooth FG pacing.
         if (hdrComposedRegion) {
+            cancelCoverReleaseDebounce(false);
+            g_hadVideoCovers = false;
+            g_lastCoverAppliedSize = QSize(w, h);
+            g_lastCoverAppliedFullscreen = isFullscreen;
             HRGN full = CreateRectRgn(0, 0, w, h);
             SetLastError(0);
             const int result = SetWindowRgn(g_video, full, TRUE);
@@ -486,13 +554,53 @@ void syncVideoCovers(QQuickWindow* window, QQuickItem* host, qreal inset, bool h
             logVideoWindowState(window, host, "region");
             return;
         }
-        SetLastError(0);
-        const int result = SetWindowRgn(g_video, nullptr, TRUE);
-        veyra::log::info("qml-window", std::format(
-            "SetWindowRgn full={}x{} result={} error={}", w, h, result, result ? 0 : GetLastError()));
-        logVideoWindowState(window, host, "region");
+        const bool canDebounce = g_hadVideoCovers
+            && !wasBlanked
+            && !isFullscreen
+            && !g_lastCoverAppliedFullscreen
+            && g_lastCoverAppliedSize == QSize(w, h)
+            && IsWindowVisible(g_video) != 0;
+        if (canDebounce) {
+            if (!g_coverReleaseTimer) {
+                g_coverReleaseTimer = new QTimer(window);
+                g_coverReleaseTimer->setSingleShot(true);
+                QObject::connect(g_coverReleaseTimer, &QTimer::timeout, window, [] {
+                    if (!g_pendingCoverFullRelease || !g_video || g_videoBlanked || !IsWindowVisible(g_video)) {
+                        cancelCoverReleaseDebounce(false);
+                        return;
+                    }
+                    RECT rc{};
+                    const bool gotRect = GetClientRect(g_video, &rc) != 0;
+                    const int cw = gotRect ? std::max(1L, rc.right) : g_coverReleaseSize.width();
+                    const int ch = gotRect ? std::max(1L, rc.bottom) : g_coverReleaseSize.height();
+                    releaseVideoRegionNow(g_coverReleaseWindow, g_coverReleaseHost, cw, ch, "debounced");
+                });
+            }
+            HRGN holdFull = CreateRectRgn(0, 0, w, h);
+            SetLastError(0);
+            const int result = SetWindowRgn(g_video, holdFull, TRUE);
+            const DWORD error = result ? 0 : GetLastError();
+            if (!result) DeleteObject(holdFull);
+            g_coverReleaseWindow = window;
+            g_coverReleaseHost = host;
+            g_coverReleaseSize = QSize(w, h);
+            g_pendingCoverFullRelease = true;
+            g_lastCoverAppliedSize = QSize(w, h);
+            g_lastCoverAppliedFullscreen = false;
+            g_coverReleaseTimer->start(kCoverReleaseDebounceMs);
+            veyra::log::info("qml-window", std::format(
+                "SetWindowRgn full-debounce={}x{} delayMs={} result={} error={}",
+                w, h, kCoverReleaseDebounceMs, result, error));
+            logVideoWindowState(window, host, "region");
+            return;
+        }
+        releaseVideoRegionNow(window, host, w, h, "immediate");
         return;
     }
+    cancelCoverReleaseDebounce(false);
+    g_hadVideoCovers = true;
+    g_lastCoverAppliedSize = QSize(w, h);
+    g_lastCoverAppliedFullscreen = isFullscreen;
     HRGN region = CreateRectRgn(0, 0, w, h);
     for (qsizetype i = 0; i + 1 < holes.size(); i += 2) {
         const QRect& hole = holes[i];
@@ -823,11 +931,14 @@ static int runApplication(int argc, char** argv, QString& restartProgram, QStrin
     _set_invalid_parameter_handler(fatalInvalidParameterHandler);
     logStartupStage(startupOrigin, "log-ready");
     if (!updateProbe) {
-        // Ensure per-app NVIDIA PREFERRED_PSTATE=PREFER_MAX before any D3D12 device
-        // or NvidiaVrrProfileController background DRS session is created.
+        // Sync NVIDIA per-app power profile (partitioned by monitor G-SYNC state,
+        // saved presentation.vrr, and nvidiaPowerProfileMode, #707) before any D3D12 device.
         std::wstring selfPath(32768, L'\0');
         selfPath.resize(GetModuleFileNameW(nullptr, selfPath.data(), DWORD(selfPath.size())));
-        const auto powerProfile = veyra::base::ensureNvidiaPreferMaxPowerProfile(selfPath);
+        const bool wantVrr = saved.value(QStringLiteral("presentation")).toObject().value(QStringLiteral("vrr")).toBool();
+        const auto powerMode = veyra::base::parseNvidiaPowerProfileMode(
+            saved.value(QStringLiteral("nvidiaPowerProfileMode")).toString().toStdString());
+        const auto powerProfile = veyra::base::ensureNvidiaPreferMaxPowerProfile(selfPath, wantVrr, powerMode);
         veyra::log::info("gpu-power-profile", veyra::base::formatNvidiaPowerProfileDiagnostic(powerProfile));
     }
 
@@ -1320,6 +1431,12 @@ static int runApplication(int argc, char** argv, QString& restartProgram, QStrin
     // ITaskbarList2::MarkFullscreenWindow states it explicitly.
     QObject::connect(window, &QWindow::visibilityChanged, &app, [window](QWindow::Visibility visibility) {
         const bool full = visibility == QWindow::FullScreen;
+        if (full && g_pendingCoverFullRelease && g_video && !g_videoBlanked && IsWindowVisible(g_video)) {
+            RECT rc{};
+            if (GetClientRect(g_video, &rc)) {
+                releaseVideoRegionNow(window, g_coverReleaseHost, std::max(1L, rc.right), std::max(1L, rc.bottom), "fullscreen-enter");
+            }
+        }
         ITaskbarList2* taskbar = nullptr;
         const HRESULT created = CoCreateInstance(CLSID_TaskbarList, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&taskbar));
         HRESULT marked = created;
@@ -1470,6 +1587,7 @@ static int runApplication(int argc, char** argv, QString& restartProgram, QStrin
             // "正在连接" pill show instead of the last source's frozen frame.
             if (bridge.openingSource()) { blankVideo("opening"); return; }
             if (IsWindowVisible(g_video)) {
+                cancelCoverReleaseDebounce(true);
                 veyra::log::info("qml-window", "follow: hide video because source snapshot is inactive");
                 ShowWindow(g_video, SW_HIDE);
             }
@@ -1595,6 +1713,7 @@ static int runApplication(int argc, char** argv, QString& restartProgram, QStrin
             return;
         }
         const BOOL wasVisible = IsWindowVisible(g_video);
+        cancelCoverReleaseDebounce(true);
         ShowWindow(g_video, SW_SHOWNA);
         veyra::log::info("qml-window", std::format(
             "pre-open: show video wasVisible={} nowVisible={} sourceSnapshot={}",
@@ -1758,6 +1877,7 @@ static int runApplication(int argc, char** argv, QString& restartProgram, QStrin
     profileInstance.stopListening();
     if (updateProbe) veyra::log::info("portable-update-probe", "QML startup completed");
     if (rc == 0 && updater->restarting() && !bridge.exportRunning()) {
+        cancelCoverReleaseDebounce(true);
         if (g_video) { DestroyWindow(g_video); g_video = nullptr; }
         return portable::applyExitCode;
     }
@@ -1765,6 +1885,7 @@ static int runApplication(int argc, char** argv, QString& restartProgram, QStrin
         if (args.contains(QStringLiteral("--managed-portable"))) {
             const auto restartCode = app.property("veyraOverlayCompatRestart").toBool()
                 ? portable::overlayRestartExitCode : 42;
+            cancelCoverReleaseDebounce(true);
             if (g_video) { DestroyWindow(g_video); g_video = nullptr; }
             return restartCode;
         }
@@ -1781,6 +1902,7 @@ static int runApplication(int argc, char** argv, QString& restartProgram, QStrin
             restartArgs << QStringLiteral("--overlay-compat-restart");
         restartArgs << QStringLiteral("--page") << QStringLiteral("set");
     }
+    cancelCoverReleaseDebounce(true);
     if (g_video) { DestroyWindow(g_video); g_video = nullptr; }
     return rc;
 }

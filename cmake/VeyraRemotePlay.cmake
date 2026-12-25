@@ -78,3 +78,7 @@ add_executable(veyra_remoteplay_udp_buffer_tests
 target_link_libraries(veyra_remoteplay_udp_buffer_tests PRIVATE chiaki-lib ws2_32)
 add_test(NAME remoteplay-udp-buffer COMMAND veyra_remoteplay_udp_buffer_tests)
 set_tests_properties(remoteplay-udp-buffer PROPERTIES TIMEOUT 15 LABELS "native-core")
+
+add_executable(veyra_packet_stats_tests "${VEYRA_ROOT}/tests/remoteplay/PacketStatsTests.c")
+target_link_libraries(veyra_packet_stats_tests PRIVATE chiaki-lib)
+add_test(NAME remoteplay-packet-stats COMMAND veyra_packet_stats_tests)

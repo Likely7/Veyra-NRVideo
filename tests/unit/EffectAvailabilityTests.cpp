@@ -4,6 +4,7 @@
 #ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
 #endif
+#include "veyra/engine/FrameGenerationSelection.h"
 #include "veyra/gfx/D3D12DeviceContext.h"
 #include "veyra/ui/EffectAvailability.h"
 #include "veyra/pipeline/AmdNrProvider.h"
@@ -106,6 +107,20 @@ int main() {
     rdna3::Evaluate packet;verify(rdna3::validHeader(packet.h,rdna3::Op::Evaluate,sizeof(packet)));
     packet.h.version++;verify(!rdna3::validHeader(packet.h,rdna3::Op::Evaluate,sizeof(packet)));
     packet={};packet.h.bytes=UINT32_MAX;verify(!rdna3::validHeader(packet.h,rdna3::Op::Evaluate,sizeof(packet)));
+    // Non-RTX NVIDIA SR fallback (#637): GTX adapters migrate default RTX VSR (2) to NVIDIA NIS (24).
+    {
+        using namespace veyra::engine;
+        const VideoSrAvailability gtxNisOnly{false, false, true, false, false, false, false};
+        const VideoSrAvailability gtxNisAndFsr{false, true, true, false, false, false, false};
+        const VideoSrAvailability amdAll{false, true, true, true, false, false, false};
+        const VideoSrAvailability none{};
+        verify(restoredVideoSrQuality(kDefaultVideoSrQuality, false, gtxNisOnly, 0x10DEu, false) == kVideoSrNis);
+        verify(restoredVideoSrQuality(kDefaultVideoSrQuality, false, gtxNisAndFsr, 0x10DEu, false) == kVideoSrNis);
+        verify(restoredVideoSrQuality(kDefaultVideoSrQuality, true, {true, true, true, false, false, false, true}, 0x10DEu, true) == kDefaultVideoSrQuality);
+        verify(restoredVideoSrQuality(kDefaultVideoSrQuality, false, amdAll, 0x1002u, false) == kVideoSrFsr);
+        verify(restoredVideoSrQuality(kDefaultVideoSrQuality, false, gtxNisOnly, 0x1002u, false) == kVideoSrNis);
+        verify(restoredVideoSrQuality(kDefaultVideoSrQuality, false, none, 0x10DEu, false) == kDefaultVideoSrQuality);
+    }
     std::cout<<checks<<" checks, "<<failures<<" failures\n";
     return failures ? 1 : 0;
 }

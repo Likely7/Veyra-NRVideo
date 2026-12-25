@@ -41,6 +41,8 @@ class UpdateTest(unittest.TestCase):
         self.assertEqual(u.installed(game_sub), u.BASE_REVISION)
         (install / 'current-version.txt').write_bytes(b'2.2.6\n\n')
         self.assertEqual(u.host(game_sub), '2.2.6')
+        (install / 'current-version.txt').write_bytes(b'2.2.7\n\n')
+        self.assertEqual(u.host(game_sub), '2.2.7')
         u.write_json(game_sub / 'update-version.json', {'host': '2.2.4', 'plugin': 5})
         self.assertEqual(u.host(game_sub), '2.2.4')
         self.assertEqual(u.installed(game_sub), 5)

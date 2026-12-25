@@ -52,8 +52,8 @@ DialogLayer {
     function capReason(id) { return caps[id] && caps[id].reason ? caps[id].reason : "" }
     readonly property bool nrAvailable: Support.available(veyra, "nr-enhance")
     readonly property string nrBlockedReason: Support.reason(veyra, "nr-enhance") || qsTr("当前显卡或运行包不支持 NR 画面增强")
-    readonly property bool srAvailable: Support.available(veyra, "super-resolution")
-    readonly property string srBlockedReason: Support.reason(veyra, "super-resolution") || qsTr("当前显卡或运行包不支持 AI 超分辨率")
+    readonly property bool srAvailable: Support.available(veyra, "sr")
+    readonly property string srBlockedReason: Support.reason(veyra, "sr") || qsTr("当前显卡或运行包不支持 AI 超分辨率")
     readonly property bool sourceReady: veyra.running && veyra.hasSource && veyra.sourceKind !== "image"
     readonly property bool liveSource: ["capture", "screen", "ps5", "xbox", "moonlight", "url", "stream"].indexOf(veyra.sourceKind) >= 0
     readonly property bool hdrBlocked: !capOk("hdr") || veyra.displayHdr <= 0

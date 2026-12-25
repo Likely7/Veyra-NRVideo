@@ -94,6 +94,9 @@ public:
     // address a second time.
     bool open(std::shared_ptr<media::DemuxSession> session);
     bool sharedSession() const { return session_ != nullptr; }
+    bool networkTarget() const { return networkTarget_; }
+    void prepareOpen() { openAborted_.store(false); }
+    void abortOpen() { openAborted_.store(true); stopFlag_.store(true); }
     const std::vector<media::AudioTrack>& tracks() const { return tracks_; }
     int selectedTrack() const { return streamIndex_; }
     uint64_t audioBits(int64_t second) const { return bitrate_.bits(second); }
@@ -154,6 +157,10 @@ public:
     // until the audio thread finished the atomic re-sequence and prefilled.
     // Returns the PTS of the first buffered sample after seek.
     double requestSeek(double targetMs);
+    // Lightweight in-memory alignment: trims already-decoded PCM up to `targetMs`
+    // and re-anchors the endpoint without issuing any container/HTTP seek.
+    // Returns true if aligned in memory, false if `targetMs` lies outside the ring.
+    bool discardUntil(double targetMs);
 
     void runOnAudioThread(AudioRenderer* renderer, bool ownEndpoint = false, double initialMs = -1);
     void startThread(AudioRenderer* renderer, bool ownEndpoint = false, double initialMs = -1);
@@ -168,6 +175,8 @@ public:
     // yet. The engine freezes the media clock on it so the picture waits for the sound;
     // without that the picture runs ahead and the sound comes back seconds behind.
     bool retryingRead() const { return readRetrying_.load(); }
+    // True when a separately-opened DASH audio track hit HTTP 401/403/410 (signed URL expired).
+    bool authExpired() const { return authExpired_.load(); }
     // Fault injection is consumed by the audio owner; never release COM on a caller thread.
     void requestEndpointLossForTest(){endpointLossForTest_=true;}
 
@@ -232,6 +241,8 @@ private:
     // Consecutive read failures on the read-ahead thread; at the threshold it asks for the
     // damaged stretch to be skipped (see skipDamagedToMs_).
     unsigned readFailureRun_ = 0;
+    std::chrono::steady_clock::time_point readFailureSince_{};
+    std::atomic<bool> authExpired_{false};
     // 已经跳过损坏段几次。必须封顶：跳到音频末尾之后，seek 会"成功"但一字节都读不到，
     // 于是又累计失败再跳同一个位置 —— 现场 2026-10-25 就是这样无限循环
     // （日志里 58 次 "skipping to 33272 ms"），画面被反复冻住。
@@ -295,9 +306,12 @@ private:
     std::condition_variable wake_;
     std::condition_variable seekDoneCv_;
     std::atomic<bool> stopFlag_{false};
+    std::atomic<bool> openAborted_{false};
     std::atomic<bool> paused_{false};
     std::atomic<bool> seekRequested_{false};
     bool seekDone_ = true;
+    bool seekInMemoryOnly_ = false;
+    bool seekSucceeded_ = true;
     double seekTargetMs_ = 0.0;
 
     std::atomic<uint64_t> underruns_{0};

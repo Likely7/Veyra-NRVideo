@@ -124,7 +124,9 @@ bool QmlPlayerBridge::submitFpsKnown() const { return xessPresenting(impl_->snap
 // intervals between them are not observed here, so there is no 1% low.
 double QmlPlayerBridge::submitLowFps() const { return submitLowFpsKnown() ? *impl_->snapshot.submissionLow1Fps : 0.0; }
 bool QmlPlayerBridge::submitLowFpsKnown() const { return !xessPresenting(impl_->snapshot) && impl_->snapshot.submissionLow1Fps.has_value(); }
-QString QmlPlayerBridge::submitFpsLabel() const { return xessPresenting(impl_->snapshot) ? tr("SDK 提交") : tr("提交"); }
+// "fps": the frame rate we submitted, not the verb 提交 of a form (the catalog
+// lookup ignores context unless an entry has one).
+QString QmlPlayerBridge::submitFpsLabel() const { return xessPresenting(impl_->snapshot) ? tr("SDK 提交", "fps") : tr("提交", "fps"); }
 bool QmlPlayerBridge::scanoutStatsActive() const {
     const auto& s = impl_->snapshot;
     return !xessPresenting(s) && s.scanoutStatsSupported && s.scanoutFps.has_value();
@@ -393,6 +395,13 @@ void QmlPlayerBridge::openMedia(const QString& path, double startPositionSec,
 void QmlPlayerBridge::openPath(const QString& path, bool startupFullscreen) {
     if (path.isEmpty()) return;
     const bool network = media::networkMediaInput(wideOf(path));
+    if (network) {
+        const auto classified = media::classifyOnlineUrl(path);
+        if (classified.supported()) {
+            openOnlineStreamUrl(classified, startupFullscreen);
+            return;
+        }
+    }
     if (!network && PlaylistModel::isM3uFile(path)) {
         importM3uFileInternal(path, /*autoPlayFirst=*/true, startupFullscreen);
         return;
@@ -402,6 +411,7 @@ void QmlPlayerBridge::openPath(const QString& path, bool startupFullscreen) {
 
 void QmlPlayerBridge::openDirectPath(const QString& path, bool startupFullscreen) {
     if (path.isEmpty() || !acceptSourceRequest(startupFullscreen)) return;
+    stopOnlineStreamSession(false);
     QString openTarget = path;
     std::wstring sidecarHint;
     QString strmDisplayName;
@@ -487,7 +497,14 @@ void QmlPlayerBridge::openDirectPath(const QString& path, bool startupFullscreen
     // 1x1 swapchain.
     if (impl_->currentPage.isEmpty() || impl_->currentPage == QLatin1String("home"))
         emit navigate(QStringLiteral("pro"));
-    if(!network || fromLocalStrm)rememberSource(QStringLiteral("file"), path);
+    if(!network || fromLocalStrm) {
+        rememberSource(QStringLiteral("file"), path);
+    } else if (const auto protectedAddr = ProtectedNetworkAddress::protect(wide)) {
+        const QString summaryLabel = (channelInfo.hasCustomTitle && !channelInfo.title.isEmpty())
+            ? channelInfo.title
+            : PlaylistModel::networkLabel(openTarget);
+        rememberSource(QStringLiteral("network"), summaryLabel, utf8Of(protectedAddr->storage()));
+    }
     if (impl_->preOpen) impl_->preOpen();
     auto options = impl_->options;
     options.softwareDecode = impl_->prefString("decode") == QLatin1String("software");
@@ -500,7 +517,11 @@ void QmlPlayerBridge::openDirectPath(const QString& path, bool startupFullscreen
     options.network.timeshiftSeconds=impl_->prefInt("networkTimeshift",0);
     options.network.corrupt=media::corruptPolicyFromId(impl_->prefString("networkCorrupt").toStdString());
     // Per-channel HTTP headers / User-Agent from imported M3U playlist; always reset when absent
-    // so channel-specific headers never bleed into subsequent files or streams.
+    // so channel-specific headers, DASH audio URLs, fallback lists, and 403 refresh hooks never bleed into subsequent opens.
+    options.audioPath.clear();
+    options.network.refreshCallback.reset();
+    options.network.fallbackEndpoints.clear();
+    options.network.onlineDirectStream = false;
     options.network.userAgent = network ? wideOf(channelInfo.userAgent) : std::wstring{};
     options.network.requestHeaders = network ? wideOf(channelInfo.requestHeaders) : std::wstring{};
     // "HLG auto-detect", read at open like the options above. Stored as an int
@@ -528,6 +549,9 @@ bool QmlPlayerBridge::openNetworkAddress(const QString& address){
         emit notice(tr("请输入有效的 HTTP、HTTPS、RTSP、RTP 或 UDP 视频地址"),true);return false;
     }
     const QString encoded = url.adjusted(QUrl::RemoveFragment).toString(QUrl::FullyEncoded);
+    if (const auto classified = media::classifyOnlineUrl(encoded); classified.supported()) {
+        return openOnlineStreamUrl(classified, false);
+    }
     if (media::looksLikeM3uUrl(wideOf(encoded))) {
         return importM3uUrlInternal(encoded, /*autoPlayFirst=*/true, /*fallbackDirectStream=*/true, false);
     }
@@ -539,7 +563,7 @@ void QmlPlayerBridge::bringToFront() {
     // Veyra 是后台进程，所以第一次调用会被拒绝（任务栏闪烁）。
     // 依次尝试：直接调用 -> 挂到前台线程 -> TOPMOST 切换强制改 Z 序。
     for (QWindow* w : QGuiApplication::topLevelWindows()) {
-        if (!w->isVisible() || w->flags().testFlag(Qt::Tool)) continue;
+        if (!w->isVisible() || w->flags().testFlag(Qt::Tool) || w->objectName() == QLatin1String("playlistWindow")) continue;
         const auto hwnd = reinterpret_cast<HWND>(w->winId());
         if (hwnd == nullptr) continue;
 
@@ -587,9 +611,16 @@ void QmlPlayerBridge::togglePlayPause() {
     const auto& s = impl_->snapshot;
     using T = engine::TransportState;
     if (s.image || s.transport == T::Opening || s.transport == T::Stopping) return;
-    if(impl_->liveKind==QLatin1String("url")&&(s.transport==T::Ended||
-       (s.transport==T::Paused&&s.duration<=0&&!s.network.timeshiftEnabled))){
-        openNetworkAddress(QString::fromStdWString(impl_->sourceLabel));return;
+    if (impl_->liveKind == QLatin1String("url") &&
+        (s.transport == T::Ended || s.transport == T::Failed ||
+         (s.transport == T::Paused && s.duration <= 0 && !s.network.timeshiftEnabled))) {
+        if ((impl_->onlineFailed || !impl_->onlineSourcePageUrl.isEmpty()) && retryLastOnlineStream()) return;
+        openNetworkAddress(QString::fromStdWString(impl_->sourceLabel));
+        return;
+    }
+    if (!s.running && impl_->onlineFailed && !impl_->lastOnlineAttemptUrl.isEmpty()) {
+        retryLastOnlineStream();
+        return;
     }
     // Capture cards and streams pause too (field request 2026-10-02): the engine stops
     // reading and enhancing, keeps the last picture and resets the source's queue, so
@@ -672,6 +703,7 @@ QJsonObject QmlPlayerBridge::playbackStatus() const {
     };
 }
 void QmlPlayerBridge::stopPlayback() {
+    stopOnlineStreamSession(false);
     suspendGameSub();
     impl_->startupFullscreen.cancel();
     impl_->screenCropPreview = false;

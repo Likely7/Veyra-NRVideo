@@ -181,10 +181,14 @@ private:
     std::atomic<uint64_t> serial_{0};
 };
 
-// Layer 0 = classic subtitles (SRT/ASS/PGS/LiveASR), Layer 1 = GameSub HUD (Radio/NPC/Lyrics/Police).
+// Layer 0 = classic subtitles (SRT/ASS/PGS/LiveASR), Layer 1 = GameSub HUD (Radio/NPC/Lyrics/Police),
+// Layer 2 = Danmaku & Live Chat (post-VFG Bilibili scrolling danmaku + Twitch/Bilibili live chat).
 struct OverlayStack {
     GpuOverlayMailbox subtitles;
     GpuOverlayMailbox gameSubHud;
+    GpuOverlayMailbox danmakuChat;
+    // Reference white level (nits) used when compositing sRGB overlays onto HDR targets.
+    std::atomic<float> hdrOverlayNits{203.0f};
 };
 
 } // namespace veyra::engine

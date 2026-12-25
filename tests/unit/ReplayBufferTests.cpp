@@ -5,6 +5,7 @@
 #include "veyra/engine/RecordingGrid.h"
 #include "veyra/engine/RecordingTimeline.h"
 #include "veyra/sink/RecordingAudioTap.h"
+#include "veyra/ui/RecordingFullscreenPolicy.h"
 
 #include <cstdio>
 #include <memory>
@@ -214,6 +215,35 @@ int main(){
         check(first->calls==1&&second->calls==2&&veyra::sink::recordingAudioActive(),"a removed listener gets nothing more");
         veyra::sink::removeRecordingAudioSink(second.get());
         check(!veyra::sink::recordingAudioActive()&&!veyra::sink::recordingAudioSink(),"tap is idle again");
+    }
+    {
+        // Fullscreen <-> windowed recording policy: never flip Windows HDR or
+        // display-following SR target mid-recording.
+        using veyra::ui::autoWindowsHdrDesiredState;
+        using veyra::ui::shouldDeferDisplaySrTarget;
+        // Fullscreen HDR recording -> exit to windowed: keep managed Windows HDR ON.
+        check(autoWindowsHdrDesiredState(true, false, true, false, true, true, true, false),
+              "fullscreen HDR recording exiting to windowed holds Windows HDR on");
+        // Once recording stops while windowed, restore Windows HDR OFF.
+        check(!autoWindowsHdrDesiredState(true, false, true, false, true, false, true, false),
+              "stopping recording while windowed releases managed Windows HDR");
+        // Windowed SDR recording -> enter fullscreen: hold Windows HDR OFF until recording stops.
+        check(!autoWindowsHdrDesiredState(true, true, true, false, true, true, false, false),
+              "windowed SDR recording entering fullscreen holds Windows HDR off");
+        // Once recording stops while fullscreen, enable Windows HDR ON.
+        check(autoWindowsHdrDesiredState(true, true, true, false, true, false, false, false),
+              "stopping recording while fullscreen allows auto Windows HDR");
+        // Explicit user disable, force SDR, playback stop, or immediate teardown still restores immediately.
+        check(!autoWindowsHdrDesiredState(false, false, true, false, true, true, true, false),
+              "disabling autoWindowsHdr restores immediately even while recording");
+        check(!autoWindowsHdrDesiredState(true, false, false, false, true, true, true, false),
+              "stopping playback restores managed Windows HDR");
+        check(!autoWindowsHdrDesiredState(true, false, true, true, true, true, true, false),
+              "forcing SDR preview restores managed Windows HDR");
+        check(!autoWindowsHdrDesiredState(true, false, true, false, true, true, true, true),
+              "immediate teardown restores managed Windows HDR");
+        check(shouldDeferDisplaySrTarget(true), "display-following SR target defers while recording");
+        check(!shouldDeferDisplaySrTarget(false), "display-following SR target runs when not recording");
     }
     std::printf("Totals: %d passed, %d failed\n",passes,failures);
     return failures?1:0;

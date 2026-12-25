@@ -57,6 +57,29 @@ std::vector<float> render(unsigned rate,unsigned channels,double frequency,unsig
     while(convert(nullptr,0)>0){}
     return output;
 }
+double minimumQueueWithSlowInput(){
+    Swr swr(48000,2);
+    CaptureRateCorrection correction;
+    checked(correction.prepare(swr.ctx,true));
+    std::array<float,480*2> input{};
+    std::array<float,1024*2> output{};
+    const uint8_t* src[]={reinterpret_cast<const uint8_t*>(input.data())};
+    uint8_t* dst[]={reinterpret_cast<uint8_t*>(output.data())};
+    const double reserveMs=capturePrefillMs(22,10);
+    double queuedMs=reserveMs,minimumMs=queuedMs,ppm=0;
+    // Each 10 ms block takes 10.06 ms to arrive. Update compensation every 25 blocks.
+    for(unsigned tick=0;tick<240;++tick){
+        ppm=captureSafeCorrectionPpm(-5000,ppm,queuedMs,reserveMs);
+        checked(correction.set(swr.ctx,int(std::llround(ppm*48000/1000000))));
+        for(unsigned block=0;block<25;++block){
+            const int frames=swr_convert(swr.ctx,dst,1024,src,480);
+            checked(frames);
+            queuedMs+=frames/48.0-10.06;
+            minimumMs=std::min(minimumMs,queuedMs);
+        }
+    }
+    return minimumMs;
+}
 double difference(const std::vector<float>& a,const std::vector<float>& b){
     if(a.size()!=b.size())return 999;
     double error=0;for(size_t i=0;i<a.size();++i)error=std::max(error,std::abs(double(a[i])-b[i]));return error;
@@ -113,6 +136,10 @@ int main(int argc,char** argv){
         check(captureSafeCorrectionPpm(-5000,-5000,12,20)>0,"low reservoir overrides negative slew before another underrun");
         check(captureSafeCorrectionPpm(-3000,-3000,40,20)==-3000,"healthy queued audio can still catch up smoothly");
         check(captureSafeCorrectionPpm(3000,0,20,20)==250,"positive correction retains bounded slew with healthy reserve");
+        check(minimumQueueWithSlowInput()>=22,"slow USB input keeps the 22 ms endpoint covered");
+        check(captureSafeCorrectionPpm(-5000,0,22,32)==5000,"one late callback keeps the original recovery limit");
+        check(captureSafeCorrectionPpm(-5000,8000,22,32)==8000,"sustained reserve recovery is capped at 8000 ppm");
+        check(captureSafeCorrectionPpm(-5000,8000,32,32)==7750,"normal slew resumes after recovery");
         for(unsigned rate:{44100u,48000u})for(unsigned channels:{2u,6u})for(double hz:{1000.,4000.,8000.,16000.}){
             const auto reference=render(rate,channels,hz,480,false);
             const auto product=render(rate,channels,hz,480,true);

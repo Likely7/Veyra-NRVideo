@@ -4,10 +4,36 @@
 // so the engine snapshot, the UI bridge and the tests can include it freely.
 #include <algorithm>
 #include <cstdint>
+#include <functional>
+#include <memory>
+#include <optional>
 #include <string>
 #include <string_view>
+#include <vector>
 
 namespace veyra::media {
+
+// Ordered same-tier fallback endpoint tried immediately if initial open fails with
+// HTTP 403/401/410 (e.g. YouTube direct DASH -> alternate codec -> m3u8_native HLS,
+// or Bilibili primary CDN -> backup CDN / alternate codec).
+struct NetworkFallbackEndpoint {
+    std::wstring videoUrl;
+    std::wstring audioUrl;
+    std::wstring requestHeaders;
+    std::wstring userAgent;
+    std::string label;
+};
+
+// Freshly re-signed CDN playback endpoints returned by a StreamRefreshCallback when
+// an active online stream's signed URL expires (HTTP 403/401/410) mid-playback.
+struct RefreshedStreamUrls {
+    std::wstring videoUrl;
+    std::wstring audioUrl;        // optional separate DASH audio URL
+    std::wstring requestHeaders;  // CRLF-separated "Name: value" pairs (no User-Agent)
+    std::wstring userAgent;
+};
+
+using StreamRefreshCallback = std::function<std::optional<RefreshedStreamUrls>(int avErrorCode, int64_t currentPositionUs)>;
 
 enum class NetworkBufferLevel : uint8_t { Auto = 0, Off, Small, Medium, Large };
 // What to do with pictures the decoder flags as damaged (network packet loss).
@@ -30,6 +56,16 @@ struct NetworkSettings {
     // has a dedicated option for it: a User-Agent inside the header block is sent
     // twice and the CDN rejects the request.
     std::wstring userAgent;
+    // Optional online-stream URL refresh hook invoked when a signed CDN URL expires
+    // (HTTP 403/401/410) or reconnects fail repeatedly. Excluded from operator==.
+    std::shared_ptr<StreamRefreshCallback> refreshCallback;
+    // Ordered same-tier fallback endpoints tried before invoking refreshCallback on
+    // initial HTTP 403/401/410 expiry. Excluded from operator==.
+    std::vector<NetworkFallbackEndpoint> fallbackEndpoints;
+    // Direct online platform playback (Bilibili/YouTube/Twitch): uses a snappier 1.0 s
+    // initial VOD prebuffer in Auto mode while keeping the 30 s forward window and
+    // low-bandwidth growth intact. Excluded from operator==.
+    bool onlineDirectStream = false;
     bool operator==(const NetworkSettings& other) const {
         return level == other.level && startupPrebufferSeconds == other.startupPrebufferSeconds
             && autoReconnect == other.autoReconnect && timeshiftSeconds == other.timeshiftSeconds && corrupt == other.corrupt;
@@ -91,6 +127,10 @@ inline NetworkBufferPlan networkBufferPlan(const NetworkSettings& settings, bool
         case NetworkBufferLevel::Large:  plan = {120.0, 1024 * MiB, 10.0, 0.5, 120.0, 1024 * MiB, true}; break;
         default:                         plan = {30.0, 256 * MiB, 3.0, 0.3, 120.0, 1024 * MiB, true}; break;
         }
+    }
+    if (!live && settings.onlineDirectStream && settings.level == NetworkBufferLevel::Auto &&
+        settings.startupPrebufferSeconds < 0) {
+        plan.startSeconds = 1.0;
     }
     if (settings.startupPrebufferSeconds >= 0 && plan.holds)
         plan.startSeconds = std::min(double(settings.startupPrebufferSeconds), live ? 30.0 : 120.0);

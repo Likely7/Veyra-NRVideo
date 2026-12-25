@@ -181,6 +181,13 @@ jobs:
           }
           Copy-Item C:\v\installed\x64-windows\bin\*.dll $stage
           Copy-Item C:\dovi\bin\*.dll $stage
+          # The release build links OpenSSL::Crypto statically; here it resolves to the runner's
+          # shared OpenSSL, so veyra_qml_ui.exe imports libcrypto-3-x64.dll and will not start
+          # without it. Take the DLL from the same install CMake used for the import library.
+          $opensslInclude = (Select-String -Path C:\b\CMakeCache.txt -Pattern '^OPENSSL_INCLUDE_DIR:[A-Z]+=(.+)$').Matches[0].Groups[1].Value
+          $libcrypto = Get-ChildItem (Join-Path (Split-Path $opensslInclude) 'bin') -Filter 'libcrypto-*-x64.dll' -ErrorAction SilentlyContinue | Select-Object -First 1
+          if (-not $libcrypto) { throw "No libcrypto-*-x64.dll beside the OpenSSL headers at $opensslInclude" }
+          Copy-Item $libcrypto.FullName $stage
           $savedPath = $env:PATH
           try {
             $env:PATH = "$env:QT_ROOT_DIR\bin;$env:SystemRoot\System32;$env:SystemRoot"

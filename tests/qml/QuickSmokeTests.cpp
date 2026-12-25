@@ -14,6 +14,7 @@
 #include <QWindow>
 #include <QScreen>
 #include <QPixmap>
+#include "veyra/ui/UiLanguage.h"
 
 // Quick Test's keyClick targets its QQuickView host. Multi-window ownership
 // tests need events delivered to the actual focused QML Window instead.
@@ -38,11 +39,29 @@ public:
     }
 };
 
+// Switches the interface language the way the bridge does (Preferences.cpp:
+// i18n::apply, then setUiLanguage and retranslate), against the real catalog, so a
+// test can check text in the longest translations. Tests switch back to zh-CN.
+class TestLanguage : public QObject {
+    Q_OBJECT
+public:
+    explicit TestLanguage(QQmlEngine* engine) : QObject(engine), engine_(engine) {}
+    Q_INVOKABLE bool use(const QString& code) {
+        const bool applied = veyra::ui::i18n::apply(code);
+        engine_->setUiLanguage(code);
+        engine_->retranslate();
+        return applied || code == QStringLiteral("zh-CN");
+    }
+private:
+    QQmlEngine* engine_;
+};
+
 class Setup : public QObject {
     Q_OBJECT
 public slots:
     void qmlEngineAvailable(QQmlEngine* engine) {
         engine->rootContext()->setContextProperty(QStringLiteral("testWindowKeys"), new ActiveWindowKeys(engine));
+        engine->rootContext()->setContextProperty(QStringLiteral("testLanguage"), new TestLanguage(engine));
         engine->rootContext()->setContextProperty(QStringLiteral("exportTestOutputDirectory"),qEnvironmentVariable("VEYRA_EXPORT_TEST_ARTIFACTS"));
         engine->addImportPath(QDir(QCoreApplication::applicationDirPath()).filePath(QStringLiteral("qml")));
         // The registered inline NR card has the engine's creation context,
@@ -231,6 +250,10 @@ QtObject {
     // Off by default, as before these existed: only the low latency test turns them on.
     property bool nvidiaLowLatencyAvailable: false
     property int nvidiaLowLatency: 0
+    property string nvidiaPowerProfileMode: "auto"
+    property bool nvidiaDrsRestartPending: false
+    property int restartCalls: 0
+    function restartApplication() { ++restartCalls }
     property int iptvHlgMode: 0
     property string fileColorSource: ""
     property bool running: false
@@ -275,6 +298,36 @@ QtObject {
     property var rifeDownload: ({ready: false, downloading: false, progress: 0, status: ""})
     function downloadRife() {}
     function cancelRifeDownload() {}
+    property var onlineStreamState: ({active: false, resolving: false, resolveStatus: "", platform: "", platformLabel: "", sourceUrl: "", title: "", author: "", isLive: false, qualityIndex: 0, qualityLabel: "", qualityBadge: "", qualities: [], notice: "", lastUrl: "", lastPlatformLabel: "", lastError: "", failed: false, canRetry: false, hasDanmaku: false})
+    property var bilibiliAuth: ({loggedIn: false, username: "", uid: "", isVip: false, vipLabel: "", qrActive: false, qrState: "idle", qrImage: "", qrMessage: ""})
+    property var onlineResolverTools: ({rootDir: "", ytdlpInstalled: false, ytdlpPath: "", ytdlpManaged: false, ytdlpCustom: "", denoInstalled: false, denoPath: "", denoManaged: false, denoCustom: "", streamlinkInstalled: false, streamlinkPath: "", streamlinkManaged: false, streamlinkCustom: "", allReady: false, busy: false, percent: 0, status: ""})
+    property bool danmakuEnabled: true
+    property int selectedOnlineQualityIndex: -1
+    property int onlineSettingsOpened: 0
+    property int onlineResolveCanceled: 0
+    property int onlineRetried: 0
+    property int onlineErrorDismissed: 0
+    function classifyOnlineUrl(url) {
+        const s = String(url || "").trim()
+        if (s.indexOf("bilibili.com/video/BV") >= 0) return {supported: true, platform: "bilibili", platformLabel: "B站视频", hint: "支持原生直连增强播放", isLive: false, needsResolver: false, needsBiliLogin: true}
+        if (s.indexOf("youtube.com/watch") >= 0 || s.indexOf("youtu.be/") >= 0) return {supported: true, platform: "youtube", platformLabel: "YouTube", hint: "支持直连增强播放", isLive: false, needsResolver: false, needsBiliLogin: false}
+        if (s.indexOf("twitch.tv/") >= 0) return {supported: true, platform: "twitch", platformLabel: "Twitch 直播", hint: "支持低延迟直连增强播放", isLive: true, needsResolver: false, needsBiliLogin: false}
+        return {supported: false}
+    }
+    function openNetworkAddress(url) { return String(url || "").trim().length > 0 }
+    function cancelOnlineResolve() { onlineResolveCanceled += 1 }
+    function retryLastOnlineStream() { onlineRetried += 1; return true }
+    function dismissOnlineError() { onlineErrorDismissed += 1 }
+    function selectOnlineQuality(idx) { selectedOnlineQualityIndex = idx; return true }
+    function startBilibiliQrLogin() {}
+    function cancelBilibiliQrLogin() {}
+    function logoutBilibili() {}
+    function refreshOnlineResolverTools() {}
+    function installOnlineResolverTools() {}
+    function cancelOnlineResolverInstall() {}
+    function chooseOnlineToolPath(id) {}
+    function clearOnlineToolPath(id) {}
+    function openOnlineSettings() { onlineSettingsOpened += 1 }
 })qml", QUrl());
         auto* model = snapshot.create(engine->rootContext());
         if (!model) qFatal("Cannot create explicit component snapshot: %s", qPrintable(snapshot.errorString()));

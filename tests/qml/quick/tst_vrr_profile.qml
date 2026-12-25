@@ -11,6 +11,7 @@ Item {
         property bool busy: false
         property bool needsRepair: true
         property bool hasBackup: false
+        property bool restartRequired: false
         readonly property bool canRepair: !busy && needsRepair
         readonly property bool canRestore: !busy && hasBackup
         property string summary: qsTr("尚未检查")
@@ -20,7 +21,7 @@ Item {
         property int repairs: 0
         property int restores: 0
         function check() { checks++; summary = "已检查" }
-        function repair() { repairs++; needsRepair = false; hasBackup = true; summary = "已允许窗口和全屏" }
+        function repair() { repairs++; needsRepair = false; hasBackup = true; restartRequired = true; summary = "已允许窗口和全屏" }
         function restore() { restores++; needsRepair = true; hasBackup = false }
     }
     ColumnLayout {
@@ -37,8 +38,9 @@ Item {
         function init() {
             row.backend = profile
             fixture.width = 400
-            profile.busy = false; profile.needsRepair = true; profile.hasBackup = false
+            profile.busy = false; profile.needsRepair = true; profile.hasBackup = false; profile.restartRequired = false
             profile.checks = 0; profile.repairs = 0; profile.restores = 0
+            veyra.nvidiaDrsRestartPending = false; veyra.restartCalls = 0
             profile.summary = qsTr("尚未检查")
             wait(20)
         }
@@ -46,12 +48,25 @@ Item {
             compare(profile.checks, 0); compare(profile.repairs, 0); compare(profile.restores, 0)
         }
         function test_explicit_check_repair_restore() {
+            compare(button("restart").visible, false)
             mouseClick(button("check")); compare(profile.checks, 1)
             compare(profile.repairs, 0)
             verify(button("repair").visible); verify(!button("restore").visible)
             mouseClick(button("repair")); compare(profile.repairs, 1)
             verify(!button("repair").visible); verify(button("restore").visible)
+            verify(button("restart").visible)
+            wait(20)
+            mouseClick(button("restart")); compare(veyra.restartCalls, 1)
             mouseClick(button("restore")); compare(profile.restores, 1)
+        }
+        function test_bridge_drs_restart_pending_shows_restart_button() {
+            verify(!button("restart").visible)
+            veyra.nvidiaDrsRestartPending = true
+            verify(button("restart").visible)
+            verify(row.hint.indexOf("NVIDIA") >= 0)
+            wait(20)
+            mouseClick(button("restart"))
+            compare(veyra.restartCalls, 1)
         }
         function test_busy_prevents_repeated_actions() {
             profile.busy = true
@@ -65,8 +80,9 @@ Item {
         function test_narrow_layout(data) {
             fixture.width = data.width
             profile.hasBackup = true
+            profile.restartRequired = true
             wait(20)
-            for (const name of ["check", "repair", "restore"]) {
+            for (const name of ["check", "repair", "restore", "restart"]) {
                 const item = button(name)
                 const point = item.mapToItem(row, 0, 0)
                 verify(point.x >= -1 && point.x + item.width <= row.width + 1,

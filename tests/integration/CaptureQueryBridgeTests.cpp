@@ -1,6 +1,7 @@
 #include "../../src/ui/QmlPlayerBridge_p.h"
 #include <QApplication>
 #include <QThread>
+#include <cstdio>
 #include <cstring>
 #include <filesystem>
 #include <iostream>
@@ -46,8 +47,15 @@ struct CaptureQueryBridgeTest {
         QObject::disconnect(captureChange);
         QObject::disconnect(captureNotice);
         const auto fault = runCaptureProbe(QCoreApplication::applicationFilePath(), 0, {});
-        ok &= check(uint32_t(fault.info.code) == 0xc0000005u && fault.formats.empty(),
+        ok &= check(uint32_t(fault.info.code) == 0xc0000005u && fault.formats.empty() && fault.exitCode == int(0xc0000005u),
                     "a driver access violation ends only the probe process");
+
+        // #695/#721/#725: noisy DirectShow DLL stdout + 800 capture formats (>100 KB) must
+        // transfer cleanly via --out temp file without pipe deadlock or header corruption.
+        const auto large = runCaptureProbe(QCoreApplication::applicationFilePath(), 1, L"noisy-large");
+        ok &= check(large.info.code == S_OK && large.exitCode == 0 && large.formats.size() == 800 &&
+                    large.video.size() == 2 && large.formats.back().key == L"fmt-799",
+                    "noisy stdout and 800 capture formats transfer cleanly over temp-file IPC");
 
         using Reply = QmlPlayerBridge::Impl::CaptureQuery;
         const source::CaptureFormat nv{.index=2, .width=3840, .height=2160, .fps=60,
@@ -153,8 +161,38 @@ struct CaptureQueryBridgeTest {
 }
 
 int main(int argc, char** argv) {
-    if (argc > 1 && !std::strcmp(argv[1], "--capture-query-worker"))
+    if (argc > 1 && !std::strcmp(argv[1], "--capture-query-worker")) {
+        if (argc == 8 && !std::strcmp(argv[3], "noisy-large") && !std::strcmp(argv[6], "--out")) {
+            // Simulate a noisy DirectShow driver writing > 32 KB to stdout/stderr
+            // alongside an 800-format (> 100 KB) capture query payload.
+            const std::string noise(4096, 'X');
+            for (int n = 0; n < 10; ++n) {
+                std::fwrite(noise.data(), 1, noise.size(), stdout);
+                std::fwrite(noise.data(), 1, noise.size(), stderr);
+            }
+            std::fflush(stdout);
+            std::fflush(stderr);
+            veyra::ui::CaptureProbeResult r;
+            r.info.code = S_OK;
+            r.info.stage = L"noisy-large-ok";
+            r.video = {{L"Card A", L"dev-a"}, {L"Card B", L"dev-b"}};
+            r.formats.reserve(800);
+            for (int idx = 0; idx < 800; ++idx) {
+                veyra::source::CaptureFormat f;
+                f.index = idx;
+                f.width = 3840;
+                f.height = 2160;
+                f.fps = 60.0;
+                f.label = L"4K60 NV12 format entry " + std::to_wstring(idx);
+                f.key = L"fmt-" + std::to_wstring(idx);
+                f.pixel = L"NV12";
+                f.supported = true;
+                r.formats.push_back(std::move(f));
+            }
+            return veyra::ui::writeCaptureProbeFile(QString::fromLocal8Bit(argv[7]), r) ? 0 : 5;
+        }
         ExitProcess(0xc0000005u);
+    }
     QApplication app(argc, argv);
     if (app.arguments().size() != 2) return 2;
     const std::filesystem::path profile(app.arguments().at(1).toStdWString());

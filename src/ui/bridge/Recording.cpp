@@ -136,6 +136,8 @@ bool QmlPlayerBridge::stopRecording(const QString& source) {
     impl_->recordingState["paused"] = false;
     updateGameSubGpuPriorityCap();
     emit recordingChanged();
+    syncAutoWindowsHdr();
+    if (impl_->pendingDisplaySrTarget) applyDisplaySrTarget();
     return true;
 }
 void QmlPlayerBridge::toggleRecording(const QString& source) { if (recording()) stopRecording(source); else startRecording(source); }
