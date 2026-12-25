@@ -142,7 +142,7 @@ ColumnLayout {
     VRow {
         visible: !editor.deblur && veyra.smartSr
         label: qsTr("智能超分上限")
-        hint: qsTr("游戏渲染分辨率超过上限时不超分。上限越高越吃显卡，掉帧就调低。")
+        hint: qsTr("游戏渲染分辨率超过上限时不用智能超分。上限越高越吃显卡，掉帧就调低。")
         enabled: editor.smartSrSupported && !veyra.dualSrEnabled && veyra.srOutput === 0
         opacity: enabled ? 1 : 0.4
         VSelect {

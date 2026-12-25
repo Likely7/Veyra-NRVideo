@@ -2184,6 +2184,10 @@ static void testSmartSr(){
             check(pipeline::smartSrVote(triple,{},{},false,{540})==SmartSrTarget{540}&&pipeline::smartSrVote(triple,{},{}).height==1620&&
                   pipeline::smartSrVote(spatial1080,{},{},false,{900})==SmartSrTarget{1080}&&pipeline::smartSrVote(native,{},{},false,{576})==SmartSrTarget{576},
                   "smart SR: the knots settle a render height against its own multiple only");
+            // 720 lines for an 8K output: RTX Video SR starts at 1080 there.
+            const SmartSrVerdict spatial720{720,770.0,20.0,true,720};
+            check(pipeline::smartSrVote(spatial720,{},{},false,off(1080),1080)==off(1080)&&pipeline::smartSrVote(spatial720,{},{},false,off(1080),540)==SmartSrTarget{720}&&
+                  pipeline::smartSrVote(spatial720,off(1080),{},false,off(1080),1080)==off(1080),"smart SR: a height too low for the output gives way to the nearest one that is not");
         }
         check(smartSrVote(reconstructed1080,1440)==0&&smartSrVote(spatial1080,1440)==1080,
               "smart SR: a fit at another height counts against the height in use");
@@ -2249,6 +2253,9 @@ static void testSmartSr(){
         }
         std::vector<float> art(3840),smooth(3840);
         for(uint32_t x=0;x<3840;++x){art[x]=x%3==2?1.0f+float(x%7):0.02f;smooth[x]=1.0f+float(x*37%11);}
+        // Every second column alone says nothing: a dithered 1080-line render looks like it.
+        std::vector<float> dithered(3840);for(uint32_t x=0;x<3840;++x)dithered[x]=x%2?1.0f:0.002f;
+        check(!pipeline::smartSrPixelArt(dithered.data(),3840),"smart SR: a dithered 1080-line render is no pixel art");
         check(pipeline::smartSrPixelArt(art.data(),3840)&&!pipeline::smartSrPixelArt(smooth.data(),3840)&&!pipeline::smartSrPixelArt(std::vector<float>(3840).data(),3840),
               "smart SR: samples repeated three times are pixel art");
         check(kept==pipeline::kSmartSrCandidates.size()&&!cinema&&wide&&most>pipeline::kSmartSrMaxPhases&&most<=pipeline::kSmartSrProbePhases,"smart SR: every height of a 16:9 source fits, others are probed in few phases");

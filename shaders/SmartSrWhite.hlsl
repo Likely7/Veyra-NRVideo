@@ -1,6 +1,6 @@
 // SmartSrWhite: how bright the picture smart SR enlarges on HDR10 is. Bins a 64x36 grid
 // of the linear SR stage input (scRGB, 1.0 = 80 nits) by the PQ code of its brightest
-// channel, which SmartSrProxy and the gate in HdrVideoSrRestore compare against the white.
+// channel, which SmartSrProxy compares against the white.
 // The CPU takes the 98th percentile (pipeline/SmartSr.h smartSrHdrWhiteTarget). One group
 // writes every bin, so the buffer needs no clearing.
 #include "HdrColor.hlsli"

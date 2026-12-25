@@ -392,10 +392,11 @@ struct SmartSrTarget {
 };
 // nearest: the candidate for a low render height that is not on the list (smartSrNearest).
 // It also stands against a spatial verdict at a multiple of that height: three times 360,
-// 504 or 540 lines fit 1080, 1512 and 1620 exactly as well, where SR has nothing to do.
+// 504 or 540 lines fit 1080, 1512 and 1620 exactly as well, where SR has nothing to do. And
+// against one below leastHeight, from where RTX Video SR (4x at most) does not reach a 5K-8K output.
 inline SmartSrTarget smartSrVote(const SmartSrVerdict& v,SmartSrTarget current,SmartSrTarget known={},bool quiet=false,
-                                 SmartSrTarget nearest={}){
-    if(nearest.height&&(!v.spatial||v.height*2>=nearest.height*3))return nearest;
+                                 SmartSrTarget nearest={},uint32_t leastHeight=0){
+    if(nearest.height&&(!v.spatial||v.height*2>=nearest.height*3||v.height<leastHeight))return nearest;
     for(const SmartSrTarget held:{current,known})
         if(held.height&&v.fit==held.height&&v.scaler==held.scaler&&v.knee>=kSmartSrKeepKnee)
             return {held.height,held.scaler,held.limited&&!v.spatial};  // start rules met: the render has exactly this height
@@ -439,8 +440,9 @@ inline SmartSrKnots smartSrFindKnots(const float* bins,Extent source){
 // Pixel art enlarged by repeating samples (3 to 16 times): its columns step at every k-th one
 // only. steps[x]: squared steps from column x to the next. It looks like a smooth enlargement
 // from the mirrored width (three times: 1440 of 2160 lines, knee x7-12; six times: 1800,
-// x340-410), and undoing that spoils its pixels. Repeated twice it never met the start rules,
-// while a smooth 1080-line render has two thirds of its steps at every second column as well.
+// x340-410), and undoing that spoils its pixels. Not for twice: that seldom meets the start
+// rules, and a smooth 1080-line render has most of its steps at every second column as well,
+// with 1-pixel dithering nearly all (0.998).
 inline bool smartSrPixelArt(const float* steps,uint32_t width){
     const double total=std::accumulate(steps,steps+width,0.0);
     for(uint32_t k=3;k<=16;++k){

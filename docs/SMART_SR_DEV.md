@@ -36,11 +36,12 @@ Smart SR is therefore its own switch on the single SR pass.
 - Graph description: live video on NVIDIA only (no still image, no export).
   `desc.smartSr` keeps the SR stage for raw capture at the target size;
   `desc.smartSrNativeCopy` marks that case, where a frame with no render extent
-  is copied as before (raw capture at the target skips SR). Compressed video at
-  the target keeps its same-size repair, and an enlarging SR (1080p signal to a
-  4K target) keeps enlarging the whole source until a render extent is found.
-- EnhanceGraph: probes the linear source every 30 frames (96 rows, 22 candidate
-  heights below the source height); the 22 x 96 stats are copied to a readback
+  is copied as before (nothing to enlarge: SR is skipped, for compressed video too).
+  An enlarging SR (1080p signal to a 4K target) keeps enlarging the whole source
+  until a render extent is found.
+- EnhanceGraph: probes the linear source every 30 frames (96 rows; 22 candidate
+  heights, bilinear and Lanczos-2, and the aligned 2x scaler: 45 probes); the
+  45 x 96 stats are copied to a readback
   buffer and read at the start of a later frame once the ring fence has passed
   that frame, so nothing waits on the GPU and no pixels are read back. (Not when
   a ring slot comes round: optical flow, NR and the Video Effects SR split a
@@ -59,10 +60,9 @@ Smart SR is therefore its own switch on the single SR pass.
   `shaders/SmartSrCoding.hlsli`): sRGB codes for SDR, PQ codes of BT.2020 with
   BT.2020 luma weights for an HDR10 source kept as HDR. HLG, linear float
   (scRGB) sources and HDR tone-mapped to SDR at ingest keep the ordinary path.
-  HdrVideoSrRestore takes the extent of its base and proxy input from root
-  constants [5]/[6] (0: whole texture, as every other caller binds), so the HDR
-  restore samples only the render extent. Smart SR itself restores with
-  SmartSrRestore, HDR10 and SDR. If smart SR cannot run on a raw frame
+  Smart SR restores with SmartSrRestore, HDR10 and SDR; the extent and PQ inputs
+  of HdrVideoSrRestore (root constants [5]/[6]) are left from its first version
+  and no caller binds them. If smart SR cannot run on a raw frame
   at the work size, the frame is copied as without smart SR.
 - Order: SR has to read the source's own scaled picture. In list mode without
   NR anti-aliasing normally runs at source size ahead of SR; with smart SR it
@@ -73,16 +73,15 @@ Smart SR is therefore its own switch on the single SR pass.
   built as without it and the row says why. A colour grade stays (it is fused
   into the input conversion) and only weakens the detection.
 - Status: `PlayerSnapshot::smartSr*` -> `QmlPlayerBridge::smartSrStatus`
-  ("超分之前有会改动画面的处理…" / "正在检测…" / "检测到渲染分辨率 WxH…" /
-  "画面不是放大输出…") under the switch.
+  ("超分前有 NR、降噪…" / "正在检测…" / "检测到渲染分辨率 WxH…" /
+  "渲染分辨率 …p 超过上限…" / "没有检测到可还原的渲染分辨率…") under the switch.
 - Field log: one `[smart-sr] probes N: in use=.. kept=.. none=.. other=.. flat=..`
   line per 40 probes (about 20 s at 60 fps).
 - Storage (after merging upstream 2.2.1, which took presets v38/v39, library
   v23-v26 and session v18-v21): PresetStore v42, preset library v29 and mode session v24, each saved to a `.smart-sr` sidecar
   the way upstream saves `.video-denoise`, so the file it starts from keeps its
-  bytes. Export worker ABI version 17 (16 is upstream's video denoise; the
-  settings struct grew; exports do not run smart SR).
-- i18n: 8 new strings (hint says "SDR 与 HDR10") in all 9 catalogue languages (`extract.py --check`:
+  bytes (version numbers as of that merge). Exports do not run smart SR.
+- i18n: all strings in every catalogue language (`extract.py --check`:
   missing 0, placeholder problems 0).
 - Tests: `veyra_effect_chain_tests` (math, verdict rules incl. unmeasured
   heights, normalization, rebuild, graph description),
@@ -875,7 +874,8 @@ render height smart SR takes: 1080, 1440, 1760 (default) or 0 for any. The UI ha
 the smart SR switch ("智能超分上限").
 
 - It compares the candidate, so 1760 takes renders up to about 1764 lines (as 1728).
-- Above it the source is passed through, and the status line names the height found.
+- Above it the source is handled as without smart SR (copied at the target size, enlarged as
+  a whole below it), and the status line names the height found.
 - It also applies to exact candidates. 1800, 1872, 1944 and 2016 lines were enlarged before
   and now need "不限制".
 - With dynamic resolution the highest of the last three votes counts here too, so a picture
@@ -942,6 +942,27 @@ at 720 and 1080.
 Played live in HDR10 on 2026-12-24 (Switch 2, 4K output, quality 4): renders of 1080 lines
 (bilinear), 1440 and 720 lines (Lanczos-2) were recognised, without errors in the log. Not played
 with these changes: SDR, qualities 19 and 23, the aligned 2x scaler, and the faults of the table.
+
+**Second review (2026-12-25)**, by a reader without this file, after merging main 2.2.7:
+
+| Fault | Now | Test |
+| --- | --- | --- |
+| With a 5K-8K target a render RTX Video SR cannot enlarge that far (720 lines for 8K) was found, then refused, though 600 lines were enlarged from 1080 | `smartSrVote` prefers the nearest height that is high enough | unit; not run at 5K-8K |
+| "The picture is not an upscaled output" was also shown for renders that were found but cannot be restored; "the picture stays as it is" above the limit, though a 1440 signal is still enlarged to 4K | New texts | `extract.py --check` |
+| A limit changed while running was lost when the graph was built again after a video memory recovery or a failed change of settings | `gd` gets it too | not tested |
+| Paused, the status line kept the render found before the limit was lowered | Written when the paused frame is drawn again | not tested |
+| `smart-hdr` read the height above the limit before lowering it | It reads it afterwards | `smart-hdr` limit |
+
+Left as they are: a network stream that changes between PQ and HLG without a break keeps the
+status line, or stays without smart SR, until the graph is built again; above the limit a few
+dark scenes turn the status into "none found" until the next clear one; pixels repeated twice
+can pass for a smooth 1080 render (one of five photos). `smartSrPixelArt` must not start at 2
+for that: ten captures of real renders have at most 69 % of their steps at every second
+column, but a smooth 1080 render with 1-pixel dithering has 99.8 %.
+
+Played live in HDR10 with main 2.2.7 and these changes (4K output, quality 2): renders of 1080
+lines (bilinear and aligned 2x) and 1440 lines (Lanczos-2) were recognised; the limit lowered
+to 1080 and raised again took effect in the running graph. No errors in the log.
 
 **Limits that stay.** Only rows are probed: a picture enlarged in width alone is reduced in height
 as well. Native 4K text hides the render height of the game under it: in simulation one label on
@@ -1024,7 +1045,8 @@ inverse. Measured on the 1080p input itself: exact inverse 7.71 / box 5.17.
 ## Open points
 
 - Dynamic-resolution games change their render height from scene to scene; the
-  three-probe streak (~1.5 s at 60 fps) follows settled changes only.
+  three-probe streak (~1.5 s at 60 fps) followed settled changes only (since
+  2026-12-19 `SmartSrMovingVotes` follows the others).
 - HLG and scRGB sources, HDR shown on an SDR display (tone-mapped at ingest),
   high bitrate / streaming without native nvngx_vsr 1.8.3.0, deblur (1:1 only),
   DLSS SR and FSR are not covered; neither are exports and still images.

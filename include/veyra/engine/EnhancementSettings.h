@@ -555,7 +555,7 @@ struct EnhancementSettings {
     // 4K output of a 1080p/1440p game), inverts that upscale and enlarges the
     // render instead. Native frames keep the ordinary SR. Off by default.
     bool smartSr=false;
-    // The highest render height it takes (pipeline::kSmartSrLimits; 0: any). What a card keeps
+    // The highest render height it takes (1080, 1440, 1760; 0: any). What a card keeps
     // up with, so it is a shell preference and not part of presets.
     uint32_t smartSrLimit=pipeline::kDefaultSmartSrLimit;
     bool dualSrEnabled=false;

@@ -1032,8 +1032,8 @@ bool EnhanceGraph::initialize(const EnhanceGraphDesc& desc, const std::atomic<bo
                 :std::format("HDR10 through the {}-bit sRGB proxy, linear to {:.0f} nits (white {:.0f}, fixed by VEYRA_TEST_SMART_SR_HDR_WHITE)",
                     videoSr10Bit_?10:8,smartSrHdrWhite_*0.9f,smartSrHdrWhite_));
         }
-        // Heights the descale can take. A source without any (a film cut to 1608 lines) needs
-        // no probes: it is no enlargement smart SR could undo.
+        // Heights the descale can take. A source without any (a film cut to 1608 lines) gets
+        // no residual probes: smart SR could not undo its enlargement.
         uint32_t candidates=0;
         for(const uint32_t h:kSmartSrCandidates)candidates+=smartSrFits({srcW_,srcH_},smartSrRenderExtent({srcW_,srcH_},h));
         smartSrSettled_=!candidates;
@@ -7378,9 +7378,10 @@ void EnhanceGraph::collectSmartSrProbe(){
         const size_t c=smartSrProbeOf(current.height,current.scaler);
         quiet=c<kSmartSrProbes&&smartSrQuiet(stats.data()+c*kSmartSrProbeRows*4,srcW_);
     }
-    const SmartSrTarget nearest=smartSrNearest(smartSrKnots_,errors,(workH_+3)/4,current);
+    const uint32_t leastHeight=(workH_+3)/4;  // applySmartSrTarget refuses anything lower
+    const SmartSrTarget nearest=smartSrNearest(smartSrKnots_,errors,leastHeight,current);
     // found: the render height; target: what smart SR does with it, nothing above the limit.
-    const SmartSrTarget found=smartSrVote(smartSrVerdict_,current,known,quiet,nearest);
+    const SmartSrTarget found=smartSrVote(smartSrVerdict_,current,known,quiet,nearest,leastHeight);
     const SmartSrTarget target=smartSrWithin(found,desc_.smartSrLimit);
     const bool kept=current.height&&target.height==current.height&&target.scaler==current.scaler;
     if(kept){std::lock_guard lock(smartSrMemoryMutex);memoryOfSource().inUseAt=now;}

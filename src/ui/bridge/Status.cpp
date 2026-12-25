@@ -181,7 +181,7 @@ QString QmlPlayerBridge::smartSrStatus() const {
         return tr("检测到渲染分辨率 %1x%2，按此还原后超分").arg(s.smartSrWidth).arg(s.smartSrHeight);
     if (!s.smartSrSettled) return tr("正在检测渲染分辨率…");
     if (s.smartSrAboveLimit) return tr("渲染分辨率 %1p 超过上限，按原画面处理").arg(s.smartSrAboveLimit);
-    return tr("画面不是放大输出，按原画面处理");
+    return tr("没有检测到可还原的渲染分辨率，按原画面处理");
 }
 double QmlPlayerBridge::queuedFrames() const {
     // Valid output opportunities held by presenter jobs, not cumulative skips

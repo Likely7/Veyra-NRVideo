@@ -726,7 +726,7 @@ int smart(const std::filesystem::path& directory,const std::vector<std::filesyst
     if(!ctx.initialize({},status)||!ring.initialize(ctx.device(),ctx.directQueue(),ctx.fence(),ctx.fenceEvent(),4,status))return 2;
     using pipeline::SmartSrScaler;
     constexpr unsigned W=3840,H=2160,w=1920,h=1080;
-    struct Result{bool ok=false;pipeline::Extent extent{};SmartSrScaler scaler{};pipeline::SmartSrVerdict verdict{};sink::RgbaImage image;double srMs=-1,steadyMs=0,changeMs=0;unsigned changes=0;uint32_t above=0;pipeline::Extent atSwitch{},first{};unsigned foundAt=0;};
+    struct Result{bool ok=false;pipeline::Extent extent{};SmartSrScaler scaler{};pipeline::SmartSrVerdict verdict{};sink::RgbaImage image;double srMs=-1,steadyMs=0,changeMs=0;unsigned changes=0;uint32_t above=0,aboveAfter=0;pipeline::Extent atSwitch{},first{};unsigned foundAt=0;};
     // limit, then laterLimit from frame 300 on, changed in the running graph. name: of the
     // source, a new one for every run unless given (EnhanceGraph's SmartSrMemory).
     unsigned runs=0;
@@ -759,7 +759,7 @@ int smart(const std::filesystem::path& directory,const std::vector<std::filesyst
         }
         if(ok){auto* tex=graph.videoFrameResource(out.videoSlot);
             ok=tex&&(tex->GetDesc().Format==DXGI_FORMAT_R16G16B16A16_FLOAT)==hdr&&read(ctx,ring,tex,D3D12_RESOURCE_STATE_COMMON,hdr?8:4,r.image);}
-        r.extent=graph.smartSrExtent();r.verdict=graph.smartSrVerdict();r.scaler=graph.smartSrScaler();r.ok=ok;if(!laterLimit)r.above=graph.smartSrAboveLimit();
+        r.extent=graph.smartSrExtent();r.verdict=graph.smartSrVerdict();r.scaler=graph.smartSrScaler();r.ok=ok;r.aboveAfter=graph.smartSrAboveLimit();if(!laterLimit)r.above=r.aboveAfter;
         if(!ms.empty()){std::sort(ms.begin(),ms.end());r.srMs=ms[ms.size()/2];}
         if(!whole.empty()){std::sort(whole.begin(),whole.end());r.steadyMs=whole[whole.size()/2];}
         out={};ring.drainQueue();graph.shutdown();return r;
@@ -1050,10 +1050,10 @@ int smart(const std::filesystem::path& directory,const std::vector<std::filesyst
     // The limit: 1700 lines stay as they are below it, and changing it acts in the running graph.
     if(const auto frame=enlarged(3022,1700,true)){
         const auto raised=process({frame.get()},true,1440,1760),lowered=process({frame.get()},true,0,1440);
-        const bool passed=raised.ok&&lowered.ok&&raised.above==1728&&!raised.atSwitch.height&&raised.extent==pipeline::Extent{3072,1728}&&
-            !lowered.above&&!lowered.atSwitch.height&&!lowered.extent.height;
+        const bool passed=raised.ok&&lowered.ok&&raised.above==1728&&!raised.aboveAfter&&!raised.atSwitch.height&&raised.extent==pipeline::Extent{3072,1728}&&
+            !lowered.above&&lowered.aboveAfter==1728&&!lowered.atSwitch.height&&!lowered.extent.height;
         std::cout<<"SMART_HDR limit 1440 above="<<raised.above<<" then 1760 extent="<<raised.extent.width<<'x'<<raised.extent.height
-                 <<" | none then 1440 extent="<<lowered.extent.width<<'x'<<lowered.extent.height<<" passed="<<passed<<std::endl;
+                 <<" | none then 1440 above="<<lowered.aboveAfter<<" extent="<<lowered.extent.width<<'x'<<lowered.extent.height<<" passed="<<passed<<std::endl;
         ok=ok&&passed;
     }else return 2;
     ring.shutdown();ctx.shutdown();std::cout<<"SMART_HDR_RESULT passed="<<ok<<std::endl;return ok?0:1;
