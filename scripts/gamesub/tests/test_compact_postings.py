@@ -1,4 +1,5 @@
 """The data optimization must preserve SQL rows and the exact fanout boundary."""
+import gc
 import hashlib
 import json
 import os
@@ -51,7 +52,9 @@ class CompactPostingsTest(unittest.TestCase):
             self.assertEqual(CompactPostings(out,relocated,cfg).lookup(11).tolist(),[[1,9]])
             with sqlite3.connect(relocated) as db:
                 db.execute("update meta set value='postings-v2' where key='postings_revision'")
+            db.close()  # sqlite3 connections are not closed by the with-block; explicit close releases the file lock
             with self.assertRaises(ValueError):CompactPostings(out,relocated,cfg)
+            gc.collect()  # release mmap/file handles before temp cleanup on Windows
 
     def test_full_reference_rows_and_portable_metadata_only_database(self):
         cfg = Config(max_postings=3)
@@ -89,8 +92,11 @@ class CompactPostingsTest(unittest.TestCase):
             compact.close();lib.close()
             with sqlite3.connect(relocated) as db:
                 db.execute("UPDATE tracks SET title='changed' WHERE n=1")
+            db.close()  # sqlite3 connections are not closed by the with-block; explicit close releases the file lock
             with self.assertRaises(ValueError):
                 CompactPostings(out,relocated,cfg)
+            del index, compact
+            gc.collect()  # release mmap/file handles before temp cleanup on Windows
 
     def test_popular_boundary_order_and_wrong_configuration(self):
         cfg = Config(max_postings=3)
@@ -128,6 +134,8 @@ class CompactPostingsTest(unittest.TestCase):
                 sql.db.close()
             with self.assertRaises(ValueError):
                 CompactPostings(out, path, Config(max_postings=4))
+            del index
+            gc.collect()  # release mmap/file handles before temp cleanup on Windows
 
 
 if __name__ == '__main__':

@@ -1,4 +1,5 @@
 #include "veyra/gfx/NvidiaVrrProfile.h"
+#include "veyra/base/NvidiaPowerProfile.h"
 #include <windows.h>
 #include <algorithm>
 #include <cwctype>
@@ -16,6 +17,8 @@ using Handle = void*;
 using U = uint32_t;
 constexpr int settingNotFound = -160, executableNotFound = -166;
 constexpr U vsyncModeId = 0x00A879CF; // VSYNCMODE_ID from NVIDIA NvApiDriverSettings.h (MIT)
+constexpr std::array<U, 2> vrrAppOverrideIds{0x10A879CFu, 0x10A879ACu}; // VRR_APP_OVERRIDE[_REQUEST_STATE]_ID
+constexpr U vrrAppOverrideFixedRefresh = 4u;
 
 std::string vsyncDescription(const std::optional<VrrProfileValue>& value) {
     if (!value) return "unset";
@@ -97,10 +100,9 @@ struct Api {
     }
 };
 const Api& api() { static const auto* const instance = new Api; return *instance; }
-// All our check/repair/restore calls serialize, without touching the render loop.
-// Match the pinned driver's process lifetime. A worker may still be finishing
-// during application shutdown; do not destroy its mutex in CRT teardown.
-std::mutex& operations() { static auto* const mutex = new std::mutex; return *mutex; }
+// Share one process-lifetime DRS mutex with NvidiaPowerProfile so concurrent
+// VRR toggles and VRR repair/restore calls never open overlapping DRS sessions.
+std::mutex& operations() { return veyra::base::nvidiaDrsMutex(); }
 class Session {
     const Api& api_ = api();
 public:
@@ -188,9 +190,25 @@ public:
                 checked(call<Handle, Handle, Setting*>(0x577DD202, session, profile, &setting));
             }
         }
-        // Only this one profile and these two IDs have been edited in memory.
+        // When explicitly enabling windowed+fullscreen G-SYNC, clear any legacy
+        // Fixed Refresh override (e.g. left over from 2.2.7-beta.1) so G-SYNC is not blocked.
+        const bool enablingGsync = !plan.removeProfile
+            && ((plan.edits[0] == VrrProfileEdit::Set && plan.values[0] == 2u)
+                || (plan.edits[1] == VrrProfileEdit::Set && plan.values[1] == 2u));
+        bool clearedFixedRefresh = false;
+        if (enablingGsync && profile) {
+            for (const U id : vrrAppOverrideIds) {
+                const auto cur = readDword(profile, id);
+                if (cur && cur->local && cur->value == vrrAppOverrideFixedRefresh) {
+                    const auto code = call<Handle, Handle, U>(0xE4A26362, session, profile, id);
+                    if (code != settingNotFound) checked(code);
+                    clearedFixedRefresh = true;
+                }
+            }
+        }
+        // Only this one profile and these IDs have been edited in memory.
         // Any failure above destroys the session without saving.
-        if (plan.changes()) checked(call<Handle>(0xFCBC7E14, session));
+        if (plan.changes() || clearedFixedRefresh) checked(call<Handle>(0xFCBC7E14, session));
     }
 };
 VrrProfileResult failure(Failure error) { VrrProfileResult r; r.error = error.error; r.driverStatus = error.status; return r; }

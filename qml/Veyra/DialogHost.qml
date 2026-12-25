@@ -16,6 +16,7 @@ Item {
     property bool onboardingActive: false
     readonly property var captureSettings: captureDialogLoader.item
     readonly property bool captureGuideOpen: captureGuideLoader.item ? captureGuideLoader.item.visible : false
+    readonly property bool anyModalOpen: dialog !== "" || captureGuideOpen || sharedConfirm.shown || gameSubUpdateConfirm.shown
     property bool pendingGuideOpen: false
     function ensureCaptureLoaded() { captureDialogLoader.keepLoaded = true }
     function openCaptureGuide() {

@@ -668,8 +668,10 @@ bool FFmpegVideoDecoder::hardwareFrameImportable() const
     if (desc.Format != DXGI_FORMAT_NV12 && desc.Format != DXGI_FORMAT_P010) {
         return false;
     }
-    return context_ != nullptr && desc.Width == static_cast<UINT64>(context_->width) &&
-        desc.Height == static_cast<UINT>(context_->height);
+    // D3D12VA surfaces are padded to hardware macroblock/CTU alignment (e.g., 1080p -> 1088
+    // for H.264/VP9/AV1, matching D3D11VA above); ingress samples by visible texel coordinates.
+    return context_ != nullptr && desc.Width >= static_cast<UINT64>(context_->width) &&
+        desc.Height >= static_cast<UINT>(context_->height);
 }
 
 void FFmpegVideoDecoder::setExtraHardwareFrames(int frames)

@@ -81,7 +81,11 @@ VPage {
     function armBars() { barsSettled = false; barsArmed = false; barsArmTimer.restart() }
     Timer { id: barsArmTimer; interval: 16; onTriggered: { root.barsArmed = true; barsSettleTimer.restart() } }
     Timer { id: barsSettleTimer; interval: 1600; onTriggered: root.barsSettled = true }
-    Component.onCompleted: armBars()
+    Component.onCompleted: {
+        armBars()
+        syncExpandedMetersHeight(true)
+        metersShownStable = root.onboardingActive || pictureSpace >= metersHeight + metersGap + 80
+    }
 
     // M31: switching tabs redraws the tab's cards one after another
     // (pages-pro.js render(true): 460 ms, i*30 ms, y 10).
@@ -719,13 +723,57 @@ VPage {
     readonly property real videoColumnWidth: Math.max(1, root.width - root.inspectorWidth - 14 * 2 - 10)
     // Reserve the network row's three lines up front. A changing download
     // speed must not resize the native preview when the text wraps.
-    readonly property real expandedMetersHeight: Math.max(
-        veyra.networkActive && videoColumnWidth >= 850 ? 230 : 176, stageGrid.implicitHeight + 66)
+    readonly property real metersBaseHeight: veyra.networkActive && videoColumnWidth >= 850 ? 230 : 176
+    readonly property real rawExpandedMetersHeight: Math.max(
+        metersBaseHeight,
+        stageGrid.implicitHeight > 0 ? Math.ceil(stageGrid.implicitHeight + 66) : metersBaseHeight)
+    // Hysteretic expanded meters height + show/hide gate (#548): prevents
+    // transient stage-row changes or boundary layout feedback from oscillating
+    // the video viewport height (e.g. 482 <-> 446 px) and triggering swapchain resizes.
+    property real stableExpandedMetersHeight: 176
+    Timer {
+        id: metersShrinkTimer
+        interval: 600
+        onTriggered: {
+            if (root.rawExpandedMetersHeight < root.stableExpandedMetersHeight)
+                root.stableExpandedMetersHeight = root.rawExpandedMetersHeight
+            root.updateShowMetersStable()
+        }
+    }
+    function syncExpandedMetersHeight(immediate) {
+        const raw = rawExpandedMetersHeight
+        if (immediate || raw >= stableExpandedMetersHeight) {
+            metersShrinkTimer.stop()
+            if (stableExpandedMetersHeight !== raw) stableExpandedMetersHeight = raw
+        } else {
+            metersShrinkTimer.restart()
+        }
+    }
+    onRawExpandedMetersHeightChanged: syncExpandedMetersHeight(false)
+    onVideoColumnWidthChanged: syncExpandedMetersHeight(true)
+    onMetersBaseHeightChanged: syncExpandedMetersHeight(true)
+    readonly property real expandedMetersHeight: Math.max(metersBaseHeight, stableExpandedMetersHeight)
     readonly property real compactMetersHeight: 56
     readonly property real metersGap: 12
     readonly property real metersHeight: metersCollapsed ? compactMetersHeight : expandedMetersHeight
     readonly property real pictureSpace: root.height - 14 * 2 - root.topChromeInset - head.height - 10 - transport.height
-    readonly property bool showMeters: root.onboardingActive || pictureSpace >= metersHeight + metersGap + 80
+    property bool metersShownStable: true
+    readonly property real metersShowHysteresis: 24
+    function updateShowMetersStable() {
+        if (root.onboardingActive) {
+            if (!metersShownStable) metersShownStable = true
+            return
+        }
+        const threshold = metersHeight + metersGap + 80
+        const next = metersShownStable
+            ? (pictureSpace >= threshold - metersShowHysteresis)
+            : (pictureSpace >= threshold + metersShowHysteresis)
+        if (metersShownStable !== next) metersShownStable = next
+    }
+    onPictureSpaceChanged: updateShowMetersStable()
+    onMetersHeightChanged: updateShowMetersStable()
+    onOnboardingActiveChanged: updateShowMetersStable()
+    readonly property bool showMeters: root.onboardingActive || metersShownStable
     readonly property real videoCardHeight: Math.max(transport.height + 1,
         pictureSpace + transport.height - (showMeters ? metersHeight + metersGap : 0))
     readonly property rect videoViewport: Qt.rect(14, 14 + root.topChromeInset + head.height + 10,
@@ -807,11 +855,100 @@ VPage {
             }
             Text {
                 anchors.centerIn: parent
-                visible: !veyra.hasSource
+                visible: !veyra.hasSource && !proOnlineFailureCard.visible
                 text: veyra.statusText
                 color: Theme.t3
                 font.family: Theme.fontUi
                 font.pixelSize: Theme.fsH3
+            }
+            Rectangle {
+                id: proOnlineFailureCard
+                objectName: "pro-online-failure-card"
+                readonly property var onlineState: veyra.onlineStreamState || ({})
+                visible: !!(onlineState.failed && !veyra.running && !veyra.openingSource && !onlineState.resolving)
+                anchors.centerIn: parent
+                width: Math.min(parent.width - 48, 460)
+                implicitHeight: failCardCol.implicitHeight + 28
+                radius: 12
+                color: Theme.card
+                border.width: 1
+                border.color: Theme.err
+                ColumnLayout {
+                    id: failCardCol
+                    anchors.left: parent.left
+                    anchors.right: parent.right
+                    anchors.verticalCenter: parent.verticalCenter
+                    anchors.margins: 14
+                    spacing: 10
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: 8
+                        VTag {
+                            objectName: "pro-online-failure-platform"
+                            kind: "err"
+                            text: (proOnlineFailureCard.onlineState && proOnlineFailureCard.onlineState.lastPlatformLabel) || qsTr("在线播放")
+                        }
+                        Text {
+                            Layout.fillWidth: true
+                            text: qsTr("在线视频播放失败")
+                            color: Theme.t1
+                            font.family: Theme.fontUi
+                            font.pixelSize: Theme.fsH3
+                            font.weight: Font.DemiBold
+                            font.variableAxes: Theme.axesDemiBold
+                            elide: Text.ElideRight
+                        }
+                        VButton {
+                            objectName: "pro-online-failure-dismiss"
+                            icon: true
+                            ghost: true
+                            iconName: "x"
+                            implicitWidth: 26
+                            implicitHeight: 26
+                            tip: qsTr("关闭提示")
+                            onClicked: if (typeof veyra.dismissOnlineError === "function") veyra.dismissOnlineError()
+                        }
+                    }
+                    Text {
+                        objectName: "pro-online-failure-reason"
+                        Layout.fillWidth: true
+                        text: (proOnlineFailureCard.onlineState && proOnlineFailureCard.onlineState.lastError) || veyra.statusText
+                        wrapMode: Text.Wrap
+                        color: Theme.t2
+                        font.family: Theme.fontUi
+                        font.pixelSize: Theme.fsBody
+                    }
+                    Text {
+                        objectName: "pro-online-failure-url"
+                        Layout.fillWidth: true
+                        visible: text.length > 0
+                        text: (proOnlineFailureCard.onlineState && proOnlineFailureCard.onlineState.lastUrl) || ""
+                        elide: Text.ElideMiddle
+                        color: Theme.t3
+                        font.family: Theme.fontMono
+                        font.pixelSize: Theme.fsSmall
+                    }
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: 8
+                        VButton {
+                            objectName: "pro-online-failure-retry"
+                            primary: true
+                            iconName: "refresh"
+                            text: qsTr("重试")
+                            enabled: !!(proOnlineFailureCard.onlineState && proOnlineFailureCard.onlineState.canRetry)
+                            onClicked: if (typeof veyra.retryLastOnlineStream === "function") veyra.retryLastOnlineStream()
+                        }
+                        VButton {
+                            objectName: "pro-online-failure-edit"
+                            ghost: true
+                            iconName: "cast"
+                            text: qsTr("修改地址")
+                            onClicked: root.requestDialog("network")
+                        }
+                        Item { Layout.fillWidth: true }
+                    }
+                }
             }
         }
 
@@ -993,6 +1130,27 @@ VPage {
                     TapHandler { onTapped: barBtn.tapped() }
                     ToolTip.visible: barHover.hovered
                     ToolTip.text: barBtn.tip
+                }
+                VButton {
+                    id: proOnlineQualityButton
+                    objectName: "pro-online-quality"
+                    readonly property var onlineState: veyra.onlineStreamState || ({})
+                    visible: !!(onlineState.active && onlineState.qualities && onlineState.qualities.length > 0)
+                    ghost: true
+                    text: onlineState.qualityBadge || onlineState.qualityLabel || qsTr("清晰度")
+                    trailingIcon: "down"
+                    tip: qsTr("切换在线清晰度 / HDR")
+                    onClicked: proOnlineQualityMenu.openAt(proOnlineQualityButton, "up")
+                }
+                BarButton {
+                    id: proDanmakuButton
+                    objectName: "pro-danmaku-toggle"
+                    readonly property var onlineState: veyra.onlineStreamState || ({})
+                    visible: !!(onlineState.active && onlineState.hasDanmaku)
+                    glyph: "type"
+                    highlighted: veyra.danmakuEnabled === true
+                    tip: veyra.danmakuEnabled === true ? qsTr("弹幕 / 实时聊天：开（点击关闭）") : qsTr("弹幕 / 实时聊天：关（点击开启）")
+                    onTapped: veyra.danmakuEnabled = !veyra.danmakuEnabled
                 }
                 BarButton {
                     id: proCcButton
@@ -1258,7 +1416,11 @@ VPage {
                     FontMetrics { id: stageValueMetrics; font.family: Theme.fontMono; font.pixelSize: 11 }
                     readonly property real stageValueWidth: Math.min(120, Math.ceil(Math.max(stageValueMetrics.advanceWidth("000.0 ms"), stageValueMetrics.advanceWidth(qsTr("未测量")))) + 2)
                     Layout.fillWidth: true
-                    columns: meter2.width - 28 >= 2 * (stageLabelWidth + stageValueWidth + 16) + 16 ? 2 : 1
+                    property int lastVisibleColumns: 2
+                    columns: (meter2.visible && meter2.width > 0)
+                        ? (meter2.width - 28 >= 2 * (stageLabelWidth + stageValueWidth + 16) + 16 ? 2 : 1)
+                        : lastVisibleColumns
+                    onColumnsChanged: if (meter2.visible && meter2.width > 0) lastVisibleColumns = columns
                     columnSpacing: 16
                     rowSpacing: 6
                     flow: GridLayout.TopToBottom
@@ -3016,6 +3178,22 @@ VPage {
 
     // The pill's 字幕 / 音轨 menus, for the video bar's buttons.
     VMenu {
+        id: proOnlineQualityMenu
+        objectName: "pro-online-quality-menu"
+        title: qsTr("在线清晰度")
+        items: ((veyra.onlineStreamState && veyra.onlineStreamState.qualities) || []).map(q => ({
+            label: q.label || q.badge || "",
+            note: [q.videoCodec, q.audioCodec].filter(Boolean).join(" · "),
+            tag: q.dolbyVision ? "DoVi" : (q.hdr ? "HDR" : ""),
+            checked: q.selected === true,
+            qIndex: q.index
+        }))
+        onPicked: (i, o) => {
+            if (o.qIndex !== undefined && typeof veyra.selectOnlineQuality === "function")
+                veyra.selectOnlineQuality(o.qIndex)
+        }
+    }
+    VMenu {
         id: proCcMenu
         objectName: "pro-subtitle-menu"
         title: qsTr("字幕")
@@ -3024,12 +3202,16 @@ VPage {
                                                      disabled: !t.usable, checked: t.index === veyra.subtitlePrimary })))
             .concat([{ label: qsTr("加载外部字幕…"), icon: "import", act: "load" },
                      { sep: true }]))
+            .concat(veyra.onlineStreamState && veyra.onlineStreamState.active && veyra.onlineStreamState.hasDanmaku
+                ? [{ label: qsTr("弹幕 / 实时聊天"), checked: veyra.danmakuEnabled === true, act: "danmaku" }]
+                : [])
             .concat([{ label: qsTr("游戏字幕增强"), note: veyra.gameSubStatus || veyra.gameSubDatabaseName,
                          checked: veyra.gameSubEnabled, act: "gamesub" },
                      { label: qsTr("字幕设置…"), note: qsTr("字体、字号、描边、位置、延时"), icon: "type", act: "dlg" },
                      { label: qsTr("实时翻译设置…"), icon: "type", act: "translation" }])
         onPicked: (i, o) => {
             if (o.act === "load") veyra.loadSubtitleDialog()
+            else if (o.act === "danmaku") veyra.danmakuEnabled = !veyra.danmakuEnabled
             else if (o.act === "gamesub") veyra.gameSubEnabled = !veyra.gameSubEnabled
             else if (o.act === "dlg") root.requestDialog("subtitle")
             else if (o.act === "translation") root.requestDialog("translation")

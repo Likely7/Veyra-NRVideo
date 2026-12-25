@@ -9,6 +9,7 @@ Window {
     required property string elapsed
     property bool interactive: true
     signal pauseRequested(bool pause)
+    signal offsetCommitted(int dx, int dy)
 
     transientParent: owner
     flags: Qt.Tool | Qt.FramelessWindowHint | Qt.WindowDoesNotAcceptFocus
@@ -102,7 +103,8 @@ Window {
                 pill.offset = Qt.point(initial.x + dx, initial.y + dy)
             }
             onReleased: mouse => {
-                if (!moving && containsMouse) pill.pauseRequested(!pill.paused)
+                if (moving) pill.offsetCommitted(Math.round(pill.offset.x), Math.round(pill.offset.y))
+                else if (containsMouse) pill.pauseRequested(!pill.paused)
                 moving = false
             }
             onCanceled: moving = false

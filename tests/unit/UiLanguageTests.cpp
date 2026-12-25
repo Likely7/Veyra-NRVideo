@@ -20,7 +20,8 @@ int main(int argc, char** argv) {
 
     const struct { const char* code; const char* play; } languages[] = {
         {"es", "Reproducir"}, {"fr", "Lire"}, {"de", "Abspielen"},
-        {"pt-BR", "Reproduzir"}, {"ru", "Воспроизвести"}, {"tr", "Oynat"}
+        {"pt-BR", "Reproduzir"}, {"ru", "Воспроизвести"}, {"tr", "Oynat"},
+        {"pl", "Odtwarzaj"}
     };
     for (const auto& language : languages) {
         const auto code = QString::fromLatin1(language.code);
@@ -52,6 +53,17 @@ int main(int argc, char** argv) {
     expect(i18n::text(QStringLiteral("英伟达低延迟不可用，当前使用低排队（详见日志） · 输出上限：关闭 · 垂直同步：屏幕队列 1 帧，读帧前等待刷新 · 显示同步：垂直同步")),
            QStringLiteral("NVIDIA Low Latency unavailable; using low queue depth (see the log) · Output cap: off · VSync: 1-frame display queue, waits for refresh before reading a frame · Display sync: VSync"),
            "presentation fallback status pieces");
+    // Engine-generated disconnect message and separately formatted detail.
+    const auto disconnected = QStringLiteral("PlayStation 已结束或拒绝串流，请检查主机状态后重新连接。（终止码 12 / 错误 2012）");
+    const auto disconnectedEn = QStringLiteral("PlayStation ended or rejected the stream. Please check the console status and reconnect. (exit code 12 / error 2012)");
+    expect(i18n::text(disconnected), disconnectedEn, "composite PlayStation disconnect");
+    expect(i18n::text(disconnected + QStringLiteral(" [HTTP 503]")), disconnectedEn + QStringLiteral(" [HTTP 503]"), "disconnect with technical tag");
+    expect(i18n::text(QStringLiteral("图片已保存：D:/视频/我的片子.mkv")),
+           QStringLiteral("Image saved: D:/视频/我的片子.mkv"), "unknown nested path preserved");
+    expect(QCoreApplication::translate("QmlPlayerBridge", "GameSub 更新已下载，下次启动生效"),
+           QStringLiteral("GameSub update downloaded. It will take effect on the next launch."), "GameSub header notice");
+    expect(QCoreApplication::translate("QmlPlayerBridge", "VFG (CUDA 原版)"),
+           QStringLiteral("VFG (Original CUDA)"), "VFG variant name");
     // Unknown text and paths come back unchanged.
     expect(i18n::text(QStringLiteral("D:/视频/我的片子.mkv")), QStringLiteral("D:/视频/我的片子.mkv"), "path untouched");
 

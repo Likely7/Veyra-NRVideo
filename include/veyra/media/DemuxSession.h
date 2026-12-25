@@ -112,6 +112,15 @@ public:
     uint32_t generation() const { return generation_.load(); }
     // Drops the connection and re-establishes it behind the queue.
     void requestReconnect(const char* reason);
+    // Latest separate DASH audio endpoint supplied by a URL refresh or initial fallback (version == 0 if none).
+    struct RefreshedAudioEndpoint {
+        uint64_t version = 0;
+        std::wstring audioUrl;
+        std::wstring requestHeaders;
+        std::wstring userAgent;
+        bool useSharedSession = false;
+    };
+    RefreshedAudioEndpoint refreshedAudioEndpoint() const;
     // True while the player should hold still (start-up wait or underflow).
     bool holding() const;
     NetworkStats stats() const;
@@ -155,6 +164,7 @@ private:
     // demux thread
     void threadMain();
     bool openContext(std::wstring* error, bool initial);
+    bool tryRefreshEndpoint(int code, int64_t positionUs);
     void closeContext();
     void applyDiscardFlags();
     bool verifyStreams();
@@ -253,6 +263,10 @@ private:
     std::vector<Item> pendingAudio_;       // audio read before the live gate opened
     int64_t pendingAudioBytes_ = 0;
     int64_t reconnectBudgetMs_ = 60000;
+    int lastOpenError_ = 0;
+    uint32_t urlRefreshes_ = 0;
+    int64_t lastRefreshNs_ = 0;
+    RefreshedAudioEndpoint refreshedAudio_;  // m_
 };
 
 }  // namespace veyra::media

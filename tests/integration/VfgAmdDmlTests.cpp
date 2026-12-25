@@ -927,6 +927,66 @@ int wmain(int argc, wchar_t** argv) {
             } else {
                 check(false, "readback Map succeeded");
             }
+
+            // Regression check (#696 / SubtitleHold): refreshing prevParity in-place
+            // must invalidate Native DML High's cached endpoint preprocess/stem slots.
+            {
+                // Re-seed pair (in0 -> in1) and run generate so both endpoint caches are populated.
+                {
+                    uint32_t slot = 0; auto* l = ring.acquireNext(slot, st); if (!l) return 2;
+                    transition(l, inputs[0].Get(), D3D12_RESOURCE_STATE_COMMON, D3D12_RESOURCE_STATE_COPY_SOURCE);
+                    check(amdVfg.capture(l, inputs[0].Get(), 0u, CM::ResetPair), "AMD VFG refresh-test ResetPair");
+                    transition(l, inputs[0].Get(), D3D12_RESOURCE_STATE_COPY_SOURCE, D3D12_RESOURCE_STATE_COMMON);
+                    if (!ring.submitAndSignal(slot)) return 2;
+                }
+                {
+                    uint32_t slot = 0; auto* l = ring.acquireNext(slot, st); if (!l) return 2;
+                    transition(l, inputs[1].Get(), D3D12_RESOURCE_STATE_COMMON, D3D12_RESOURCE_STATE_COPY_SOURCE);
+                    check(amdVfg.capture(l, inputs[1].Get(), 1u, CM::ComparePair), "AMD VFG refresh-test ComparePair");
+                    transition(l, inputs[1].Get(), D3D12_RESOURCE_STATE_COPY_SOURCE, D3D12_RESOURCE_STATE_COMMON);
+                    if (!ring.submitAndSignal(slot)) return 2;
+                }
+                check(amdVfg.generate(1u, 1u, 2u, false), "AMD VFG refresh-test prime stem cache");
+                // Now overwrite parity=1 in-place with inputs[0], then capture inputs[0] on parity=0.
+                // Both pair endpoints are now identical (inputs[0]); stale cache would compute a bogus 36px warp.
+                {
+                    uint32_t slot = 0; auto* l = ring.acquireNext(slot, st); if (!l) return 2;
+                    const D3D12_BOX fullBox{0u, 0u, 0u, w, h, 1u};
+                    transition(l, inputs[0].Get(), D3D12_RESOURCE_STATE_COMMON, D3D12_RESOURCE_STATE_COPY_SOURCE);
+                    check(amdVfg.refreshInputRegion(l, inputs[0].Get(), 1u, fullBox), "AMD VFG refreshInputRegion");
+                    check(amdVfg.capture(l, inputs[0].Get(), 0u, CM::ComparePair), "AMD VFG capture after refreshInputRegion");
+                    transition(l, inputs[0].Get(), D3D12_RESOURCE_STATE_COPY_SOURCE, D3D12_RESOURCE_STATE_COMMON);
+                    if (!ring.submitAndSignal(slot)) return 2;
+                }
+                check(amdVfg.generate(0u, 1u, 2u, false), "AMD VFG generate after refreshInputRegion");
+                {
+                    uint32_t slot = 0; auto* l = ring.acquireNext(slot, st); if (!l) return 2;
+                    transition(l, outs[0].Get(), D3D12_RESOURCE_STATE_COMMON, D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
+                    check(amdVfg.copyOutput(l, outs[0].Get(), 0u, false), "AMD VFG copyOutput after refreshInputRegion");
+                    transition(l, outs[0].Get(), D3D12_RESOURCE_STATE_UNORDERED_ACCESS, D3D12_RESOURCE_STATE_COPY_SOURCE);
+                    D3D12_TEXTURE_COPY_LOCATION src{}; src.pResource = outs[0].Get(); src.Type = D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX;
+                    D3D12_TEXTURE_COPY_LOCATION dst{}; dst.pResource = readback.Get(); dst.Type = D3D12_TEXTURE_COPY_TYPE_PLACED_FOOTPRINT;
+                    dst.PlacedFootprint = fp; dst.PlacedFootprint.Offset = 0;
+                    l->CopyTextureRegion(&dst, 0, 0, 0, &src, nullptr);
+                    transition(l, outs[0].Get(), D3D12_RESOURCE_STATE_COPY_SOURCE, D3D12_RESOURCE_STATE_COMMON);
+                    if (!ring.submitAndSignal(slot)) return 2;
+                }
+                check(ring.drainQueue(), "AMD refreshInputRegion drain");
+                uint8_t* refMap = nullptr;
+                D3D12_RANGE rRef{0, size_t(bytes)};
+                if (SUCCEEDED(readback->Map(0, &rRef, reinterpret_cast<void**>(&refMap))) && refMap) {
+                    const double refMad = frameMad(refMap, upMapped, w, h, fp.Footprint.RowPitch, format);
+                    const double refC = redBoxCentroidX(refMap, w, h, fp.Footprint.RowPitch, format);
+                    std::printf("[%s refreshInputRegion] refMAD=%.3f refCentroid=%.1f (expected=%.1f)\n",
+                                fmtName, refMad, refC, inCentroid[0]);
+                    check(refMad < 0.25 && std::abs(refC - inCentroid[0]) < 0.25,
+                          "AMD VFG refreshInputRegion invalidates cached endpoint stem (no ghost warp)");
+                    D3D12_RANGE wr{0, 0};
+                    readback->Unmap(0, &wr);
+                } else {
+                    check(false, "refreshInputRegion readback Map succeeded");
+                }
+            }
             amdVfg.shutdown();
         }
     }

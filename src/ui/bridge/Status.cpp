@@ -1,5 +1,6 @@
 // QML bridge: Status responsibilities.
 #include "veyra/media/FormatBadgeWindow.h"
+#include "veyra/ui/RecordingFullscreenPolicy.h"
 #include "../QmlPlayerBridge_p.h"
 #include <unordered_map>
 
@@ -946,8 +947,9 @@ void QmlPlayerBridge::syncAutoWindowsHdr(bool immediate) {
         i.autoHdrLastSignal = s.sourceHdr || curSettings.videoHdr.enabled;
     }
 
-    const bool want = enabled && i.presentation.fullscreen && s.running &&
-                      !curSettings.forceSdrPreview && i.autoHdrLastSignal;
+    const bool want = autoWindowsHdrDesiredState(
+        enabled, i.presentation.fullscreen, s.running, curSettings.forceSdrPreview,
+        i.autoHdrLastSignal, recording(), i.autoHdrManaged, immediate);
 
     auto restoreManaged = [&](const char* reason) {
         if (!i.autoHdrManaged) return;

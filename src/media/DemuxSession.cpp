@@ -54,6 +54,9 @@ int64_t toUs(int64_t ts, AVRational base) {
     return ts == AV_NOPTS_VALUE ? AV_NOPTS_VALUE : av_rescale_q(ts, base, AV_TIME_BASE_Q);
 }
 constexpr int64_t kStreamEnded = INT64_MIN;
+bool isHttpExpiryError(int code) {
+    return code == AVERROR_HTTP_FORBIDDEN || code == AVERROR_HTTP_UNAUTHORIZED || code == AVERROR_HTTP_OTHER_4XX;
+}
 }  // namespace
 
 bool remoteMediaPath(std::wstring_view path) {
@@ -381,6 +384,7 @@ std::string bestHlsVariant(const std::string& url, AVDictionary* networkOptions,
 }  // namespace
 
 bool DemuxSession::openContext(std::wstring* error, bool initial) {
+    lastOpenError_ = 0;
     closeContext();
     AVFormatContext* context = avformat_alloc_context();
     if (!context) {
@@ -398,12 +402,7 @@ bool DemuxSession::openContext(std::wstring* error, bool initial) {
         networkMediaHeaders(&options, settings_.requestHeaders, settings_.userAgent);
         // Short drops are retried inside FFmpeg's HTTP layer first; this session's
         // reconnect (recover()) only takes over when they run out.
-        av_dict_set(&options, "reconnect", "1", 0);
-        av_dict_set(&options, "reconnect_streamed", "1", 0);
-        av_dict_set(&options, "reconnect_on_network_error", "1", 0);
-        av_dict_set(&options, "reconnect_delay_max", "2", 0);
-        av_dict_set(&options, "seg_max_retry", "3", 0);   // HLS segments
-        av_dict_set(&options, "multiple_requests", "1", 0);
+        networkHttpReconnectOptions(&options);
         if (!initial && live_) {
             // A live stream that comes back is probed briefly: the streams are known from the first open, and the
             // full analysis (20 pictures for the frame rate) only delayed the first picture by a second or more.
@@ -437,6 +436,7 @@ bool DemuxSession::openContext(std::wstring* error, bool initial) {
     const bool timedOut = irq_->timedOut();
     irq_->disarm();
     if (result < 0) {   // avformat_open_input freed the context
+        lastOpenError_ = result;
         log::error("net-session", std::format("open failed code={} text={} timedOut={} initial={}", result, errorText(result), timedOut, initial));
         file_.reset();
         if (error) *error = irq_->cancelled() ? L"已取消" : timedOut ? L"连接服务器超时（40 秒内没有完成），请检查地址和网络" : L"无法连接到服务器或地址不可用，请检查网络";
@@ -447,6 +447,7 @@ bool DemuxSession::openContext(std::wstring* error, bool initial) {
     const bool probeTimedOut = irq_->timedOut();
     irq_->disarm();
     if (result < 0) {
+        lastOpenError_ = result;
         log::error("net-session", std::format("find_stream_info failed code={} text={} timedOut={}", result, errorText(result), probeTimedOut));
         avformat_close_input(&context);
         file_.reset();
@@ -471,9 +472,50 @@ std::shared_ptr<DemuxSession> DemuxSession::open(const OpenParams& params, std::
     s.irq_->owner = params.cancelled;
     s.reconnectBudgetMs_ = int64_t(envNumber(L"VEYRA_TEST_RECONNECT_BUDGET_MS", 60000));
     std::wstring failure;
+    bool switchedFallback = false;
+    std::wstring switchedFallbackAudio;
+    bool switchedViaRefresh = false;
     if (!s.openContext(&failure, true)) {
-        if (error) *error = failure;
-        return nullptr;
+        const int firstErr = s.lastOpenError_;
+        const bool canTryFallbacks = isHttpExpiryError(firstErr) || firstErr == AVERROR_HTTP_NOT_FOUND;
+        bool opened = false;
+        if (canTryFallbacks && !s.settings_.fallbackEndpoints.empty()) {
+            for (size_t idx = 0; idx < s.settings_.fallbackEndpoints.size(); ++idx) {
+                if (s.stop_.load() || (s.cancelled_ && s.cancelled_->load())) break;
+                const auto& fb = s.settings_.fallbackEndpoints[idx];
+                if (fb.videoUrl.empty() || fb.videoUrl == s.path_) continue;
+                log::warn("net-session", std::format(
+                    "initial open failed code={} text={}; trying same-tier fallback #{}/{} label={}",
+                    s.lastOpenError_, errorText(s.lastOpenError_), idx + 1,
+                    s.settings_.fallbackEndpoints.size(), fb.label));
+                s.path_ = fb.videoUrl;
+                s.settings_.requestHeaders = fb.requestHeaders;
+                s.settings_.userAgent = fb.userAgent;
+                s.network_ = networkMediaInput(s.path_);
+                failure.clear();
+                if (s.openContext(&failure, true)) {
+                    opened = true;
+                    switchedFallback = true;
+                    switchedFallbackAudio = fb.audioUrl;
+                    log::info("net-session", std::format(
+                        "fallback endpoint succeeded label={} hasAudio={}",
+                        fb.label, fb.audioUrl.empty() ? 0 : 1));
+                    break;
+                }
+            }
+        }
+        if (!opened) {
+            const int refreshErr = isHttpExpiryError(s.lastOpenError_) ? s.lastOpenError_ : firstErr;
+            if (isHttpExpiryError(refreshErr) && s.tryRefreshEndpoint(refreshErr, 0)) {
+                switchedViaRefresh = true;
+                failure.clear();
+                opened = s.openContext(&failure, true);
+            }
+        }
+        if (!opened) {
+            if (error) *error = failure;
+            return nullptr;
+        }
     }
     AVFormatContext* context = s.context_;
     int video = av_find_best_stream(context, AVMEDIA_TYPE_VIDEO, -1, -1, nullptr, 0);
@@ -511,6 +553,22 @@ std::shared_ptr<DemuxSession> DemuxSession::open(const OpenParams& params, std::
         }
     }
     s.audioIndex_.store(audio);
+    if (switchedFallback) {
+        std::lock_guard lock(s.m_);
+        ++s.refreshedAudio_.version;
+        s.refreshedAudio_.audioUrl = switchedFallbackAudio;
+        s.refreshedAudio_.requestHeaders = s.settings_.requestHeaders;
+        s.refreshedAudio_.userAgent = s.settings_.userAgent;
+        s.refreshedAudio_.useSharedSession = switchedFallbackAudio.empty() && audio >= 0;
+    } else if (switchedViaRefresh && audio >= 0) {
+        std::lock_guard lock(s.m_);
+        if (s.refreshedAudio_.audioUrl.empty()) {
+            ++s.refreshedAudio_.version;
+            s.refreshedAudio_.requestHeaders = s.settings_.requestHeaders;
+            s.refreshedAudio_.userAgent = s.settings_.userAgent;
+            s.refreshedAudio_.useSharedSession = true;
+        }
+    }
     s.streams_.resize(context->nb_streams);
     for (unsigned i = 0; i < context->nb_streams; ++i) {
         const AVStream* st = context->streams[i];
@@ -854,6 +912,53 @@ void DemuxSession::requestReconnect(const char* reason) {
     producerCv_.notify_all();
 }
 
+DemuxSession::RefreshedAudioEndpoint DemuxSession::refreshedAudioEndpoint() const {
+    std::lock_guard lock(m_);
+    return refreshedAudio_;
+}
+
+bool DemuxSession::tryRefreshEndpoint(int code, int64_t positionUs) {
+    if (!settings_.refreshCallback || !(*settings_.refreshCallback)) return false;
+    if (stop_.load() || (cancelled_ && cancelled_->load())) return false;
+    const int64_t now = nowNs();
+    if (lastRefreshNs_ != 0 && now - lastRefreshNs_ < 1500000000ll) return false;
+    if (lastRefreshNs_ != 0 && now - lastRefreshNs_ > 60000000000ll) urlRefreshes_ = 0;
+    if (urlRefreshes_ >= 8) return false;
+    lastRefreshNs_ = now;
+    ++urlRefreshes_;
+    log::info("net-session", std::format("requesting signed URL refresh code={} posMs={} attempt={}",
+                                         code, std::max<int64_t>(0, positionUs) / 1000, urlRefreshes_));
+    std::optional<RefreshedStreamUrls> refreshed;
+    try {
+        refreshed = (*settings_.refreshCallback)(code, std::max<int64_t>(0, positionUs));
+    } catch (const std::exception& e) {
+        log::error("net-session", std::format("signed URL refresh threw: {}", e.what()));
+        return false;
+    } catch (...) {
+        log::error("net-session", "signed URL refresh threw unknown exception");
+        return false;
+    }
+    if (!refreshed || refreshed->videoUrl.empty()) {
+        log::warn("net-session", "signed URL refresh returned no replacement video URL");
+        return false;
+    }
+    path_ = refreshed->videoUrl;
+    settings_.requestHeaders = refreshed->requestHeaders;
+    settings_.userAgent = refreshed->userAgent;
+    if (!refreshed->audioUrl.empty()) {
+        std::lock_guard lock(m_);
+        ++refreshedAudio_.version;
+        refreshedAudio_.audioUrl = refreshed->audioUrl;
+        refreshedAudio_.requestHeaders = refreshed->requestHeaders;
+        refreshedAudio_.userAgent = refreshed->userAgent;
+        refreshedAudio_.useSharedSession = false;
+    }
+    log::info("net-session", std::format("signed URL refreshed hasAudio={} headersLen={}",
+                                         refreshed->audioUrl.empty() ? 0 : 1,
+                                         settings_.requestHeaders.size()));
+    return true;
+}
+
 bool DemuxSession::holding() const {
     // 只读当前阶段，不重算。phase_ 由解码线程在 updatePhaseLocked() 里维护，而这里
     // 会被音频线程每 2–10 ms 调一次（WasapiAudioSink 的 runOnAudioThread 循环）：
@@ -1084,7 +1189,8 @@ void DemuxSession::threadMain() {
             if (seekPending_ || reconnectPending_) continue;   // our own command interrupted the read
         }
         if (cancelled_ && cancelled_->load()) continue;
-        if (result == AVERROR_EOF) {
+        const int pbErr = (context_ && context_->pb && context_->pb->error < 0) ? context_->pb->error : 0;
+        if (result == AVERROR_EOF && !isHttpExpiryError(pbErr)) {
             std::lock_guard lock(m_);
             eof_ = true;
             video_.ended = true;
@@ -1095,8 +1201,10 @@ void DemuxSession::threadMain() {
             consumerCv_.notify_all();
             continue;
         }
-        log::warn("net-session", std::format("read failed code={} text={} timedOut={}", result, errorText(result), timedOut));
-        recover(result, timedOut ? "read timeout" : "read error");
+        const int effectiveCode = isHttpExpiryError(pbErr) ? pbErr : result;
+        log::warn("net-session", std::format("read failed code={} pbErr={} text={} timedOut={}",
+            result, pbErr, errorText(effectiveCode), timedOut));
+        recover(effectiveCode, timedOut ? "read timeout" : "read error");
     }
     av_packet_free(&packet);
 }
@@ -1436,11 +1544,17 @@ void DemuxSession::doSeek() {
     gateKeyframe_ = false;
     videoDiscontinuityPending_ = audioDiscontinuityPending_ = false;
     offsetUs_ = 0;
-    for (int attempt = 0; attempt < 2 && !ok && !stop_.load() && !(cancelled_ && cancelled_->load()); ++attempt) {
+    bool refreshedForSeek = false;
+    for (int attempt = 0; attempt < 3 && !ok && !stop_.load() && !(cancelled_ && cancelled_->load()); ++attempt) {
         if (!context_) {
             std::wstring error;
             if (!openContext(&error, false) || !verifyStreams()) {
+                const int openErr = lastOpenError_;
                 closeContext();
+                if (!refreshedForSeek && isHttpExpiryError(openErr) && tryRefreshEndpoint(openErr, target)) {
+                    refreshedForSeek = true;
+                    continue;
+                }
                 break;
             }
         }
@@ -1452,6 +1566,9 @@ void DemuxSession::doSeek() {
             log::warn("net-session", std::format("seek to {} ms failed code={} text={} attempt={}", target / 1000, result, errorText(result), attempt));
             if (irq_->command.load()) break;
             closeContext();   // the next attempt reconnects
+            if (!refreshedForSeek && isHttpExpiryError(result) && tryRefreshEndpoint(result, target)) {
+                refreshedForSeek = true;
+            }
         }
     }
     {
@@ -1488,7 +1605,18 @@ bool DemuxSession::recover(int code, const char* why) {
         updatePhaseLocked();
     }
     const auto begin = Clock::now();
-    int delayMs = 1000;
+    int64_t resumeHintUs = 0;
+    {
+        std::lock_guard lock(m_);
+        const int64_t candidate = video_.lastDtsUs != INT64_MIN ? video_.lastDtsUs
+            : (playbackUs_ >= 0 ? playbackUs_ - timelineStartUs_ : 0);
+        resumeHintUs = std::max<int64_t>(0, candidate);
+    }
+    bool refreshedUpfront = false;
+    if (isHttpExpiryError(code)) {
+        refreshedUpfront = tryRefreshEndpoint(code, resumeHintUs);
+    }
+    int delayMs = refreshedUpfront ? 50 : 1000;
     uint32_t attempt = 0;
     while (!stop_.load() && !(cancelled_ && cancelled_->load())) {
         if (std::chrono::duration_cast<std::chrono::milliseconds>(Clock::now() - begin).count() >= reconnectBudgetMs_) break;
@@ -1508,6 +1636,13 @@ bool DemuxSession::recover(int code, const char* why) {
         }
         std::wstring error;
         bool ok = openContext(&error, false) && verifyStreams();
+        if (!ok && (isHttpExpiryError(lastOpenError_) || (!refreshedUpfront && attempt == 2))) {
+            const int refreshCode = lastOpenError_ != 0 ? lastOpenError_ : code;
+            if (tryRefreshEndpoint(refreshCode, resumeHintUs)) {
+                refreshedUpfront = true;
+                ok = openContext(&error, false) && verifyStreams();
+            }
+        }
         if (ok) {
             if (!live_) {
                 // On demand: continue after the last queued packet.

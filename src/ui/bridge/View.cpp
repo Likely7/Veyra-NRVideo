@@ -1,6 +1,8 @@
 // QML bridge: View responsibilities.
 #include "../QmlPlayerBridge_p.h"
+#include "veyra/media/M3uPlaylist.h"
 #include "veyra/ui/MaskGeometry.h"
+#include "veyra/ui/NetworkHistory.h"
 #include "veyra/ui/RemotePlayResume.h"
 
 namespace veyra::ui {
@@ -537,6 +539,13 @@ QVariantMap QmlPlayerBridge::lastSource() const {
         saved[QStringLiteral("summary")] = tr("PC 串流 · %1").arg(saved.value(QStringLiteral("label")).toString());
     } else if (kind == QLatin1String("xbox")) {
         saved[QStringLiteral("summary")] = tr("Xbox 串流 · %1").arg(saved.value(QStringLiteral("label")).toString());
+    } else if (kind == QLatin1String("network")) {
+        if (saved.value(QStringLiteral("protectedAddress")).toString().isEmpty()) return {};
+        const QString label = saved.value(QStringLiteral("label")).toString();
+        saved[QStringLiteral("summary")] = label.isEmpty()
+            ? tr("网络视频")
+            : tr("网络视频 · %1").arg(label);
+        saved.remove(QStringLiteral("protectedAddress"));
     } else if (kind == QLatin1String("screen")) {
         saved[QStringLiteral("summary")] = tr("屏幕捕获 · %1").arg(saved.value(QStringLiteral("label")).toString());
     } else if (hasCaptureSession()) {
@@ -545,10 +554,25 @@ QVariantMap QmlPlayerBridge::lastSource() const {
     } else return {};
     return saved;
 }
-bool QmlPlayerBridge::rememberSource(const QString& kind, const QString& label) {
-    const auto rememberLive = [&] { if (kind != QLatin1String("file")) { impl_->liveKind = kind; impl_->liveLabel = label; } };
+bool QmlPlayerBridge::rememberSource(const QString& kind, const QString& label, const QString& protectedAddress) {
+    const auto rememberLive = [&] {
+        if (kind == QLatin1String("network")) {
+            impl_->liveKind = QStringLiteral("url");
+            impl_->liveLabel = label;
+        } else if (kind != QLatin1String("file")) {
+            impl_->liveKind = kind;
+            impl_->liveLabel = label;
+        }
+    };
     const bool kindChanged = impl_->lastSourceMemoryKind != kind;
     QVariantMap value{{"kind", kind}, {"label", label}};
+    if (kind == QLatin1String("network")) {
+        if (protectedAddress.isEmpty()) {
+            rememberLive();
+            return false;
+        }
+        value[QStringLiteral("protectedAddress")] = protectedAddress;
+    }
 #ifdef VEYRA_ENABLE_REMOTEPLAY
     if (kind == QLatin1String("ps5"))
         value[QStringLiteral("remotePlay")] = remotePlayResumeForm(impl_->ps5Form, impl_->psn ? impl_->psn->accountId() : QString{});
@@ -568,7 +592,9 @@ bool QmlPlayerBridge::rememberSource(const QString& kind, const QString& label) 
     impl_->lastSourceMemoryKind = kind;
     if (kindChanged && !impl_->restoringSourcePreset && impl_->prefBool("sourcePresetMemory", false)) {
         const auto savedMap = impl_->prefs.value(QStringLiteral("sourcePresets")).toMap();
-        const QString token = savedMap.value(kind).toString();
+        const QString presetKey = kind == QLatin1String("network") ? QStringLiteral("url") : kind;
+        QString token = savedMap.value(presetKey).toString();
+        if (token.isEmpty() && presetKey != kind) token = savedMap.value(kind).toString();
         if (!token.isEmpty()) {
             impl_->restoringSourcePreset = true;
             if (token.startsWith(QLatin1String("scenario:"))) {
@@ -614,6 +640,24 @@ void QmlPlayerBridge::resumeSource(const QVariantMap& last, bool startupFullscre
         const QString path=last.value(QStringLiteral("label")).toString();
         if(!QFileInfo(path).isFile()){emit notice(tr("上次的视频文件不存在：%1").arg(path),true);return;}
         openPath(path, startupFullscreen);return;
+    }
+    if (kind == QLatin1String("network")) {
+        const QString token = impl_->prefs.value(QStringLiteral("lastSource")).toMap()
+            .value(QStringLiteral("protectedAddress")).toString();
+        const auto restored = ProtectedNetworkAddress::restore(token.toStdString());
+        if (!restored || restored->address().empty()) {
+            impl_->startupFullscreen.cancel();
+            emit notice(tr("上次的网络视频地址无法读取，请重新输入地址打开"), true);
+            emit navigate(QStringLiteral("network"));
+            return;
+        }
+        const QString url = utf8Of(restored->address());
+        if (media::looksLikeM3uUrl(restored->address())) {
+            importM3uUrlInternal(url, /*autoPlayFirst=*/true, /*fallbackDirectStream=*/true, startupFullscreen);
+        } else {
+            openDirectPath(url, startupFullscreen);
+        }
+        return;
     }
     if (kind == QLatin1String("capture")) { resumeCaptureSession(startupFullscreen); return; }
     if (kind == QLatin1String("ps5")) {

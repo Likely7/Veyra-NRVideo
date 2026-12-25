@@ -86,7 +86,12 @@ Rectangle {
             Layout.rightMargin: 10
             Layout.bottomMargin: 8
             spacing: 2
-            visible: sub.expanded
+            visible: sub.expanded || sub.height > header.implicitHeight + 1
+            opacity: sub.expanded ? 1 : 0
+            Behavior on opacity {
+                enabled: !sub.instantExpansion
+                NumberAnimation { duration: Theme.d(180); easing.type: Easing.OutCubic }
+            }
         }
     }
 }

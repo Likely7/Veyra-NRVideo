@@ -1,5 +1,6 @@
 // QML bridge: Export responsibilities.
 #include "../QmlPlayerBridge_p.h"
+#include "veyra/ui/RecordingFullscreenPolicy.h"
 
 namespace veyra::ui {
 // --- image export (P4-b) -----------------------------------------------------
@@ -289,7 +290,18 @@ void QmlPlayerBridge::setSrTargetFollowDisplay(bool follow) {
     emit settingsChanged();
 }
 int QmlPlayerBridge::applyDisplaySrTarget() {
-    if (!srTargetFollowDisplay()) return 0;
+    if (!srTargetFollowDisplay()) {
+        impl_->pendingDisplaySrTarget = false;
+        return 0;
+    }
+    if (shouldDeferDisplaySrTarget(recording())) {
+        if (!impl_->pendingDisplaySrTarget) {
+            impl_->pendingDisplaySrTarget = true;
+            veyra::log::info("sr-target", "follow display deferred while recording is active");
+        }
+        return srTargetIndex();
+    }
+    impl_->pendingDisplaySrTarget = false;
     QSize size;
     MONITORINFO info{sizeof(info)};
     const auto monitor=MonitorFromWindow(impl_->videoWindow,MONITOR_DEFAULTTOPRIMARY);

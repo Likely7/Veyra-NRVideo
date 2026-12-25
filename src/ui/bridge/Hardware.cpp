@@ -318,6 +318,22 @@ QString disableUnavailableEffects(engine::ChainConfiguration& configuration) {
             veyra::log::warn("fg-default",std::format("unavailable saved backend={} selected={} rememberedMultiplier={} enabled flags preserved",
                 engine::frameGenerationBackendName(savedBackend),engine::frameGenerationBackendName(globals.fgBackend),chain.fgMultiplier));
         }
+        // Migrate unavailable SR selection (e.g. default RTX VSR on non-RTX NVIDIA / AMD / Intel, #637).
+        const auto srRuns = [&](uint32_t quality) {
+            return caps.value("sr" + QString::number(quality)).toMap().value("available").toBool();
+        };
+        const engine::VideoSrAvailability srAvailable{
+            srRuns(engine::kDefaultVideoSrQuality), srRuns(engine::kVideoSrFsr),
+            srRuns(engine::kVideoSrNis), srRuns(engine::kVideoSrAmf10),
+            srRuns(engine::kVideoSrXess), srRuns(engine::kVideoSrFsr4), srRuns(0)};
+        const uint32_t savedSr = globals.videoSrQuality;
+        const auto gpu = effectGpu();
+        globals.videoSrQuality = engine::restoredVideoSrQuality(
+            savedSr, srRuns(savedSr), srAvailable, gpu.vendor, gpu.rtx);
+        if (globals.videoSrQuality != savedSr) {
+            veyra::log::warn("sr-default", std::format("unavailable saved videoSrQuality={} selected={}",
+                savedSr, globals.videoSrQuality));
+        }
         for (uint32_t i = 0; i < chain.nodeCount; ++i) {
             auto& node = chain.nodes[i];
             QString id;

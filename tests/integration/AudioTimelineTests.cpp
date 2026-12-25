@@ -334,5 +334,21 @@ int wmain(int argc, wchar_t** argv) {
     check(until([&]{return gatedRenderer.mediaTimeMs()>1250;}),"resume uses real retained PCM after video anchor");
     check(gated.videoWaitCount()>=3&&gated.overruns()==0,"explicit transport holds are observed and PCM queue remains bounded");
     gated.stopThread();
+    // Regression (stopFlag_ not reset on open): stopping an AudioPipeline thread leaves
+    // stopFlag_=true; reopening the pipeline must reset stopFlag_ so InputInterrupt never
+    // aborts avformat_open_input() in 0.1 ms, and discardUntil() trims in memory cleanly.
+    {
+        AudioRenderer reopenRenderer;reopenRenderer.setGain(0);
+        check(gated.open(longFile.wstring()),"AudioPipeline::open succeeds after stopThread() (stopFlag_ reset)");
+        gated.holdForVideo();gated.startThread(&reopenRenderer,true);
+        check(until([&]{return reopenRenderer.started()&&!gated.endpointRecovering();}),"reopened AudioPipeline starts endpoint cleanly");
+        const uint64_t seeksBefore=gated.seekCount();
+        check(gated.discardUntil(80.0),"discardUntil aligns within buffered PCM ring in memory");
+        check(gated.seekCount()>=seeksBefore&&reopenRenderer.mediaTimeMs()>=75.0&&reopenRenderer.mediaTimeMs()<=95.0,"in-memory discardUntil re-anchors WASAPI clock");
+        gated.videoPresented(500);
+        check(until([&]{return reopenRenderer.mediaTimeMs()>130.0;}),"reopened AudioPipeline advances real endpoint clock");
+        gated.stopThread();
+        reopenRenderer.shutdown();
+    }
     return failures ? 1 : 0;
 }

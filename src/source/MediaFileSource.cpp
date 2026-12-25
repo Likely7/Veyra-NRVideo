@@ -1,6 +1,7 @@
 #include "veyra/source/MediaFileSource.h"
 #include "veyra/pipeline/ColorMetadata.h"
 #include "veyra/source/DolbyVisionRpu.h"
+#include "veyra/source/DolbyVisionRpuDecode.h"   // RpuBitReader
 #include "veyra/pipeline/DolbyVisionP7.h"
 #include "veyra/pipeline/PqTransfer.h"
 
@@ -157,6 +158,105 @@ std::vector<std::vector<uint8_t>> extractEnhancementNals(const uint8_t* data, in
     return out;
 }
 
+// Where the second picture of an H.264 packet starts, or the packet's size.
+// MP4, MKV and MXF can put both fields of a pair into one packet. lengthSize 0
+// means start codes.
+int secondPictureStart(const uint8_t* data, int size, int lengthSize)
+{
+    int pictures = 0, pictureEnd = 0;
+    const auto startsSecond = [&](int nal, int end) {
+        const int type = nal < end ? data[nal] & 0x1F : 0;
+        if (type != 1 && type != 2 && type != 5) return false;   // not a slice
+        // first_mb_in_slice 0 (one set bit) opens a picture.
+        if (nal + 1 < end && (data[nal + 1] & 0x80) && ++pictures == 2) return true;
+        pictureEnd = end;
+        return false;
+    };
+    if (lengthSize) {
+        for (int pos = 0; size - pos > lengthSize;) {
+            uint32_t length = 0;
+            for (int b = 0; b < lengthSize; ++b) length = (length << 8) | data[pos + b];
+            pos += lengthSize;
+            if (length == 0 || length > uint32_t(size - pos)) break;
+            if (startsSecond(pos, pos + int(length))) return pictureEnd;
+            pos += int(length);
+        }
+        return size;
+    }
+    for (int nal = 0, pos = 2;;) {
+        const auto* one = pos < size ? static_cast<const uint8_t*>(std::memchr(data + pos, 1, size_t(size - pos))) : nullptr;
+        if (one && (one[-1] || one[-2])) { pos = int(one - data) + 1; continue; }
+        if (nal && startsSecond(nal, one ? int(one - data) - 2 : size)) return pictureEnd;
+        if (!one) return size;
+        nal = int(one - data) + 1;
+        pos = nal + 2;
+    }
+}
+
+// Whether the sequence header allows interlaced pictures. The probed field
+// order only describes the first picture, and a TV stream can start with a
+// progressive one.
+bool allowsInterlacedPictures(const AVCodecParameters& params)
+{
+    const uint8_t* data = params.extradata;
+    const int size = params.extradata_size;
+    if (!data || size < 8) return false;
+    if (params.codec_id == AV_CODEC_ID_MPEG2VIDEO) {
+        for (int i = 0; i + 5 < size; ++i) {   // sequence extension: progressive_sequence
+            if (data[i] == 0 && data[i + 1] == 0 && data[i + 2] == 1 && data[i + 3] == 0xB5 && data[i + 4] >> 4 == 1)
+                return (data[i + 5] & 8) == 0;
+        }
+        return false;
+    }
+    if (params.codec_id != AV_CODEC_ID_H264) return false;
+    // H.264 SPS: frame_mbs_only_flag.
+    int pos = data[0] == 1 ? 8 : 0;   // avcC: the first SPS follows its count and 16-bit size
+    while (data[0] != 1 && pos + 3 < size &&
+           !(data[pos] == 0 && data[pos + 1] == 0 && data[pos + 2] == 1 && (data[pos + 3] & 0x1F) == 7)) ++pos;
+    if (data[0] != 1) pos += 3;
+    if (pos >= size || (data[pos] & 0x1F) != 7) return false;
+    std::vector<uint8_t> rbsp;
+    for (int i = pos + 1; i < size; ++i) {
+        if (data[i] == 3 && data[i - 1] == 0 && data[i - 2] == 0) continue;   // emulation prevention
+        rbsp.push_back(data[i]);
+    }
+    RpuBitReader bits(rbsp.data(), rbsp.size());
+    const uint32_t profile = bits.bits(8);
+    bits.skip(16);   // constraint flags, level
+    bits.ueGolomb();
+    switch (profile) {
+    case 100: case 110: case 122: case 244: case 44: case 83: case 86: case 118: case 128: case 138: case 139: case 134: case 135: {
+        const uint64_t chroma = bits.ueGolomb();
+        if (chroma == 3) bits.skip(1);
+        bits.ueGolomb(); bits.ueGolomb(); bits.skip(1);   // bit depths, transform bypass
+        if (bits.bits(1)) {
+            for (int list = 0; list < (chroma == 3 ? 12 : 8) && bits.ok(); ++list) {
+                if (!bits.bits(1)) continue;
+                int64_t last = 8, next = 8;
+                for (int i = 0; i < (list < 6 ? 16 : 64) && bits.ok(); ++i) {
+                    if (next) next = (last + bits.seGolomb() + 256) % 256;
+                    if (next) last = next;
+                }
+            }
+        }
+        break;
+    }
+    default: break;
+    }
+    bits.ueGolomb();   // log2_max_frame_num
+    const uint64_t orderType = bits.ueGolomb();
+    if (orderType == 0) {
+        bits.ueGolomb();
+    } else if (orderType == 1) {
+        bits.skip(1); bits.seGolomb(); bits.seGolomb();
+        for (uint64_t left = bits.ueGolomb(); left && bits.ok(); --left) bits.seGolomb();
+    }
+    bits.ueGolomb(); bits.skip(1);          // reference frames, gaps in frame_num
+    bits.ueGolomb(); bits.ueGolomb();       // size in macroblocks
+    const bool frameOnly = bits.bits(1) != 0;
+    return bits.ok() && !frameOnly;
+}
+
 } // namespace
 
 MediaFileSource::~MediaFileSource()
@@ -166,6 +266,7 @@ MediaFileSource::~MediaFileSource()
 
 bool MediaFileSource::fallbackToSoftware(std::string_view reason)
 {
+    d3d11vaAtKeyframe_ = false;
     if (!decoder_.hardwareActive() || path_.empty()) {
         return false;
     }
@@ -174,14 +275,38 @@ bool MediaFileSource::fallbackToSoftware(std::string_view reason)
             "hardware decode required by the user setting; refusing the software fallback (reason={})", reason));
         return false;
     }
-    // Mid-stream failures (driver/pool errors after frames were delivered)
-    // reopen in software and seek back to the last delivered PTS; the caller
-    // sees a Discontinuity flag so temporal history resets (sweep B5).
+    veyra::log::warn("source-file", std::format(
+        "D3D12VA {} fallback to software reason={} path=redacted resumeUs={}", framesRead_ != 0 ? "mid-stream" : "first-frame", reason, lastPtsUs_));
+    return reopenDecoder(true, true);
+}
+
+bool MediaFileSource::openD3D11Decoder(const AVCodecParameters* params, bool interlaced)
+{
+    if (!decoder_.openD3D11VA(params, demuxer_.videoTimeBaseNum(), demuxer_.videoTimeBaseDen(),
+            d3d12AdapterLuid_, d3d12Device_)) {
+        veyra::log::warn("source-file", "D3D11VA open failed; falling back to software decode (explicit)");
+        return false;
+    }
+    // FFmpeg sizes the D3D11VA pool for the decoder alone: six surfaces for MPEG-2,
+    // twenty for H.264, which 16 reference frames use up. Our asynchronous D3D12
+    // deinterlacer retains its inputs across eight field jobs, so reserve references
+    // before the first packet creates the pool.
+    if (deinterlaceEnabled_ && interlaced) decoder_.setExtraHardwareFrames(8);
+    veyra::log::info("source-file", "D3D11VA decode active (HEVC/interlaced compatibility; NT-handle surfaces shared to D3D12)");
+    return true;
+}
+
+bool MediaFileSource::reopenDecoder(bool software, bool seekBack)
+{
+    // Mid-stream changes (driver/pool errors after frames were delivered, or the
+    // first interlaced picture) reopen the decoder and seek back to the last
+    // delivered PTS; the caller sees a Discontinuity flag so temporal history
+    // resets (sweep B5).
     const bool midStream = framesRead_ != 0;
     const int64_t resumeUs = lastPtsUs_;
-    veyra::log::warn("source-file", std::format(
-        "D3D12VA {} fallback to software reason={} path=redacted resumeUs={}", midStream ? "mid-stream" : "first-frame", reason, resumeUs));
+    d3d11vaAtKeyframe_ = false;
     deinterlacer_.close();filterDraining_=false;
+    resetFieldParser();
     // Custom (P7 fix): the frames held for pairing belong to the hardware decoder
     // that is about to be destroyed, and each one pins one of its d3d11va
     // surfaces. Drop them before the device goes away.
@@ -189,24 +314,26 @@ bool MediaFileSource::fallbackToSoftware(std::string_view reason)
     baseWaiting_.clear();
     if (deliveredHeld_ != nullptr) av_frame_free(&deliveredHeld_);
     decoder_.close();
-    if (!demuxer_.shared()) {
+    if (seekBack && !demuxer_.shared()) {
         demuxer_.close();
         if (!demuxer_.open(path_,cancelled_)) {
-            veyra::log::error("source-file", "software fallback could not reopen demuxer");
+            veyra::log::error("source-file", "could not reopen the demuxer for the new decoder");
             return false;
         }
     }
     const auto* params = demuxer_.videoCodecParameters();
-    if (params == nullptr || !decoder_.openSoftware(params, demuxer_.videoTimeBaseNum(),
-            demuxer_.videoTimeBaseDen(), softwareDecodeThreads(params->width, params->height))) {
-        veyra::log::error("source-file", "software fallback decoder open failed");
+    if (params == nullptr || !((!software && openD3D11Decoder(params, true)) ||
+            (!requireHardwareDecode_ && decoder_.openSoftware(params, demuxer_.videoTimeBaseNum(),
+                demuxer_.videoTimeBaseDen(), softwareDecodeThreads(params->width, params->height))))) {
+        veyra::log::error("source-file", "decoder reopen failed");
         return false;
     }
-    info_.hardwareDecodeActive = false;
+    if (params->codec_id == AV_CODEC_ID_H264 && deinterlaceEnabled_) openFieldParser(params);
+    info_.hardwareDecodeActive = decoder_.hardwareActive();
     if (midStream && resumeUs != INT64_MIN) {
-        // A live session cannot go back: the software decoder continues at the current position.
-        if (demuxer_.shared() && !demuxer_.seekable()) veyra::log::warn("source-file", "software fallback on a live source continues at the current position");
-        else if (!demuxer_.seekToUs(std::max<int64_t>(0, resumeUs))) veyra::log::warn("source-file", "software fallback could not seek back; continuing from stream start");
+        // A live session cannot go back: the new decoder continues at the current position.
+        if (!seekBack || (demuxer_.shared() && !demuxer_.seekable())) veyra::log::warn("source-file", "the reopened decoder continues at the current position");
+        else if (!demuxer_.seekToUs(std::max<int64_t>(0, resumeUs))) veyra::log::warn("source-file", "the reopened decoder could not seek back; continuing from stream start");
         else resumeAfterUs_ = resumeUs;
         decoder_.flushBuffers();
         // The engine treats Seek as a hard history reset; frames the hardware
@@ -215,7 +342,7 @@ bool MediaFileSource::fallbackToSoftware(std::string_view reason)
         lastPtsUs_ = INT64_MIN;
         ++epoch_;
     }
-    info_.videoDecodePath = "software";
+    info_.videoDecodePath = decoder_.decodePathName();
     info_.containerName = demuxer_.formatName();
     startTimeUs_ = demuxer_.startTimeUs();
     veyra::log::info("source-file", std::format("container start_us={} (PTS are absolute; frame timestamps subtract this)", startTimeUs_));
@@ -883,7 +1010,8 @@ bool MediaFileSource::open(const SourceOpenDesc& desc)
     elFromStream_ = false;
     path_ = desc.path;
     cancelled_ = desc.cancelled;
-    deinterlaceEnabled_=desc.deinterlace;filterDraining_=false;
+    d3d12Device_=static_cast<ID3D12Device*>(desc.d3d12Device);d3d12AdapterLuid_=desc.d3d12AdapterLuid;d3d11vaAtKeyframe_=false;
+    deinterlaceEnabled_=desc.deinterlace;filterDraining_=false;closeFieldParser();
     preferHardwareDecode_ = desc.preferHardwareDecode && desc.d3d12Device != nullptr && desc.d3d12Queue != nullptr;
     requireHardwareDecode_ = desc.requireHardwareDecode;
     nonBlocking_ = desc.nonBlocking;
@@ -920,6 +1048,10 @@ bool MediaFileSource::open(const SourceOpenDesc& desc)
     veyra::log::info("source-file", std::format("stage: codec={} {}x{} preferHw={} device={}",
         avcodec_get_name(params->codec_id), params->width, params->height,
         desc.preferHardwareDecode ? 1 : 0, desc.d3d12Device ? 1 : 0));
+    // Field-coded H.264 whose two fields share one picture order count, with
+    // picture timing SEI (CCTV-13 HD, #362): FFmpeg then flags every picture
+    // bottom field first without looking at which field came first.
+    if (params->codec_id == AV_CODEC_ID_H264 && deinterlaceEnabled_) openFieldParser(params);
 
     bool decoderOpen = false;
     if (desc.preferHardwareDecode && desc.d3d12Device != nullptr && desc.d3d12Queue != nullptr) {
@@ -929,21 +1061,19 @@ bool MediaFileSource::open(const SourceOpenDesc& desc)
         // instead of falling back (docs/DIAG_HEVC_D3D12VA_AND_EXPORT_CFR_2026-09-17.md).
         // The D3D11VA path decodes on its own device and shares the surfaces as
         // NT handles, so a failure there can only cost a software fallback.
-        const bool interlaced=params->field_order!=AV_FIELD_UNKNOWN&&params->field_order!=AV_FIELD_PROGRESSIVE;
+        // A live H.264 stream joined at a single field reports no field order yet,
+        // and a TV stream can start with progressive pictures. Both take this path
+        // too when they may be deinterlaced: only these surfaces get the repeated
+        // bottom edge that keeps the video processor's background line out of the
+        // picture (#47, #362).
+        const bool tvStream=media::networkMediaInput(desc.path)||demuxer_.formatName().find("mpegts")!=std::string::npos;
+        const bool hasH264Sps=params->codec_id==AV_CODEC_ID_H264&&params->extradata&&params->extradata_size>=8;
+        const bool h264MayBeInterlaced=hasH264Sps?allowsInterlacedPictures(*params):true;
+        const bool interlaced=(params->field_order!=AV_FIELD_UNKNOWN&&params->field_order!=AV_FIELD_PROGRESSIVE)||
+            (deinterlaceEnabled_&&((params->field_order==AV_FIELD_UNKNOWN&&params->codec_id==AV_CODEC_ID_H264&&h264MayBeInterlaced)||
+                (tvStream&&allowsInterlacedPictures(*params))));
         if (params->codec_id == AV_CODEC_ID_HEVC||interlaced) {
-            decoderOpen = decoder_.openD3D11VA(params, demuxer_.videoTimeBaseNum(),
-                demuxer_.videoTimeBaseDen(), desc.d3d12AdapterLuid,
-                static_cast<ID3D12Device*>(desc.d3d12Device));
-            if (decoderOpen) {
-                // D3D11VA gives MPEG-2 only six decode surfaces. Our asynchronous
-                // D3D12 deinterlacer retains its inputs across eight field jobs,
-                // so reserve references before the first packet creates the pool.
-                if (deinterlaceEnabled_ && interlaced && params->codec_id == AV_CODEC_ID_MPEG2VIDEO)
-                    decoder_.setExtraHardwareFrames(8);
-                veyra::log::info("source-file", "D3D11VA decode active (HEVC/interlaced compatibility; NT-handle surfaces shared to D3D12)");
-            } else {
-                veyra::log::warn("source-file", "D3D11VA open failed; falling back to software decode (explicit)");
-            }
+            decoderOpen = openD3D11Decoder(params, interlaced);
         } else {
             decoderOpen = decoder_.openD3D12VA(params, demuxer_.videoTimeBaseNum(),
                 demuxer_.videoTimeBaseDen(),
@@ -1241,17 +1371,28 @@ readAgain:   // a damaged picture was dropped (corrupt policy WaitKeyframe): fet
                 // the same damaged-picture policy applies before the picture reaches the filter.
                 if(damaged&&!keepDamagedPicture(frame))continue;
                 const auto* surface=decoder_.usingD3D11Frames()?&decoder_.hardwareSurface():nullptr;
+                if(!deinterlacer_.active()&&decoder_.hardwareActive()&&!decoder_.usingD3D11Frames()){
+                    // Probed progressive, so D3D12VA is open and nothing repeats the bottom
+                    // edge (#47, #362). A file goes back to this picture with D3D11VA. A
+                    // network session or a stream without timestamps cannot, it changes
+                    // over at the next keyframe.
+                    if(demuxer_.shared()||!demuxer_.seekable()||
+                            framePts(frame,decoder_.frameTimeBaseNum(),decoder_.frameTimeBaseDen(),startTimeUs_).isUnknown())d3d11vaAtKeyframe_=true;
+                    else if(reopenDecoder(false,true))continue;
+                    else{errorMessage_=L"视频解码失败，已停止处理，请检查源文件是否损坏";return SourceReadStatus::Error;}
+                }
+                const auto topFirst=sentTopFieldFirst(frame);
                 if(!deinterlacer_.active()){
                     AVRational rate{demuxer_.nominalRateNum(),demuxer_.nominalRateDen()};
                     if(demuxer_.averageFps()>0)rate=av_d2q(demuxer_.averageFps(),1000000);
                     if(frame->duration>0)av_reduce(&rate.num,&rate.den,decoder_.frameTimeBaseDen(),frame->duration*decoder_.frameTimeBaseNum(),INT_MAX);
-                    if(!deinterlacer_.open(frame,surface,decoder_.frameTimeBaseNum(),decoder_.frameTimeBaseDen(),rate.num,rate.den)){
+                    if(!deinterlacer_.open(frame,surface,decoder_.frameTimeBaseNum(),decoder_.frameTimeBaseDen(),rate.num,rate.den,topFirst)){
                         errorMessage_=L"去隔行组件不可用或不支持当前格式；请关闭去隔行或改用软解";return SourceReadStatus::Error;
                     }
                     info_.deinterlaced=true;info_.deinterlacePath=deinterlacer_.path();
                     info_.averageFps=av_q2d(rate)*2;info_.nominalRateNum=rate.num*2;info_.nominalRateDen=rate.den;
                 }
-                const int result=deinterlacer_.push(frame,surface);
+                const int result=deinterlacer_.push(frame,surface,topFirst);
                 if(result<0){log::error("deinterlace",std::format("filter push failed code={}",result));errorMessage_=L"去隔行处理失败，请查看诊断";return SourceReadStatus::Error;}
                 continue;
             }
@@ -1351,6 +1492,11 @@ readAgain:   // a damaged picture was dropped (corrupt policy WaitKeyframe): fet
         // decoder has one frame of head start; otherwise the decoded EL frame lags
         // the base frame and stale residuals land on the picture.
         lastFrameHadEnhancementLayer = feedEnhancementLayer(packet);
+        if (d3d11vaAtKeyframe_ && (packet->flags & AV_PKT_FLAG_KEY) && !reopenDecoder(false, false)) {
+            errorMessage_ = L"视频解码失败，已停止处理，请检查源文件是否损坏";
+            return SourceReadStatus::Error;
+        }
+        noteFieldPacket(packet);
         if (!decoder_.sendPacket(packet)) {
             if (tolerant_ && tolerateDecoderError()) {
                 continue;
@@ -1871,6 +2017,7 @@ void MediaFileSource::decodeAhead()
         decodeAheadError_ = L"源视频包含损坏数据，已停止处理";
         return;
     }
+    noteFieldPacket(packet);
     if (!decoder_.sendPacket(packet)) { decodeAheadSoftwareFallback_ = true; return; }
     if (!decodeAheadLogged_) {
         decodeAheadLogged_ = true;
@@ -1909,6 +2056,7 @@ void MediaFileSource::beginDiscontinuity()
     veyra::log::info("source-file", "network source reconnected: resetting the decoder at the new keyframe");
     deinterlacer_.close();
     filterDraining_ = false;
+    resetFieldParser();
     decoder_.flushBuffers();   // the session starts the new connection at a keyframe
     waitKeyframe_ = false;
     pendingDiscontinuity_ = true;
@@ -1943,6 +2091,7 @@ void MediaFileSource::startKeyframeWait()
 {
     deinterlacer_.close();
     filterDraining_ = false;
+    resetFieldParser();
     decoder_.flushBuffers();
     waitKeyframe_ = true;
     waitKeyframeSince_ = std::chrono::steady_clock::now();
@@ -1994,7 +2143,9 @@ bool MediaFileSource::seek(const pipeline::Rational& targetSeconds)
     p7CurveReported_ = false;
     p7CurveReady_ = false;
     doviExtReported_ = false;
+    d3d11vaAtKeyframe_ = false;
     deinterlacer_.close();filterDraining_=false;
+    resetFieldParser();
     decoder_.flushBuffers();
     // No profile-5 conversion state survives a seek: the next frame has to
     // convert from its own RPU, exactly like the same frame after a fresh open.
@@ -2016,13 +2167,126 @@ bool MediaFileSource::seek(const pipeline::Rational& targetSeconds)
     return true;
 }
 
+void MediaFileSource::openFieldParser(const AVCodecParameters* params)
+{
+    closeFieldParser();
+    fieldParser_ = av_parser_init(AV_CODEC_ID_H264);
+    fieldParserContext_ = avcodec_alloc_context3(nullptr);
+    if (!fieldParser_ || !fieldParserContext_ || avcodec_parameters_to_context(fieldParserContext_, params) < 0) {
+        closeFieldParser();
+        return;
+    }
+    fieldParser_->flags |= PARSER_FLAG_COMPLETE_FRAMES;   // one packet holds one picture or one field
+}
+
+void MediaFileSource::resetFieldParser()
+{
+    pictureStarts_.fill({});
+    pictureStartNext_ = 0;
+    openField_ = AV_PICTURE_STRUCTURE_UNKNOWN;
+    openFieldOrderCount_ = 0;
+    lastPairTopFirst_.reset();
+    fieldOrderLogged_ = false;
+    if (fieldParser_) {
+        av_parser_close(fieldParser_);
+        fieldParser_ = av_parser_init(AV_CODEC_ID_H264);
+        if (fieldParser_) fieldParser_->flags |= PARSER_FLAG_COMPLETE_FRAMES;
+    }
+}
+
+void MediaFileSource::closeFieldParser()
+{
+    if (fieldParser_) av_parser_close(fieldParser_);
+    fieldParser_ = nullptr;
+    avcodec_free_context(&fieldParserContext_);
+    pictureStarts_.fill({});
+    pictureStartNext_ = 0;
+    openField_ = AV_PICTURE_STRUCTURE_UNKNOWN;
+    openFieldOrderCount_ = 0;
+    lastPairTopFirst_.reset();
+    fieldOrderLogged_ = false;
+}
+
+void MediaFileSource::noteFieldPacket(const AVPacket* packet)
+{
+    if (!fieldParser_ || !packet || !packet->data || packet->size <= 0) return;
+    // The parser gets one field at a time. From a packet with both it reads only
+    // the first one, and FFmpeg after 9.1 calls such a packet a frame picture
+    // without saying which field came first.
+    const uint8_t* extra = fieldParserContext_->extradata;
+    const int lengthSize = extra && fieldParserContext_->extradata_size > 4 && extra[0] == 1 ? (extra[4] & 3) + 1 : 0;
+    const int second = secondPictureStart(packet->data, packet->size, lengthSize);
+    noteField(packet->data, second, packet->pts);
+    if (second < packet->size) noteField(packet->data + second, packet->size - second, packet->pts);
+}
+
+void MediaFileSource::noteField(const uint8_t* data, int size, int64_t pts)
+{
+    uint8_t* picture = nullptr;
+    int pictureSize = 0;
+    av_parser_parse2(fieldParser_, fieldParserContext_, &picture, &pictureSize, data, size,
+        AV_NOPTS_VALUE, AV_NOPTS_VALUE, 0);
+    const int structure = fieldParser_->picture_structure;
+    if (structure == AV_PICTURE_STRUCTURE_UNKNOWN) return;
+    // Only the first field of a pair is noted: the second one may carry a PTS
+    // that belongs to another picture. The parser gives a field an order only
+    // when it has the frame_num of the field before it and the other parity, so
+    // a lost field does not shift the pairing. openField_ is still needed:
+    // non-reference pairs in a row all share one frame_num.
+    const bool second = openField_ != AV_PICTURE_STRUCTURE_UNKNOWN && structure != AV_PICTURE_STRUCTURE_FRAME &&
+        structure != openField_ && fieldParser_->field_order != AV_FIELD_UNKNOWN;
+    openField_ = second || structure == AV_PICTURE_STRUCTURE_FRAME ? AV_PICTURE_STRUCTURE_UNKNOWN : structure;
+    if (second) {
+        // The field with the lower picture order count is shown first, even when it is sent second.
+        if (fieldParser_->output_picture_number < openFieldOrderCount_) lastPictureStart().structure = structure;
+        return;
+    }
+    openFieldOrderCount_ = fieldParser_->output_picture_number;
+    ++pictureStartNext_;
+    lastPictureStart() = {pts, structure};
+}
+
+MediaFileSource::PictureStart& MediaFileSource::lastPictureStart()
+{
+    return pictureStarts_[(pictureStartNext_ + pictureStarts_.size() - 1) % pictureStarts_.size()];
+}
+
+// Whether a field pair goes top field first: the way the stream sends it. Frame
+// pictures keep their flag (FFmpeg reads it from pic_struct), a stream without
+// timestamps follows the latest packet, and a picture whose packet is not known
+// follows the last field pair.
+std::optional<bool> MediaFileSource::sentTopFieldFirst(const AVFrame* frame)
+{
+    if (!fieldParser_) return {};
+    int structure = AV_PICTURE_STRUCTURE_UNKNOWN;
+    if (frame->pts == AV_NOPTS_VALUE) {
+        structure = lastPictureStart().structure;
+    } else {
+        for (size_t back = 1; back <= pictureStarts_.size(); ++back) {   // the newest note wins
+            const auto& start = pictureStarts_[(pictureStartNext_ + pictureStarts_.size() - back) % pictureStarts_.size()];
+            if (start.pts == frame->pts) { structure = start.structure; break; }
+        }
+    }
+    if (structure == AV_PICTURE_STRUCTURE_FRAME) return {};
+    if (structure != AV_PICTURE_STRUCTURE_UNKNOWN) lastPairTopFirst_ = structure == AV_PICTURE_STRUCTURE_TOP_FIELD;
+    const bool flagged = (frame->flags & AV_FRAME_FLAG_TOP_FIELD_FIRST) != 0;
+    if (lastPairTopFirst_.value_or(flagged) != flagged && !fieldOrderLogged_) {
+        fieldOrderLogged_ = true;
+        veyra::log::info("deinterlace", std::format("H.264 pictures say {} field first, the stream sends the {} field first: deinterlacing in the order sent",
+            flagged ? "top" : "bottom", flagged ? "bottom" : "top"));
+    }
+    return lastPairTopFirst_;
+}
+
 void MediaFileSource::close() noexcept
 {
     errorMessage_.clear();
     decodeAheadError_.clear();
     decodeAheadSoftwareFallback_ = false;
     decodeAheadLogged_ = false;
+    d3d11vaAtKeyframe_ = false;
     deinterlacer_.close();filterDraining_=false;
+    closeFieldParser();
     closeEnhancementLayer();       // Custom (P5): release the EL decoder and its frame
     closeEnhancementSplitter();    // Custom (P7): and the bitstream filter feeding it
     for (auto& entry : elByPts_) av_frame_free(&entry.second);

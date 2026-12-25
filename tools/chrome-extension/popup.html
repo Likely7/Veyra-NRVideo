@@ -3,19 +3,26 @@
 <head>
 <meta charset="utf-8">
 <style>
-  body{font:13px/1.5 system-ui,"Microsoft YaHei";width:300px;padding:12px;margin:0;background:#1b1b1f;color:#e8e8ee}
-  h3{margin:0 0 8px;font-size:14px}
+  body{font:13px/1.5 system-ui,"Microsoft YaHei";width:320px;padding:12px;margin:0;background:#1b1b1f;color:#e8e8ee}
+  .head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:0 0 8px}
+  h3{margin:0;font-size:14px}
+  #badge{display:none;padding:2px 8px;border-radius:999px;font-size:11px;font-weight:600;background:#2a2e38;color:#f59e0b;border:1px solid rgba(245,158,11,.35)}
+  #badge.show{display:inline-block}
   #url{word-break:break-all;color:#9aa0a6;font-size:11px;margin-bottom:10px;max-height:48px;overflow:hidden}
-  button{width:100%;padding:8px;border:0;border-radius:6px;background:#3b82f6;color:#fff;font-size:13px;cursor:pointer}
+  button{width:100%;padding:8px;border:0;border-radius:6px;background:#f97316;color:#fff;font-size:13px;font-weight:600;cursor:pointer}
+  button:hover:not(:disabled){background:#ea580c}
   button:disabled{opacity:.5;cursor:default}
   #status{margin-top:8px;font-size:12px;min-height:16px}
   .ok{color:#4ade80}.err{color:#f87171}
 </style>
 </head>
 <body>
-  <h3>在 Veyra 播放</h3>
+  <div class="head">
+    <h3>在 Veyra 增强播放</h3>
+    <span id="badge"></span>
+  </div>
   <div id="url"></div>
-  <button id="go" disabled>用 Veyra 打开地址</button>
+  <button id="go" disabled>发送到 Veyra 播放</button>
   <div id="status"></div>
   <script src="popup.js"></script>
 </body>
