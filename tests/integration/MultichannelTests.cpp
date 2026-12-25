@@ -14,6 +14,13 @@ static void wave(const std::filesystem::path& path,unsigned rate,uint32_t mask,b
     const uint32_t size=rate*24;out.write("RIFF",4);number(60+size);out.write("WAVEfmt ",8);number(40);out.write(reinterpret_cast<const char*>(&w),40);out.write("data",4);number(size);
     for(unsigned i=0;i<rate;++i)for(unsigned c=0;c<6;++c){const float value=isolated?(i/(rate/10)==c?float(.2*sin(2*3.141592653589793*(c==3?60:300+c*100)*i/rate)):0):.04f*(c+1);out.write(reinterpret_cast<const char*>(&value),4);}
 }
+// Plain 16-bit PCM header without a speaker mask; MKV describes PCM the same way.
+static void unlabelledWave(const std::filesystem::path& path,unsigned channels,WORD tag=WAVE_FORMAT_PCM){
+    WAVEFORMATEX w{};w.wFormatTag=tag;w.nChannels=WORD(channels);w.nSamplesPerSec=48000;w.wBitsPerSample=16;w.nBlockAlign=WORD(channels*2);w.nAvgBytesPerSec=48000*w.nBlockAlign;
+    std::ofstream out(path,std::ios::binary);auto number=[&](uint32_t n){out.write(reinterpret_cast<const char*>(&n),4);};
+    const uint32_t size=w.nAvgBytesPerSec;out.write("RIFF",4);number(36+size);out.write("WAVEfmt ",8);number(16);out.write(reinterpret_cast<const char*>(&w),16);out.write("data",4);number(size);
+    for(unsigned i=0;i<48000;++i)for(unsigned c=0;c<channels;++c){const int16_t value=int16_t(1000*(c+1));out.write(reinterpret_cast<const char*>(&value),2);}
+}
 int wmain(int argc,wchar_t** argv){
     if(argc!=2)return 2;const std::filesystem::path root=argv[1];std::filesystem::create_directories(root);
     unsigned failures=0,checks=0;auto check=[&](bool ok,const char* name){++checks;if(!ok)++failures;std::cout<<name<<" pass="<<ok<<std::endl;};
@@ -56,6 +63,28 @@ int wmain(int argc,wchar_t** argv){
             }
         }
         check(ok,"six independent speaker bursts including center and LFE");
+    }
+    for(const auto format:{AudioFormat{1,0x4},{2,0x3},{3,0xb},{4,0x107},{5,0x37},{6,0x3f},{7,0x70f},{8,0x63f}}){
+        const auto path=root/(L"unlabelled-"+std::to_wstring(format.channels)+L".wav");unlabelledWave(path,format.channels);
+        AudioPipeline pipe;bool ok=pipe.open(path.wstring())&&pipe.pcmFormat()==format&&pipe.tracks().size()==1&&pipe.tracks()[0].hasLfe==((format.mask&SPEAKER_LOW_FREQUENCY)!=0);
+        double error=1;
+        if(ok){pipe.startThread(nullptr);const auto until=std::chrono::steady_clock::now()+std::chrono::seconds(3);while(pipe.bufferedMs()<500&&std::chrono::steady_clock::now()<until)Sleep(2);pipe.stopThread();
+            std::vector<float> samples(10000*format.channels);const auto n=pipe.pull(samples.data(),10000,nullptr);ok=n==10000;error=0;
+            for(size_t i=100;i<n;++i)for(unsigned c=0;c<format.channels;++c)error=std::max(error,std::abs(double(samples[i*format.channels+c])-1000.*(c+1)/32768));
+        }
+        std::cout<<"unlabelled channels="<<format.channels<<" mask="<<pipe.pcmFormat().mask<<" amplitudeError="<<error<<std::endl;
+        check(ok&&error<.0001,"PCM without speaker positions plays in the default order");
+    }
+    {
+        const auto path=root/L"unlabelled-10.wav";unlabelledWave(path,10);
+        AudioPipeline pipe;const bool opened=pipe.open(path.wstring());
+        check(!opened&&pipe.tracks().size()==1&&pipe.tracks()[0].channels==10,"more than eight channels rejected");
+    }
+    {
+        // The channel count of a compressed track is only a claim until it is decoded.
+        const auto path=root/L"unlabelled-ac3.wav";unlabelledWave(path,6,0x2000);
+        AudioPipeline pipe;const bool opened=pipe.open(path.wstring());
+        check(!opened&&pipe.tracks().size()==1&&pipe.tracks()[0].codec=="ac3"&&pipe.tracks()[0].channels==6,"undecoded compressed track keeps its unknown layout");
     }
     std::vector<float> pcm(240*6,1);float gain=0;applyPcmGain(pcm.data(),240,6,1,gain);bool equal=true;
     for(unsigned i=0;i<240;++i)for(unsigned c=1;c<6;++c)equal&=pcm[i*6+c]==pcm[i*6];
