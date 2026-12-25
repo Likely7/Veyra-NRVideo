@@ -212,7 +212,21 @@ struct ChiakiBackend::Impl {
         // Classify in memory; no upstream strings or hexdumps leave this callback.
         if(message&&(level==CHIAKI_LOG_ERROR||level==CHIAKI_LOG_WARNING)){
             const std::string_view text=message;
-            if(text.find("Takion")!=text.npos||text.find("timeout")!=text.npos)++self.transportErrors;
+            if(text.find("Takion")!=text.npos||text.find("timeout")!=text.npos){
+                ++self.transportErrors;
+                const char* kind="other-transport";
+                if(text.starts_with("Takion recv failed:"))kind="receive-failed";
+                else if(text=="Takion recv returned 0")kind="receive-empty";
+                else if(text.starts_with("Takion select failed:"))kind="select-failed";
+                else if(text.starts_with("Takion failed to send"))kind="send-failed";
+                else if(text.starts_with("Takion packet MAC mismatch"))kind="packet-authentication-failed";
+                else if(text.find("timeout")!=text.npos)kind="timeout";
+                try {
+                    const auto detail=std::format("kind={} connected={} count={}",kind,self.connected.load(),self.transportErrors.load());
+                    if(level==CHIAKI_LOG_ERROR)veyra::log::error("remoteplay-transport-event",detail);
+                    else veyra::log::warn("remoteplay-transport-event",detail);
+                }catch(...){}
+            }
             if(text.find("Video")!=text.npos||text.find("video")!=text.npos||text.find("frame")!=text.npos||text.find("FEC")!=text.npos)++self.assemblyErrors;
         }
     }
