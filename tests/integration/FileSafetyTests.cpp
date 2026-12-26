@@ -66,6 +66,21 @@ void graphTest(){
     out={};ring.drainQueue();graph.shutdown();av_frame_free(&valid);
 }
 
+// Processor cores this process keeps busy over the given time.
+double busyCores(double seconds){
+    const auto spent=[]{
+        FILETIME created,ended,kernel,user;GetProcessTimes(GetCurrentProcess(),&created,&ended,&kernel,&user);
+        const auto value=[](FILETIME t){return double((uint64_t(t.dwHighDateTime)<<32)|t.dwLowDateTime)/1e7;};
+        return value(kernel)+value(user);
+    };
+    const double before=spent();const auto begin=std::chrono::steady_clock::now();
+    while(std::chrono::duration<double>(std::chrono::steady_clock::now()-begin).count()<seconds){
+        MSG msg;while(PeekMessageW(&msg,nullptr,0,0,PM_REMOVE)){TranslateMessage(&msg);DispatchMessageW(&msg);}
+        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+    }
+    return (spent()-before)/std::chrono::duration<double>(std::chrono::steady_clock::now()-begin).count();
+}
+
 void playbackTest(const std::wstring& path,bool overload){
     SetEnvironmentVariableW(L"VEYRA_TEST_VIDEO_WORK_MS",overload?L"150":nullptr);
     HWND window=CreateWindowExW(0,L"STATIC",L"File safety regression",WS_POPUP,0,0,640,360,nullptr,nullptr,GetModuleHandleW(nullptr),nullptr);
@@ -87,6 +102,17 @@ void playbackTest(const std::wstring& path,bool overload){
     check(until([&](const auto& s){return s.seekPresented==request&&s.position>=1.9;}),"paused tail seek presents requested frame");
     player.pause(false);
     check(until([](const auto& s){return s.transport==engine::TransportState::Ended;}),"resume after paused tail seek reaches EOS");
+    // The far right of the slider is the duration, where no picture is left.
+    for(const double target:{player.snapshot().duration,1000.0}){
+        player.pause(true);player.seek(1.0);const auto back=player.snapshot().seekRequested;
+        check(until([&](const auto& s){return s.seekPresented==back;}),"paused seek away from the end");
+        player.seek(target);const auto last=player.snapshot().seekRequested;
+        check(until([&](const auto& s){return s.seekPresented==last&&s.position>=1.9;}),"paused seek past the end presents the last frame");
+        const double busy=busyCores(1.0);std::cout<<"paused past the end: busy cores="<<busy<<'\n';
+        check(busy<.5,"paused past the end rests");
+    }
+    player.pause(false);
+    check(until([](const auto& s){return s.transport==engine::TransportState::Ended;}),"resume from the last frame reaches EOS");
     player.stop();check(until([&](const auto&){return player.idle();}),"playback worker closes");DestroyWindow(window);
     SetEnvironmentVariableW(L"VEYRA_TEST_VIDEO_WORK_MS",nullptr);
 }

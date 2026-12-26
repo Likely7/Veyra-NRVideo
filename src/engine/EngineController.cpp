@@ -1939,6 +1939,8 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
             Clock::time_point seekDemuxDone{};
             Clock::time_point seekStarted{};
             uint64_t seekDecoded=0;
+            // A paused jump past the last picture moves on to that picture, once per request.
+            double lastDiscardedMs=-1,lastPictureSeek=-1;bool lastPictureTried=false;
             bool fileAwaitingVideo=true,fileAudioAlignPending=true,fileInputEnded=false;double lastFilePresentedMs=0,lastFilePresentLateness=0;
             TimingWindow presentEntryDeviation,presentReturnDeviation;
             // Network sources and files on a server share ONE connection between picture and sound:
@@ -4102,7 +4104,9 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                     playbackRate=requestedPlaybackRate_.load();audioPipe.setPlaybackRate(playbackRate);
                     playbackSpeedLastWall={};cadence.reset();deblurTimingAt={};
                 }
-                double seek;{std::lock_guard lock(mutex_);seek=seekSeconds_.exchange(-1);if(seek>=0)activeSeekId=snapshot_.seekRequested;}
+                double seek;{std::lock_guard lock(mutex_);seek=seekSeconds_.exchange(-1);if(seek>=0){activeSeekId=snapshot_.seekRequested;lastPictureTried=false;}}
+                if(seek<0&&lastPictureSeek>=0){seek=lastPictureSeek;lastPictureTried=true;}
+                lastPictureSeek=-1;
                 if (const auto session=source.sharedSession();session&&session->timeshiftEnabled()) {
                     const bool evicted=!paused_&&session->takeTimeshiftOverrun();
                     if (seek>=0||evicted) {
@@ -4115,7 +4119,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                     }
                 }
                 if(seek>=0&&!isImage&&!isCapture){
-                    seekStarted=Clock::now();seekDecoded=0;
+                    seekStarted=Clock::now();seekDecoded=0;lastDiscardedMs=-1;
                     holdFileAudio();fileAudioAlignPending=true;
                     drainLivePresentation();
                     if(!ring.drainQueue()){status(L"跳转失败",true);break;}
@@ -4412,7 +4416,15 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                         while(liveScheduler&&liveScheduler->occupancy()&&!stop_&&(!paused_||seekPreviewPending)&&!liveScheduler->failed()){const auto idleStart=Clock::now();advanceLive();if(liveScheduler->occupancy())waitLive();loopTrace.excludeIdle(Clock::now()-idleStart);}
                         if(stop_)break;
                         if(liveScheduler&&liveScheduler->failed()){status(L"视频尾帧呈现失败，请查看诊断",true);break;}
-                        if(paused_)continue;
+                        if(paused_){
+                            // Every picture was before the target. Without a picture the pause could not
+                            // rest and would read the end of the file again and again.
+                            if(seekPreviewPending){
+                                if(lastDiscardedMs>=0&&!lastPictureTried)lastPictureSeek=lastDiscardedMs/1000;
+                                else{seekPreviewPending=false;idleWake_.waitFor(std::chrono::milliseconds(50));}
+                            }
+                            continue;
+                        }
                         collectTimings();seekPreviewPending=false;status(L"视频已播放完毕");paused_=true;
                         publishWaitingProgress(true);{std::lock_guard lock(mutex_);snapshot_.transport=TransportState::Ended;}
                         continue;
@@ -4879,7 +4891,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                 double pts=isImage?0:pkt.pts.toDouble()*1000;
                 if(isCapture&&frames==0){anchor=Clock::now();anchorMs=pts;}
                 if(seekPreviewPending)++seekDecoded;
-                if(pts+0.1<discardBefore){traceSourceSkip(pkt,"SeekDiscard",options.settings.revision);continue;}
+                if(pts+0.1<discardBefore){lastDiscardedMs=pts;traceSourceSkip(pkt,"SeekDiscard",options.settings.revision);continue;}
                 auto retainCandidate=[&](){
                     if(frame==cachedFrame)return true;
                     AVFrame* owned=av_frame_clone(frame);
