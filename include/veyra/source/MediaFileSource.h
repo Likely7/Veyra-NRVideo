@@ -180,7 +180,7 @@ private:
     SourceReadStatus readBase(pipeline::FramePacket& out, const AVFrame** decodedFrame);
     void drainElFrames();
     void closeEnhancementLayer();
-    bool deinterlaceEnabled_=true,filterDraining_=false;
+    bool deinterlaceEnabled_=true,deinterlaceGpuBwdif_=false,filterDraining_=false;
     // Field-coded H.264 (#362): FFmpeg flags its pictures bottom field first
     // whatever the stream sends. A parser notes which field each pair starts
     // with; a decoded picture keeps the PTS of its first field's packet.

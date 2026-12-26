@@ -5,6 +5,9 @@
 struct AVFrame;
 namespace veyra::media {
 struct HardwareSurfaceView;
+// How hardware decoded pictures are deinterlaced: by the graphics driver's video
+// processor, or by our own BWDIF pass, which does not depend on the driver.
+enum class GpuDeinterlace { Driver, Bwdif };
 // Optional LGPL FFmpeg filter module. GPU surfaces stay on GPU; software
 // decoded frames use bwdif. Sources own demux/decode/PTS and seek resets.
 class FFmpegDeinterlacer {
@@ -13,7 +16,7 @@ public:
     FFmpegDeinterlacer();
     ~FFmpegDeinterlacer();
     // topFieldFirst: the order of the first picture (see push).
-    bool open(const AVFrame*,const HardwareSurfaceView*,int tbNum,int tbDen,int fpsNum,int fpsDen,std::optional<bool> topFieldFirst={});
+    bool open(const AVFrame*,const HardwareSurfaceView*,int tbNum,int tbDen,int fpsNum,int fpsDen,std::optional<bool> topFieldFirst={},GpuDeinterlace gpu=GpuDeinterlace::Driver);
     // topFieldFirst: deinterlace this picture in this order, whatever its flag says.
     int push(const AVFrame*,const HardwareSurfaceView* = nullptr,std::optional<bool> topFieldFirst={});
     int receive(const AVFrame**);

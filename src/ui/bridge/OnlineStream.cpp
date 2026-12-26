@@ -1369,6 +1369,7 @@ bool QmlPlayerBridge::openResolvedOnlineStream(
     options.softwareDecode = i.prefString("decode") == QLatin1String("software");
     options.hardwareDecodeOnly = i.prefString("decode") == QLatin1String("hardware");
     options.deinterlace = deinterlaceAvailable() && i.prefBool("deinterlace", true);
+    options.deinterlaceGpuBwdif = i.prefBool("deinterlaceGpuBwdif", false);
     options.network.level = media::networkBufferLevelFromId(i.prefString("networkBuffer").toStdString());
     options.network.startupPrebufferSeconds = i.prefs.value(QStringLiteral("networkPrebuffer"), -1).toInt();
     options.network.autoReconnect = i.prefBool("networkAutoReconnect", true);

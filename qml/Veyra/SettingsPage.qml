@@ -520,8 +520,17 @@ VPage {
                         }
                         VRow {
                             label: qsTr("自动去隔行")
-                            hint: veyra.deinterlaceAvailable ? qsTr("只处理标记为隔行的视频，优先使用 GPU；软解使用兼容算法。下次打开视频生效。") : qsTr("当前软件包未包含去隔行组件")
-                            VSwitch { enabled: veyra.deinterlaceAvailable; checked: veyra.preferences.deinterlace !== false; onToggled: checked => veyra.setPreference("deinterlace",checked) }
+                            hint: veyra.deinterlaceAvailable ? qsTr("只处理标记为隔行的视频；硬解时文字或边缘破碎、闪烁可选 BWDIF。下次打开视频生效。") : qsTr("当前软件包未包含去隔行组件")
+                            VSeg {
+                                objectName: "set-deinterlace"
+                                enabled: veyra.deinterlaceAvailable
+                                options: [{ id: "off", label: qsTr("关闭", "off") }, { id: "auto", label: qsTr("自动") }, { id: "bwdif", label: "BWDIF" }]
+                                current: veyra.preferences.deinterlace === false ? "off" : veyra.preferences.deinterlaceGpuBwdif === true ? "bwdif" : "auto"
+                                onPicked: id => {
+                                    veyra.setPreference("deinterlace", id !== "off")
+                                    if (id !== "off") veyra.setPreference("deinterlaceGpuBwdif", id === "bwdif")
+                                }
+                            }
                         }
                         // Network / server playback (#48). Read when a source opens.
                         VRow {

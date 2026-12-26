@@ -1,4 +1,5 @@
 #include "veyra/media/FFmpegDeinterlacer.h"
+#include "veyra/media/D3D12Bwdif.h"
 #include "veyra/media/FFmpegVideoDecoder.h"
 #include "veyra/Log.h"
 #include <windows.h>
@@ -151,6 +152,7 @@ struct FFmpegDeinterlacer::Impl {
     int visibleHeight=0, extendedHeight=0;
     AVFrame* lastInput=nullptr;
     bool discardWarmup=false, draining=false;
+    std::unique_ptr<D3D12Bwdif> gpuBwdif;   // replaces the filter graph
     AVFrame* input(const AVFrame* frame,const HardwareSurfaceView* surface,std::optional<bool> topFieldFirst){
         if(!frame)return nullptr;
         auto* copy=av_frame_clone(frame);
@@ -203,11 +205,32 @@ bool FFmpegDeinterlacer::available(){
 }
 FFmpegDeinterlacer::FFmpegDeinterlacer():impl_(std::make_unique<Impl>()){}
 FFmpegDeinterlacer::~FFmpegDeinterlacer(){close();}
-bool FFmpegDeinterlacer::open(const AVFrame* frame,const HardwareSurfaceView* surface,int num,int den,int fpsNum,int fpsDen,std::optional<bool> topFieldFirst){
+bool FFmpegDeinterlacer::open(const AVFrame* frame,const HardwareSurfaceView* surface,int num,int den,int fpsNum,int fpsDen,std::optional<bool> topFieldFirst,GpuDeinterlace gpu){
     close();
 #ifdef VEYRA_HAS_AVFILTER_HEADERS
     auto& a=api();auto& i=*impl_;
     if(!a.ready||!frame||num<=0||den<=0)return false;
+    const auto opened=[&]{
+        i.inputTimeBase={num,den};i.inputRate={fpsNum,fpsDen};
+        const bool flagged=(frame->flags&AV_FRAME_FLAG_TOP_FIELD_FIRST)!=0;
+        log::info("deinterlace",std::format("method={} fieldRate=true inputFps={}/{} outputTimeBase={}/{} topFieldFirst={} gpuPixelReadbacks=0",
+            i.path,fpsNum,fpsDen,i.num,i.den,flagged==topFieldFirst.value_or(flagged)?(flagged?"flag":"no"):flagged?"forced-no":"forced"));
+        return true;
+    };
+    if(gpu==GpuDeinterlace::Bwdif&&(frame->format==AV_PIX_FMT_D3D11||frame->format==AV_PIX_FMT_D3D12)){
+        auto* first=i.input(frame,surface,topFieldFirst);
+        i.output=av_frame_alloc();
+        i.gpuBwdif=std::make_unique<D3D12Bwdif>();
+        const bool ready=first&&i.output&&i.gpuBwdif->open(first);
+        av_frame_free(&first);
+        if(ready){
+            av_reduce(&i.num,&i.den,num,int64_t(den)*2,INT_MAX);   // one picture per field
+            i.path="d3d12-bwdif";
+            return opened();
+        }
+        log::warn("deinterlace","GPU BWDIF is not available for this video; using the driver's method");
+        close();
+    }
     if (frame->format==AV_PIX_FMT_D3D11 && surface && supportsEdgeExtension(*frame,*surface,fpsNum,fpsDen,topFieldFirst)) {
         i.visibleHeight=frame->height;
         i.extendedHeight=int(surface->edgeExtendedHeight);
@@ -246,22 +269,18 @@ bool FFmpegDeinterlacer::open(const AVFrame* frame,const HardwareSurfaceView* su
     if(result<0){log::error("deinterlace",std::format("filter configuration failed method={} code={}",name,result));close();return false;}
     i.output=av_frame_alloc();if(!i.output){close();return false;}
     const auto tb=a.av_buffersink_get_time_base(i.sink);i.num=tb.num;i.den=tb.den;i.path=hardware?"d3d12-video-processor":"bwdif-software";
-    i.inputTimeBase={num,den};i.inputRate={fpsNum,fpsDen};
     if (i.extendedHeight) {
         log::info("deinterlace",std::format("replicating bottom edge for NVIDIA NV12 video processing: {} to {} rows",
             i.visibleHeight,i.extendedHeight));
     }
-    const bool flagged=(frame->flags&AV_FRAME_FLAG_TOP_FIELD_FIRST)!=0;
-    log::info("deinterlace",std::format("method={} fieldRate=true inputFps={}/{} outputTimeBase={}/{} topFieldFirst={} gpuPixelReadbacks=0",
-        i.path,fpsNum,fpsDen,i.num,i.den,flagged==topFieldFirst.value_or(flagged)?(flagged?"flag":"no"):flagged?"forced-no":"forced"));
-    return true;
+    return opened();
 #else
     return false;
 #endif
 }
 int FFmpegDeinterlacer::push(const AVFrame* frame,const HardwareSurfaceView* surface,std::optional<bool> topFieldFirst){
 #ifdef VEYRA_HAS_AVFILTER_HEADERS
-    auto& i=*impl_;if(!i.source)return AVERROR(EINVAL);
+    auto& i=*impl_;if(!i.source&&!i.gpuBwdif)return AVERROR(EINVAL);
     if (frame && i.extendedHeight && (!surface || surface->edgeExtendedHeight!=uint32_t(i.extendedHeight))) {
         return AVERROR_INVALIDDATA;
     }
@@ -281,7 +300,7 @@ int FFmpegDeinterlacer::push(const AVFrame* frame,const HardwareSurfaceView* sur
         if(flush<0)return flush;
         i.draining=true;
     }
-    const int result=api().av_buffersrc_add_frame_flags(i.source,input,AV_BUFFERSRC_FLAG_KEEP_REF);
+    const int result=i.gpuBwdif?i.gpuBwdif->push(input):api().av_buffersrc_add_frame_flags(i.source,input,AV_BUFFERSRC_FLAG_KEEP_REF);
     if(result>=0&&input){
         i.clocks.push_back(clock);
         if(i.extendedHeight){
@@ -301,7 +320,7 @@ int FFmpegDeinterlacer::receive(const AVFrame** frame){
     auto& i=*impl_;if(!i.output)return AVERROR(EINVAL);
     av_frame_unref(i.output);
     if(i.draining&&i.clocks.empty())return AVERROR_EOF;
-    int result=api().av_buffersink_get_frame(i.sink,i.output);
+    int result=i.gpuBwdif?i.gpuBwdif->receive(i.output):api().av_buffersink_get_frame(i.sink,i.output);
     if(result>=0&&i.discardWarmup){
         i.discardWarmup=false;
         av_frame_unref(i.output);
@@ -371,7 +390,7 @@ bool FFmpegDeinterlacer::usesExtendedEdge() const {
 const std::string& FFmpegDeinterlacer::path()const{return impl_->path;}
 void FFmpegDeinterlacer::close(){
 #ifdef VEYRA_HAS_AVFILTER_HEADERS
-    auto& i=*impl_;av_frame_free(&i.output);
+    auto& i=*impl_;av_frame_free(&i.output);i.gpuBwdif.reset();
     av_frame_free(&i.lastInput);i.discardWarmup=i.draining=false;
     if(i.graph)api().avfilter_graph_free(&i.graph);
     av_buffer_unref(&i.bridgeFrames);i.source=i.sink=nullptr;
