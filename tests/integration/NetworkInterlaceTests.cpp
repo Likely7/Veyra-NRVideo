@@ -8,9 +8,11 @@
 #include "veyra/media/FFmpegDeinterlacer.h"
 #include <chrono>
 #include <thread>
+#include <algorithm>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
+#include <string_view>
 #include <cmath>
 #include <array>
 #include <d3d12sdklayers.h>
@@ -26,10 +28,10 @@ bool readGpuPlane(gfx::D3D12DeviceContext& device,gfx::CommandSlotRing& ring,con
     const auto* native=reinterpret_cast<const AVD3D12VAFrame*>(frame->data[0]);
     if(!native||!native->texture)return false;
     const auto desc=native->texture->GetDesc();
-    if(desc.Format!=DXGI_FORMAT_NV12||plane>1||frame->width<=0||frame->height<=0||
+    if((desc.Format!=DXGI_FORMAT_NV12&&desc.Format!=DXGI_FORMAT_P010)||plane>1||frame->width<=0||frame->height<=0||
        (plane==1&&(frame->width%2||frame->height%2)))return false;
     const unsigned subresource=native->subresource_index+plane*desc.MipLevels*desc.DepthOrArraySize;
-    const unsigned widthBytes=frame->width;
+    const unsigned widthBytes=frame->width*(desc.Format==DXGI_FORMAT_P010?2:1);
     const unsigned height=plane?frame->height/2:frame->height;
     if(native->sync_ctx.fence&&FAILED(device.directQueue()->Wait(native->sync_ctx.fence,native->sync_ctx.fence_value)))return false;
     D3D12_PLACED_SUBRESOURCE_FOOTPRINT footprint{};UINT64 bytes=0;
@@ -59,8 +61,9 @@ bool readLuma(gfx::D3D12DeviceContext& device,gfx::CommandSlotRing& ring,const A
     if(!readGpuPlane(device,ring,frame,0,pixels))return false;
     output->format=AV_PIX_FMT_GRAY8;output->width=frame->width;output->height=frame->height;
     if(av_frame_get_buffer(output,32)<0)return false;
-    for(int y=0;y<frame->height;++y)
-        std::memcpy(output->data[0]+ptrdiff_t(y)*output->linesize[0],pixels.data()+size_t(y)*frame->width,frame->width);
+    const size_t step=pixels.size()/(size_t(frame->width)*frame->height); // 2 for P010, whose second byte holds the high bits
+    for(int y=0;y<frame->height;++y)for(int x=0;x<frame->width;++x)
+        output->data[0][ptrdiff_t(y)*output->linesize[0]+x]=pixels[(size_t(y)*frame->width+x)*step+step-1];
     return true;
 }
 struct EdgeColor {
@@ -81,7 +84,8 @@ bool inspectEdgeColor(gfx::D3D12DeviceContext& device,gfx::CommandSlotRing& ring
     if(format==AV_PIX_FMT_D3D12){
         format=AV_PIX_FMT_NV12;
         for(unsigned plane=0;plane<2;++plane){
-            if(!readGpuPlane(device,ring,decoded,plane,storage[plane]))return false;
+            if(!readGpuPlane(device,ring,decoded,plane,storage[plane])||
+               storage[plane].size()!=size_t(decoded->width)*decoded->height/(plane+1))return false; // NV12 only
             data[plane]=storage[plane].data();stride[plane]=decoded->width;
         }
     }else{
@@ -114,6 +118,136 @@ bool inspectEdgeColor(gfx::D3D12DeviceContext& device,gfx::CommandSlotRing& ring
     ++stats.samples;
     return true;
 }
+unsigned gpuValidationErrors(ID3D12Device* device){
+    Microsoft::WRL::ComPtr<ID3D12InfoQueue> queue;
+    if(!device||FAILED(device->QueryInterface(IID_PPV_ARGS(&queue))))return 0;
+    unsigned errors=0;
+    for(UINT64 n=0;n<queue->GetNumStoredMessages();++n){
+        SIZE_T size=0;queue->GetMessage(n,nullptr,&size);std::vector<uint8_t> bytes(size);
+        auto* message=reinterpret_cast<D3D12_MESSAGE*>(bytes.data());
+        if(SUCCEEDED(queue->GetMessage(n,message,&size))&&message->Severity<=D3D12_MESSAGE_SEVERITY_ERROR){
+            ++errors;std::cout<<"GPU_VALIDATION "<<message->pDescription<<std::endl;
+        }
+    }
+    return errors;
+}
+// #722: the GPU pass is a port of FFmpeg's bwdif, so every sample of every field
+// must equal the software filter's. Still, moving and noisy parts reach all of its
+// branches. Results are read back only at the end, so that the passes overlap.
+int gpuBwdifMatchesSoftware(){
+    gfx::D3D12DeviceContext device;Status status=Status::Ok;gfx::CommandSlotRing readback;
+    gfx::DeviceContextDesc options;options.enableDebugLayer=true;
+    if(!device.initialize(options,status)||
+       !readback.initialize(device.device(),device.directQueue(),device.fence(),device.fenceEvent(),4,status))return 3;
+    AVBufferRef* hardware=av_hwdevice_ctx_alloc(AV_HWDEVICE_TYPE_D3D12VA);
+    if(!hardware)return 3;
+    auto* native=static_cast<AVD3D12VADeviceContext*>(reinterpret_cast<AVHWDeviceContext*>(hardware->data)->hwctx);
+    native->device=device.device();native->device->AddRef();
+    if(av_hwdevice_ctx_init(hardware)<0)return 3;
+    const auto release=[](AVFrame* f){av_frame_free(&f);};
+    using Frame=std::unique_ptr<AVFrame,decltype(release)>;
+    // 1080 lines have 540 chroma lines; 56 and 28 leave the same remainders of 8.
+    constexpr int width=96,height=56;
+    // Interlaced and progressive pictures: all but one interlaced, a single picture,
+    // a progressive start, and single interlaced pictures far apart.
+    const std::string_view streams[]{"IIIIIIPIIIII","I","PPIII","PPIPPPIPPPIPPPIPPPP"};
+    bool passed=true;
+    for(const bool tenBit:{false,true})for(const bool topFirst:{true,false})for(const auto stream:streams){
+        const int pictures=int(stream.size());
+        AVBufferRef* pool=av_hwframe_ctx_alloc(hardware);
+        auto* poolContext=pool?reinterpret_cast<AVHWFramesContext*>(pool->data):nullptr;
+        if(!poolContext)return 3;
+        poolContext->format=AV_PIX_FMT_D3D12;poolContext->sw_format=tenBit?AV_PIX_FMT_P010:AV_PIX_FMT_NV12;
+        poolContext->width=width;poolContext->height=height;
+        bool ok=av_hwframe_ctx_init(pool)>=0;
+        const int bytes=tenBit?2:1,top=tenBit?1023:255;
+        media::FFmpegDeinterlacer software,gpu;
+        unsigned outputs=0,different=0,worst=0,noise=12345;int held=0;
+        std::vector<std::pair<Frame,Frame>> results;
+        const auto collect=[&]{
+            for(;;){
+                const AVFrame *expected=nullptr,*actual=nullptr;
+                const int a=software.receive(&expected),b=gpu.receive(&actual);
+                if(a<0||b<0){ok=ok&&a==b;return;}
+                results.emplace_back(Frame(av_frame_clone(expected),release),Frame(av_frame_clone(actual),release));
+            }
+        };
+        const auto compare=[&]{
+            for(const auto& [expected,actual]:results){
+                ok=ok&&expected->pts==actual->pts&&expected->duration==actual->duration&&
+                    actual->width==width&&actual->height==height&&!(actual->flags&AV_FRAME_FLAG_INTERLACED);
+                std::vector<uint8_t> planes[2];
+                if(!ok||!readGpuPlane(device,readback,actual.get(),0,planes[0])||!readGpuPlane(device,readback,actual.get(),1,planes[1])){ok=false;return;}
+                const auto sample=[&](const uint8_t* p){return bytes==2?unsigned(p[0]|p[1]<<8):unsigned(*p);};
+                for(int component=0;component<3;++component){
+                    const int w=component?width/2:width,h=component?height/2:height;
+                    for(int y=0;y<h;++y)for(int x=0;x<w;++x){
+                        const unsigned want=sample(expected->data[component]+ptrdiff_t(y)*expected->linesize[component]+x*bytes);
+                        const int column=component?2*x+component-1:x;
+                        const unsigned got=sample(planes[component?1:0].data()+(size_t(y)*width+column)*bytes)>>(tenBit?6:0);
+                        if(want!=got){++different;worst=std::max(worst,want>got?want-got:got-want);}
+                    }
+                }
+                ++outputs;
+            }
+            results.clear();
+        };
+        std::vector<std::pair<Frame,Frame>> inputs;   // the same picture for either filter
+        for(int n=0;ok&&n<pictures;++n){
+            Frame planar(av_frame_alloc(),release),packed(av_frame_alloc(),release),uploaded(av_frame_alloc(),release);
+            planar->format=tenBit?AV_PIX_FMT_YUV420P10:AV_PIX_FMT_YUV420P;packed->format=poolContext->sw_format;
+            planar->width=packed->width=width;planar->height=packed->height=height;
+            ok=av_frame_get_buffer(planar.get(),32)>=0&&av_frame_get_buffer(packed.get(),32)>=0;
+            for(int component=0;ok&&component<3;++component){
+                const int w=component?width/2:width,h=component?height/2:height;
+                for(int y=0;y<h;++y)for(int x=0;x<w;++x){
+                    const int field=2*n+((y&1)==(topFirst?1:0));
+                    noise=noise*1103515245u+12345u;
+                    int value=(x*7+y*13)%(top+1);                                               // still
+                    if(x>=w/4)value=((x+field*3+component*5)/6+(y/5))%2?top*9/10:top/12;        // moving edges
+                    if(x>=w/2)value=int(top/2+top/3*std::sin((x+field)*.35+y*.6));              // moving slope
+                    if(x>=w*3/4)value=int((noise>>16)%unsigned(top+1));                         // noise
+                    auto* a=planar->data[component]+ptrdiff_t(y)*planar->linesize[component]+x*bytes;
+                    auto* b=component?packed->data[1]+ptrdiff_t(y)*packed->linesize[1]+(2*x+component-1)*bytes
+                                     :packed->data[0]+ptrdiff_t(y)*packed->linesize[0]+x*bytes;
+                    if(bytes==2){
+                        a[0]=uint8_t(value);a[1]=uint8_t(value>>8);
+                        b[0]=uint8_t(value<<6);b[1]=uint8_t(value>>2);
+                    }else *a=*b=uint8_t(value);
+                }
+            }
+            ok=ok&&av_hwframe_get_buffer(pool,uploaded.get(),0)>=0&&av_hwframe_transfer_data(uploaded.get(),packed.get(),0)>=0;
+            for(auto* frame:{planar.get(),uploaded.get()}){
+                frame->pts=3600*n;frame->duration=3600;
+                frame->flags=stream[n]=='P'?0:AV_FRAME_FLAG_INTERLACED|(topFirst?AV_FRAME_FLAG_TOP_FIELD_FIRST:0);
+            }
+            inputs.emplace_back(std::move(planar),std::move(uploaded));
+        }
+        // FFmpeg's upload has validation messages of its own; count only the filter's.
+        Microsoft::WRL::ComPtr<ID3D12InfoQueue> messages;
+        if(SUCCEEDED(device.device()->QueryInterface(IID_PPV_ARGS(&messages))))messages->ClearStoredMessages();
+        ok=ok&&software.open(inputs[0].first.get(),nullptr,1,90000,25,1)&&
+            gpu.open(inputs[0].second.get(),nullptr,1,90000,25,1,{},media::GpuDeinterlace::Bwdif)&&gpu.path()=="d3d12-bwdif";
+        for(int n=0;ok&&n<pictures;++n){
+            if(n==pictures-1){compare();std::this_thread::sleep_for(std::chrono::milliseconds(20));}
+            ok=ok&&software.push(inputs[n].first.get())>=0&&gpu.push(inputs[n].second.get())>=0;
+            if(ok)collect();
+        }
+        // With all earlier passes finished, only the neighbours in time may still hold
+        // a picture: the hardware decoder has a fixed number of them.
+        for(const auto& input:inputs)held+=av_buffer_get_ref_count(input.second->buf[0])>1;
+        ok=ok&&held<=4;
+        ok=ok&&software.push(nullptr)>=0&&gpu.push(nullptr)>=0;
+        if(ok){collect();compare();}
+        std::cout<<"GPU BWDIF "<<(tenBit?"P010":"NV12")<<(topFirst?" top":" bottom")<<" first "<<stream<<": outputs="<<outputs<<" held="<<held
+                 <<" differentSamples="<<different<<" largestDifference="<<worst<<" ok="<<ok<<'\n';
+        passed=passed&&ok&&!different&&outputs==unsigned(pictures+std::ranges::count(stream,'I'))&&!gpuValidationErrors(device.device());
+        inputs.clear();
+        av_buffer_unref(&pool);
+    }
+    av_buffer_unref(&hardware);
+    return passed?0:1;
+}
 int enginePlayback(const wchar_t* path,const wchar_t* directory,const wchar_t* effects){
     CoInitializeEx(nullptr,COINIT_MULTITHREADED);
     const std::filesystem::path out=directory;std::filesystem::create_directories(out);
@@ -124,12 +258,14 @@ int enginePlayback(const wchar_t* path,const wchar_t* directory,const wchar_t* e
     engine::PlayerOptions options;options.nr=std::wstring_view(effects)==L"nr-xess";options.fg=options.nr;options.fgMultiplier=2;
     options.settings.nrRuntime=engine::NrRuntime::NvidiaOriginal;options.settings.nrPolicy=pipeline::NrSizePolicy::Realtime;
     options.settings.frameGenerationBackend=engine::FrameGenerationBackend::XeSS;
+    options.deinterlaceGpuBwdif=std::wstring_view(effects)==L"bwdif";
     player.open(window,path,options);
     auto deadline=std::chrono::steady_clock::now()+std::chrono::seconds(35);
-    uint64_t frames=0,generated=0;bool audio=false,failed=false,nr=false,fg=false,playing=false;
+    uint64_t frames=0,generated=0;bool audio=false,failed=false,nr=false,fg=false,playing=false,gpuBwdif=false;
     while(std::chrono::steady_clock::now()<deadline){
         MSG msg;while(PeekMessageW(&msg,nullptr,0,0,PM_REMOVE)){TranslateMessage(&msg);DispatchMessageW(&msg);}
         const auto s=player.snapshot();failed|=s.failed;audio|=s.audioAvailable;nr|=s.nrActive;fg|=s.fgActive;
+        gpuBwdif|=s.sourceNotice.find(L"GPU BWDIF")!=std::wstring::npos;
         frames=std::max(frames,s.metrics.flow.counters.realPresented);generated=std::max({generated,s.metrics.flow.counters.generatedPresented,s.metrics.flow.counters.xessSdkGenerated});
         playing|=s.transport==engine::TransportState::Playing;
         if(failed||s.transport==engine::TransportState::Ended||frames>=100)break;
@@ -138,10 +274,11 @@ int enginePlayback(const wchar_t* path,const wchar_t* directory,const wchar_t* e
     const auto stopAt=std::chrono::steady_clock::now();player.stop();
     const auto stopMs=std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-stopAt).count();
     DestroyWindow(window);
-    std::cout<<"ENGINE frames="<<frames<<" generated="<<generated<<" audio="<<audio<<" nr="<<nr<<" fg="<<fg<<" failed="<<failed<<" playing="<<playing<<" stopMs="<<stopMs<<std::endl;
-    return !failed&&playing&&frames>10&&stopMs<2500&&(!options.nr||(nr&&fg&&generated>0))?0:1;
+    std::cout<<"ENGINE frames="<<frames<<" generated="<<generated<<" audio="<<audio<<" nr="<<nr<<" fg="<<fg<<" gpuBwdif="<<gpuBwdif<<" failed="<<failed<<" playing="<<playing<<" stopMs="<<stopMs<<std::endl;
+    return !failed&&playing&&frames>10&&stopMs<2500&&(!options.nr||(nr&&fg&&generated>0))&&gpuBwdif==options.deinterlaceGpuBwdif?0:1;
 }
 int wmain(int argc,wchar_t** argv){
+    if(argc==2&&std::wstring_view(argv[1])==L"--gpu-bwdif")return gpuBwdifMatchesSoftware();
     if(argc==2&&std::wstring_view(argv[1])==L"--field-duration"){
         media::FFmpegDeinterlacer filter;
         AVFrame* input=av_frame_alloc();
@@ -226,7 +363,8 @@ int wmain(int argc,wchar_t** argv){
         std::cout<<"CANCEL opened="<<opened<<" milliseconds="<<ms<<std::endl;return !opened&&ms<2500?0:1;
     }
     if(argc<7)return 2;
-    desc.preferHardwareDecode=std::wstring_view(argv[2])==L"hardware";
+    desc.deinterlaceGpuBwdif=std::wstring_view(argv[2])==L"hardware-bwdif";
+    desc.preferHardwareDecode=desc.deinterlaceGpuBwdif||std::wstring_view(argv[2])==L"hardware";
     desc.requireHardwareDecode=desc.preferHardwareDecode;
     desc.deinterlace=std::wstring_view(argv[3])==L"on";
     const int expected=_wtoi(argv[4]);const double fps=_wtof(argv[5]);
@@ -350,20 +488,10 @@ int wmain(int argc,wchar_t** argv){
             check(correct,"bottom luma and chroma match the constant-color fixture");
         }
         std::cout<<"RESULT pass="<<pass<<" count="<<count<<" first="<<first<<" last="<<last<<" comb="<<(pixelSamples?comb/pixelSamples:-1)<<" networkClockChanges="<<networkClockChanges<<" pixelSamples="<<pixelSamples<<" deinterlace="<<input.info().deinterlacePath<<" hardware="<<input.info().hardwareDecodeActive<<" failures="<<failures<<std::endl;
+        if(desc.deinterlaceGpuBwdif&&desc.deinterlace)check(input.info().deinterlacePath=="d3d12-bwdif","deinterlaced by the GPU BWDIF pass");
         if(result==source::SourceReadStatus::Error)std::wcerr<<input.errorMessage()<<std::endl;
     }
     input.close();
-    if(device.device()){
-        Microsoft::WRL::ComPtr<ID3D12InfoQueue> queue;
-        if(SUCCEEDED(device.device()->QueryInterface(IID_PPV_ARGS(&queue)))){
-            for(UINT64 n=0;n<queue->GetNumStoredMessages();++n){
-                SIZE_T size=0;queue->GetMessage(n,nullptr,&size);std::vector<uint8_t> bytes(size);
-                auto* message=reinterpret_cast<D3D12_MESSAGE*>(bytes.data());
-                if(SUCCEEDED(queue->GetMessage(n,message,&size))&&message->Severity<=D3D12_MESSAGE_SEVERITY_ERROR){
-                    ++failures;std::cout<<"GPU_VALIDATION "<<message->pDescription<<std::endl;
-                }
-            }
-        }
-    }
+    failures+=int(gpuValidationErrors(device.device()));
     return failures?1:0;
 }

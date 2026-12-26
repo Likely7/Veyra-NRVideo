@@ -22054,19 +22054,19 @@
    "pl": "Rozjaśniane są tylko cienie poniżej tego poziomu"
   },
   {
-   "zh": "只处理标记为隔行的视频，优先使用 GPU；软解使用兼容算法。下次打开视频生效。",
+   "zh": "只处理标记为隔行的视频；硬解时文字或边缘破碎、闪烁可选 BWDIF。下次打开视频生效。",
    "src": "qml/SettingsPage.qml",
-   "zh-TW": "只處理標記為隔行的影片，優先使用 GPU；軟解使用相容演算法。下次開啟影片生效。",
-   "en": "Processes only video marked as interlaced, using the GPU when decoding on hardware. Software decoding uses a compatible filter. Applies when you next open a video.",
-   "ja": "インターレースと記録された動画のみ処理します。ハードウェアデコード時は GPU、ソフトウェアデコード時は互換フィルターを使用します。次に動画を開くと適用されます。",
-   "ko": "하드웨어 디코딩 시 인터레이스로 표시된 영상만 GPU로 처리합니다. 소프트웨어 디코딩은 호환 필터를 사용합니다. 다음에 영상을 열 때 적용됩니다.",
-   "es": "Procesa sólo video marcado como interlazado, utilizando el GPU al decodificar en hardware. Decodificación de software utiliza un filtro compatible. Se aplica cuando se abre un video.",
-   "fr": "Processus vidéo uniquement marqué comme entrelacé, en utilisant le GPU lors du décodage sur le matériel. Le décodage logiciel utilise un filtre compatible. Applique quand vous ouvrez ensuite une vidéo.",
-   "de": "Verarbeitet nur Videos, die als interlaced markiert sind, wobei die GPU beim Decodieren auf Hardware verwendet wird. Die Software-Dekodierung verwendet einen kompatiblen Filter. Gilt, wenn Sie das nächste Mal ein Video öffnen.",
-   "pt-BR": "Processa apenas vídeo marcado como entrelaçado, usando o GPU ao decodificar no hardware. A decodificação de software usa um filtro compatível. Aplica-se quando você abrir um vídeo.",
-   "ru": "Обрабатывает только видео, помеченное как переплетенное, используя GPU при декодировании на аппаратном обеспечении. Программное декодирование использует совместимый фильтр. Применяется при следующем открытии видео.",
-   "tr": "Yalnızca taramalı olarak işaretlenmiş videoyu işler; donanımsal çözmede GPU kullanır. Yazılımla çözme uyumlu bir filtre kullanır. Bir sonraki video açılışında uygulanır.",
-   "pl": "Przetwarza tylko wideo oznaczone jako z przeplotem, używając GPU przy dekodowaniu sprzętowym. Dekodowanie programowe używa filtra zgodnego. Zacznie obowiązywać przy następnym otwarciu wideo."
+   "zh-TW": "只處理標記為隔行的影片；硬解時文字或邊緣破碎、閃爍可選 BWDIF。下次開啟影片生效。",
+   "en": "Processes only video marked as interlaced. Choose BWDIF if text or edges look broken or flicker with hardware decoding. Applies when you next open a video.",
+   "ja": "インターレースと記録された動画のみ処理します。ハードウェアデコード時に文字や輪郭が崩れたりちらつく場合は BWDIF を選んでください。次に動画を開くと適用されます。",
+   "ko": "인터레이스로 표시된 영상만 처리합니다. 하드웨어 디코딩에서 글자나 윤곽이 깨지거나 깜박이면 BWDIF를 선택하세요. 다음에 영상을 열 때 적용됩니다.",
+   "es": "Procesa solo video marcado como entrelazado. Elige BWDIF si el texto o los bordes se ven rotos o parpadean con la decodificación por hardware. Se aplica al abrir el próximo video.",
+   "fr": "Traite uniquement les vidéos marquées comme entrelacées. Choisissez BWDIF si le texte ou les contours sont abîmés ou scintillent avec le décodage matériel. S'applique à la prochaine ouverture d'une vidéo.",
+   "de": "Verarbeitet nur als interlaced markierte Videos. BWDIF wählen, wenn Text oder Kanten bei Hardware-Dekodierung zerrissen wirken oder flimmern. Gilt ab dem nächsten Öffnen eines Videos.",
+   "pt-BR": "Processa apenas vídeos marcados como entrelaçados. Escolha BWDIF se textos ou bordas aparecerem quebrados ou piscando com a decodificação por hardware. Vale a partir do próximo vídeo aberto.",
+   "ru": "Обрабатывает только видео, помеченное как чересстрочное. Выберите BWDIF, если при аппаратном декодировании текст или контуры рвутся или мерцают. Применяется при следующем открытии видео.",
+   "tr": "Yalnızca taramalı olarak işaretlenmiş videoyu işler. Donanımsal çözmede yazılar veya kenarlar bozuk görünüyor ya da titriyorsa BWDIF seçin. Bir sonraki video açılışında uygulanır.",
+   "pl": "Przetwarza tylko wideo oznaczone jako z przeplotem. Wybierz BWDIF, jeśli przy dekodowaniu sprzętowym tekst lub krawędzie są poszarpane albo migoczą. Zacznie obowiązywać przy następnym otwarciu wideo."
   },
   {
    "zh": "只有节点模式使用编辑连接",

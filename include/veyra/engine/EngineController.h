@@ -63,6 +63,7 @@ struct PlayerOptions { bool nr=false,sr=false,fg=false,realtime=true; uint32_t f
     bool captureCpuUnpack=false; // N1 diagnostic: legacy per-pixel CPU unpack
     bool softwareDecode=false; // user setting: files skip D3D12VA and decode on the CPU
     bool deinterlace=true; // automatic file deinterlace, preserves progressive bypass
+    bool deinterlaceGpuBwdif=false; // user setting: hardware decoded video uses our BWDIF pass (#722)
     bool hardwareDecodeOnly=false; // user setting "强制硬解": files fail instead of falling back to software
     media::NetworkSettings network; // buffering / reconnect / damaged-picture choices for network sources and servers
     // Separate audio address for a DASH source (Bilibili): the video container has
@@ -77,7 +78,7 @@ struct PlayerOptions { bool nr=false,sr=false,fg=false,realtime=true; uint32_t f
         PlayerOptions o;o.nr=s.nr;o.sr=s.sr;o.fg=s.multiplier>1;o.fgMultiplier=std::max(2u,s.multiplier);o.realtime=s.nrPolicy!=pipeline::NrSizePolicy::Native;o.settings=s;o.nodeOrder=order;
         // Per-open state that EnhancementSettings does not carry: a rebuild would
         // otherwise drop the DASH audio address, request headers, and URL refresh hook.
-        if(keep){o.deinterlace=keep->deinterlace;o.audioPath=keep->audioPath;o.network.requestHeaders=keep->network.requestHeaders;o.network.userAgent=keep->network.userAgent;o.network.refreshCallback=keep->network.refreshCallback;o.iptvHlgMode=keep->iptvHlgMode;}
+        if(keep){o.deinterlace=keep->deinterlace;o.deinterlaceGpuBwdif=keep->deinterlaceGpuBwdif;o.audioPath=keep->audioPath;o.network.requestHeaders=keep->network.requestHeaders;o.network.userAgent=keep->network.userAgent;o.network.refreshCallback=keep->network.refreshCallback;o.iptvHlgMode=keep->iptvHlgMode;}
         return o;}
 };
 enum class TransportState { Empty, Opening, Playing, Paused, Ended, Stopping, Failed };

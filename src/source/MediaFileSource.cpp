@@ -1011,7 +1011,7 @@ bool MediaFileSource::open(const SourceOpenDesc& desc)
     path_ = desc.path;
     cancelled_ = desc.cancelled;
     d3d12Device_=static_cast<ID3D12Device*>(desc.d3d12Device);d3d12AdapterLuid_=desc.d3d12AdapterLuid;d3d11vaAtKeyframe_=false;
-    deinterlaceEnabled_=desc.deinterlace;filterDraining_=false;closeFieldParser();
+    deinterlaceEnabled_=desc.deinterlace;deinterlaceGpuBwdif_=desc.deinterlaceGpuBwdif;filterDraining_=false;closeFieldParser();
     preferHardwareDecode_ = desc.preferHardwareDecode && desc.d3d12Device != nullptr && desc.d3d12Queue != nullptr;
     requireHardwareDecode_ = desc.requireHardwareDecode;
     nonBlocking_ = desc.nonBlocking;
@@ -1386,7 +1386,8 @@ readAgain:   // a damaged picture was dropped (corrupt policy WaitKeyframe): fet
                     AVRational rate{demuxer_.nominalRateNum(),demuxer_.nominalRateDen()};
                     if(demuxer_.averageFps()>0)rate=av_d2q(demuxer_.averageFps(),1000000);
                     if(frame->duration>0)av_reduce(&rate.num,&rate.den,decoder_.frameTimeBaseDen(),frame->duration*decoder_.frameTimeBaseNum(),INT_MAX);
-                    if(!deinterlacer_.open(frame,surface,decoder_.frameTimeBaseNum(),decoder_.frameTimeBaseDen(),rate.num,rate.den,topFirst)){
+                    if(!deinterlacer_.open(frame,surface,decoder_.frameTimeBaseNum(),decoder_.frameTimeBaseDen(),rate.num,rate.den,topFirst,
+                            deinterlaceGpuBwdif_?media::GpuDeinterlace::Bwdif:media::GpuDeinterlace::Driver)){
                         errorMessage_=L"去隔行组件不可用或不支持当前格式；请关闭去隔行或改用软解";return SourceReadStatus::Error;
                     }
                     info_.deinterlaced=true;info_.deinterlacePath=deinterlacer_.path();
