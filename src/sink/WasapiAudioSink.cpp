@@ -240,15 +240,19 @@ size_t AudioPipeline::pull(float* dst, size_t maxFrames, double* firstPtsMs)
     std::lock_guard<std::mutex> lock(mutex_);
     if (firstPtsMs) *firstPtsMs = segments_.empty() ? -1.0 : segments_.front().startPtsMs;
     lastPullEnd_=-1;
-    const size_t take = std::min(maxFrames, ringFrames_);
     size_t copied = 0;
-    while (copied < take && !segments_.empty()) {
+    while (copied < maxFrames && !segments_.empty()) {
         Segment& seg = segments_.front();
-        const size_t n = std::min(take - copied, seg.frames);
-        // Copy n interleaved frames, retaining every source channel.
-        for (size_t i = 0; i < n * pcmFormat_.channels; ++i) {
-            dst[copied * pcmFormat_.channels + i] = ring_.front();
-            ring_.pop_front();
+        const size_t n = std::min(maxFrames - copied, seg.frames);
+        if (seg.silent) {
+            std::fill_n(dst + copied * pcmFormat_.channels, n * pcmFormat_.channels, 0.0f);
+        } else {
+            // Copy n interleaved frames, retaining every source channel.
+            for (size_t i = 0; i < n * pcmFormat_.channels; ++i) {
+                dst[copied * pcmFormat_.channels + i] = ring_.front();
+                ring_.pop_front();
+            }
+            ringFrames_ -= n;
         }
         copied += n;
         seg.frames -= n;
@@ -256,8 +260,7 @@ size_t AudioPipeline::pull(float* dst, size_t maxFrames, double* firstPtsMs)
         lastPullEnd_=seg.startPtsMs;
         if (seg.frames == 0) segments_.pop_front();
     }
-    ringFrames_ -= take;
-    return take;
+    return copied;
 }
 
 void AudioPipeline::stopThread()
@@ -629,7 +632,7 @@ void AudioPipeline::pushPcm(const float* samples,size_t frames,double pts,double
     ring_.insert(ring_.end(),samples,samples+frames*pcmFormat_.channels);ringFrames_+=frames;
     if(!segments_.empty()){
         auto& last=segments_.back();
-        if(std::abs(last.stepMs-step)<1e-9&&std::abs(last.startPtsMs+last.frames*last.stepMs-pts)<1.0){last.frames+=frames;return;}
+        if(!last.silent&&std::abs(last.stepMs-step)<1e-9&&std::abs(last.startPtsMs+last.frames*last.stepMs-pts)<1.0){last.frames+=frames;return;}
     }
     segments_.push_back({pts,frames,step});
 }
@@ -842,13 +845,36 @@ void AudioPipeline::trimRingBefore(double targetMs)
         if (seg.startPtsMs >= targetMs || seg.stepMs <= 0) break;
         const size_t drop = std::min(seg.frames, static_cast<size_t>(std::ceil((targetMs - seg.startPtsMs) / seg.stepMs - 1e-7)));
         if (drop == 0) break;
-        ring_.erase(ring_.begin(), ring_.begin() + static_cast<std::ptrdiff_t>(drop * pcmFormat_.channels));
-        ringFrames_ -= drop;
+        if (!seg.silent) {
+            ring_.erase(ring_.begin(), ring_.begin() + static_cast<std::ptrdiff_t>(drop * pcmFormat_.channels));
+            ringFrames_ -= drop;
+        }
         seg.frames -= drop;
         seg.startPtsMs += static_cast<double>(drop) * seg.stepMs;
         if (seg.frames == 0) segments_.pop_front();
         else break;
     }
+}
+
+// The endpoint clock is the media clock and starts at the first sample it is given. A track
+// that starts later than the requested position would start the clock there and expire every
+// picture before it; a track without a sample would never start it.
+void AudioPipeline::addSilenceFrom(double targetMs)
+{
+    std::lock_guard<std::mutex> lock(mutex_);
+    const double rateStepMs = 1000.0 * activeRate_.load() / kAudioRate;
+    if (segments_.empty()) {
+        if (!decodedEof_) return;   // more may still come
+        constexpr size_t kOpenEndedFrames = size_t(kAudioRate) * 3600 * 24 * 7;
+        segments_.push_back({targetMs, kOpenEndedFrames, rateStepMs, true});
+        log::info("audio", std::format("no audio from {:.3f} ms on; the clock runs on silence", targetMs));
+        return;
+    }
+    const double firstMs = segments_.front().startPtsMs, gapMs = firstMs - targetMs;
+    if (gapMs <= 1.0) return;
+    const auto frames = std::max<size_t>(1, static_cast<size_t>(std::llround(gapMs / rateStepMs)));
+    segments_.push_front({targetMs, frames, gapMs / static_cast<double>(frames), true});
+    log::info("audio", std::format("audio starts at {:.3f} ms; silence from {:.3f} ms", firstMs, targetMs));
 }
 
 // Shared session: the demuxer is not ours to move. After an engine seek the session was
@@ -1501,8 +1527,36 @@ void AudioPipeline::runOnAudioThread(AudioRenderer* renderer, bool ownEndpoint, 
         retryAt = std::chrono::steady_clock::now() + std::chrono::milliseconds(500);
         log::warn("audio-recovery",std::format("endpoint unavailable hr=0x{:08X} holdPtsMs={:.3f}",unsigned(endpointError_.load()),recoveryTargetMs));
     };
+    // The track has nothing left to play and the endpoint only plays silence without end.
+    auto onlySilenceLeft = [&] {   // mutex_ held
+        return decodedEof_ && ring_.empty() && segments_.size() == 1 && segments_.front().silent;
+    };
+    // A running endpoint went away. With no sound left there is nothing to wait for: the
+    // engine's wall clock takes over at once.
+    auto endpointLost = [&](HRESULT error) {
+        recovering(error);
+        std::lock_guard<std::mutex> lock(mutex_);
+        if (onlySilenceLeft()) clockExhausted_ = true;
+    };
+    // Without an endpoint an exhausted track stays exhausted and the engine uses the wall clock.
+    auto anchorAt = [&](double target) {
+        if(!endpointReady)return;
+        addSilenceFrom(target);
+        clockExhausted_=false;
+    };
     auto rewind = [&](double target, bool inMemoryOnly = false) {
         const auto seekBegin=std::chrono::steady_clock::now();
+        // Moving on within endless silence, as the engine does to meet the first picture after
+        // a seek: the file was already read to its end, do not read all of it again.
+        if(!session_&&endpointReady){
+            std::lock_guard lock(mutex_);
+            if(onlySilenceLeft()&&target>=segments_.front().startPtsMs&&
+               std::abs(segments_.front().stepMs-1000.0*requestedRate_.load()/kAudioRate)<1e-9){
+                segments_.front().startPtsMs=target;
+                discardUntilPtsMs_=-1.0;clockExhausted_=false;
+                return true;
+            }
+        }
         // Fast path: when target is already decoded inside our PCM ring (common for small
         // initial A/V offsets on DASH streams), trim in memory instead of doing a remote HTTP seek.
         if(!session_&&(inMemoryOnly||networkTarget_)){
@@ -1535,6 +1589,7 @@ void AudioPipeline::runOnAudioThread(AudioRenderer* renderer, bool ownEndpoint, 
             prefillWait_=false;
             discardUntilPtsMs_=-1;
             clockExhausted_=decodedEof_&&headPtsMs()<0;
+            anchorAt(target);
             log::info("audio-seek",std::format("targetMs={:.3f} firstPtsMs={:.3f} totalMs={:.3f} (shared session)",target,headPtsMs(),std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-seekBegin).count()));
             return true;
         }
@@ -1581,6 +1636,7 @@ void AudioPipeline::runOnAudioThread(AudioRenderer* renderer, bool ownEndpoint, 
         decodeBlock();
         discardUntilPtsMs_=-1;
         clockExhausted_=decodedEof_&&headPtsMs()<0;
+        anchorAt(target);
         log::info("audio-seek",std::format("targetMs={:.3f} firstPtsMs={:.3f} totalMs={:.3f}",target,headPtsMs(),std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-seekBegin).count()));
         return true;
     };
@@ -1597,18 +1653,19 @@ void AudioPipeline::runOnAudioThread(AudioRenderer* renderer, bool ownEndpoint, 
             veyra::log::warn("audio", "no audio decoded at startup");
         }
     }
+    // rewind() has already done this for an explicit start position.
+    if(initialMs<0){clockExhausted_=decodedEof_&&bufferedMs()<=0.0;anchorAt(0);}
     const double firstPts = headPtsMs();
-    const double prefetchedMs = bufferedMs();
-    clockExhausted_=decodedEof_&&prefetchedMs<=0.0;
+    const auto anchorable=[&]{std::lock_guard<std::mutex> lock(mutex_);return !segments_.empty();};
     bool pauseApplied = shouldPause();
     // A/V containers commonly give the first AAC frame a small negative PTS
     // for encoder priming (this MOV starts at about -1.3 ms).  Negative does
     // not mean "no audio"; headPtsMs() also uses -1 as its empty sentinel.
-    // Use the actual prefetched sample count to distinguish those cases and
-    // anchor the renderer whenever a finite audio timeline is available.
+    // Use the buffered segments to distinguish those cases and anchor the
+    // renderer whenever a finite audio timeline is available.
     // A shared session can still be empty here (slow network): anchor as soon as PCM arrives.
-    bool needAnchor = session_ && endpointReady && !clockExhausted_ && !(prefetchedMs > 0.0 && std::isfinite(firstPts));
-    if (endpointReady && prefetchedMs > 0.0 && std::isfinite(firstPts)) {
+    bool needAnchor = session_ && endpointReady && !clockExhausted_ && !(anchorable() && std::isfinite(firstPts));
+    if (endpointReady && anchorable() && std::isfinite(firstPts)) {
         if (!renderer->startAnchored(*this,pauseApplied)) recovering(renderer->lastError());
         else endpointRecovering_=false;
     }
@@ -1633,8 +1690,8 @@ void AudioPipeline::runOnAudioThread(AudioRenderer* renderer, bool ownEndpoint, 
             if(std::isfinite(current))lastClockMs=current;
             if(ownEndpoint&&endpointLossForTest_.exchange(false)){
                 log::info("audio-recovery-test","release own endpoint on its audio thread; no system device change");
-                recovering(AUDCLNT_E_DEVICE_INVALIDATED);
-            }else if(ownEndpoint&&FAILED(renderer->lastError()))recovering(renderer->lastError());
+                endpointLost(AUDCLNT_E_DEVICE_INVALIDATED);
+            }else if(ownEndpoint&&FAILED(renderer->lastError()))endpointLost(renderer->lastError());
         }
         if (pauseNow != pauseApplied && endpointReady) renderer->setPaused(pauseNow);
         pauseApplied = pauseNow;
@@ -1764,15 +1821,16 @@ void AudioPipeline::runOnAudioThread(AudioRenderer* renderer, bool ownEndpoint, 
         if (needAnchor && endpointReady) {
             // Shared session whose first PCM had not arrived at start-up: nothing may reach the
             // endpoint before it is anchored to the first sample's PTS.
-            if (bufferedMs() >= kAudioLowWatermarkMs && std::isfinite(headPtsMs())) {
+            // A track that ended first has no more to wait for.
+            if (decodedEof_ || (bufferedMs() >= kAudioLowWatermarkMs && std::isfinite(headPtsMs()))) {
                 needAnchor = false;
+                anchorAt(std::max(0.0,initialMs));
                 pauseApplied = shouldPause();
                 if (!renderer->startAnchored(*this,pauseApplied)) recovering(renderer->lastError());
                 else endpointRecovering_=false;
                 continue;
             }
             if (bufferedMs() < kAudioHighWatermarkMs) decodeBlock();
-            if (demuxEof_ && bufferedMs() < 1.0) needAnchor = false;
             std::unique_lock lock(mutex_);wake_.wait_for(lock,std::chrono::milliseconds(5));
             continue;
         }
@@ -1784,12 +1842,12 @@ void AudioPipeline::runOnAudioThread(AudioRenderer* renderer, bool ownEndpoint, 
             // during it. Do not submit another block before applying the hold.
             if(!renderer->waitForEvent()){
                 if(!ownEndpoint)break;
-                recovering(renderer->lastError());continue;
+                endpointLost(renderer->lastError());continue;
             }
             if(shouldPause())continue;
             if (!renderer->pumpOnce(*this, &firstPts,false)) {
                 if(!ownEndpoint){log::error("audio","pumpOnce failed");break;}
-                recovering(renderer->lastError());continue;
+                endpointLost(renderer->lastError());continue;
             }
         }
         if (bufferedMs() < kAudioHighWatermarkMs) {

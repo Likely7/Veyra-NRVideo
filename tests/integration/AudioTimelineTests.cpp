@@ -6,6 +6,9 @@
 #include <cmath>
 #include <functional>
 #include <array>
+extern "C" {
+#include <libavformat/avformat.h>
+}
 
 using namespace veyra::sink;
 using namespace std::chrono_literals;
@@ -177,6 +180,138 @@ int readStall(const std::filesystem::path& dir,bool direct) {
     pipe.stopThread();
     return failures?1:0;
 }
+// Pictures from zero, and a sound track that starts at startMs or, when startMs
+// is negative, has no packet at all.
+bool filmFixture(const std::filesystem::path& file,int startMs,int durationMs) {
+    AVFormatContext* out=nullptr;const auto name=file.string();
+    if(avformat_alloc_output_context2(&out,nullptr,"matroska",name.c_str())<0)return false;
+    auto* video=avformat_new_stream(out,nullptr);auto* audio=avformat_new_stream(out,nullptr);
+    video->codecpar->codec_type=AVMEDIA_TYPE_VIDEO;video->codecpar->codec_id=AV_CODEC_ID_RAWVIDEO;video->codecpar->format=AV_PIX_FMT_YUV420P;
+    video->codecpar->codec_tag=MKTAG('I','4','2','0');video->codecpar->width=video->codecpar->height=16;video->avg_frame_rate={25,1};
+    audio->codecpar->codec_type=AVMEDIA_TYPE_AUDIO;audio->codecpar->codec_id=AV_CODEC_ID_PCM_S16LE;audio->codecpar->sample_rate=48000;
+    audio->codecpar->bits_per_coded_sample=16;audio->codecpar->block_align=2;av_channel_layout_default(&audio->codecpar->ch_layout,1);
+    bool ok=avio_open(&out->pb,name.c_str(),AVIO_FLAG_WRITE)>=0&&avformat_write_header(out,nullptr)>=0;
+    AVPacket* packet=av_packet_alloc();
+    const auto write=[&](AVStream* stream,int ms){
+        packet->stream_index=stream->index;packet->pts=packet->dts=av_rescale_q(ms,{1,1000},stream->time_base);
+        packet->duration=av_rescale_q(40,{1,1000},stream->time_base);packet->flags|=AV_PKT_FLAG_KEY;
+        return av_interleaved_write_frame(out,packet)>=0;
+    };
+    for(int ms=0;ok&&ms<durationMs;ms+=40){
+        ok=av_new_packet(packet,16*16*3/2)>=0;if(!ok)break;
+        std::fill_n(packet->data,packet->size,uint8_t(128));ok=write(video,ms);
+        if(!ok||startMs<0||ms<startMs)continue;
+        ok=av_new_packet(packet,1920*2)>=0;if(!ok)break;
+        for(int s=0;s<1920;++s)reinterpret_cast<int16_t*>(packet->data)[s]=int16_t(12000*std::cos((ms*48+s)*0.031));
+        ok=write(audio,ms);
+    }
+    av_packet_free(&packet);
+    ok=ok&&av_write_trailer(out)>=0;
+    if(out->pb)avio_closep(&out->pb);
+    avformat_free_context(out);return ok;
+}
+// Counts what really reaches the endpoint, up to the first sample that is not silent.
+struct ListeningPipeline:AudioPipeline {
+    std::atomic<uint64_t> silentFrames{0};std::atomic<bool> heard{false};
+    void observeRenderedPcm(const float* pcm,size_t frames,unsigned channels,unsigned) override {
+        for(size_t i=0;i<frames&&!heard;++i){if(pcm[i*channels]!=0)heard=true;else ++silentFrames;}
+    }
+};
+int lateOrEmpty(const std::filesystem::path& dir) {
+    const auto late=dir/"late-track.mkv",empty=dir/"empty-track.mkv";
+    check(filmFixture(late,1520,6000)&&filmFixture(empty,-1,6000),"write late and empty track fixtures");
+    // Virtual sound devices sometimes move their clock on by up to 80 ms at once, with any file.
+    constexpr double kDeviceStepMs=150;
+    // The picture follows the clock, as in the player.
+    const auto follow=[](AudioPipeline& pipe,AudioRenderer& renderer){const double now=renderer.mediaTimeMs();if(std::isfinite(now))pipe.videoPresented(now+40);return now;};
+    for(const double rate:{1.0,1.5}){
+        ListeningPipeline pipe;AudioRenderer renderer;renderer.setGain(.001f);
+        check(pipe.open(late.wstring())&&pipe.setPlaybackRate(rate),"open late track");
+        pipe.holdForVideo();pipe.startThread(&renderer,true);
+        check(until([&]{return renderer.started()&&!pipe.endpointRecovering()&&pipe.waitingForVideo();}),"late track prefills the endpoint");
+        check(std::abs(renderer.mediaTimeMs())<.1,"clock starts at the beginning, not at the first sound");
+        pipe.videoPresented(40);
+        check(until([&]{return follow(pipe,renderer)>20;}),"late track starts");
+        const auto begin=std::chrono::steady_clock::now();const double from=renderer.mediaTimeMs();
+        check(until([&]{return follow(pipe,renderer)>1800;}),"clock runs into the sound");
+        const double wall=std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-begin).count(),media=renderer.mediaTimeMs();
+        const double soundMs=pipe.silentFrames*rate*1000/kAudioRate;
+        std::cout<<"LATE rate="<<rate<<" wallMs="<<wall<<" mediaMs="<<media-from<<" firstSoundMs="<<soundMs<<" underruns="<<renderer.underruns()<<'\n';
+        check(std::abs(media-from-wall*rate)<kDeviceStepMs,"clock keeps its speed through the silence");
+        check(pipe.heard&&std::abs(soundMs-1520)<(rate==1.0?.1:15),"sound keeps its own position");
+        check(renderer.underruns()==0&&pipe.overruns()==0,"silence is not an underrun");
+        check(std::abs(pipe.requestSeek(500)-500)<.05&&std::abs(renderer.mediaTimeMs()-500)<.1,"seek before the sound stays there");
+        check(std::abs(pipe.requestSeek(2500)-2500)<.05&&std::abs(renderer.mediaTimeMs()-2500)<.1,"seek into the sound is unchanged");
+        pipe.stopThread();
+    }
+    for(const double rate:{1.0,1.5}){
+        AudioPipeline pipe;AudioRenderer renderer;renderer.setGain(0);
+        check(pipe.open(empty.wstring())&&pipe.setPlaybackRate(rate),"open empty track");
+        pipe.holdForVideo();pipe.startThread(&renderer,true);
+        check(until([&]{return renderer.started()&&!pipe.endpointRecovering()&&pipe.waitingForVideo();}),"empty track is ready for the first picture");
+        check(std::abs(renderer.mediaTimeMs())<.1,"empty track starts the clock at zero");
+        pipe.videoPresented(40);
+        check(until([&]{return follow(pipe,renderer)>20;}),"empty track starts");
+        const auto begin=std::chrono::steady_clock::now();const double from=renderer.mediaTimeMs();
+        until([&]{follow(pipe,renderer);return std::chrono::steady_clock::now()-begin>600ms;});
+        const double wall=std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-begin).count(),media=renderer.mediaTimeMs();
+        std::cout<<"EMPTY rate="<<rate<<" wallMs="<<wall<<" mediaMs="<<media-from<<'\n';
+        check(std::abs(media-from-wall*rate)<kDeviceStepMs,"empty track keeps the clock running");
+        pipe.setPaused(true);std::this_thread::sleep_for(70ms);
+        const double paused=renderer.mediaTimeMs();std::this_thread::sleep_for(300ms);
+        check(std::abs(renderer.mediaTimeMs()-paused)<.1,"pause stops the clock of an empty track");
+        pipe.setPaused(false);std::this_thread::sleep_for(100ms);
+        check(renderer.mediaTimeMs()>paused&&renderer.mediaTimeMs()<paused+200*rate,"resume continues where it stopped");
+        check(std::abs(pipe.requestSeek(3000)-3000)<.05&&std::abs(renderer.mediaTimeMs()-3000)<.1&&!pipe.endpointRecovering(),"seek in an empty track");
+        pipe.stopThread();
+    }
+    {
+        const auto file=dir/"ended-track.wav";fixture(file,48000,1000);
+        AudioPipeline pipe;AudioRenderer renderer;renderer.setGain(0);
+        check(pipe.open(file.wstring()),"open short track");pipe.holdForVideo();pipe.startThread(&renderer,true);
+        check(until([&]{return renderer.started()&&!pipe.endpointRecovering();}),"short track starts");
+        check(std::abs(pipe.requestSeek(5000)-5000)<.05&&std::abs(renderer.mediaTimeMs()-5000)<.1&&!pipe.endpointRecovering(),"seek past the end of the sound keeps an endpoint clock");
+        pipe.stopThread();
+    }
+    {
+        // After a seek the engine moves the sound on to the first picture. Every read of the file is
+        // slow here: with nothing left to play that must not read to the end of the file again.
+        SetEnvironmentVariableW(L"VEYRA_TEST_AUDIO_READ_STALL_MS",L"400");SetEnvironmentVariableW(L"VEYRA_TEST_AUDIO_READ_STALL_EVERY_MS",L"10");
+        AudioPipeline pipe;AudioRenderer renderer;renderer.setGain(0);
+        check(pipe.open((dir/"ended-track.wav").wstring()),"open short track on a slow disk");pipe.holdForVideo();pipe.startThread(&renderer,true);
+        SetEnvironmentVariableW(L"VEYRA_TEST_AUDIO_READ_STALL_MS",nullptr);SetEnvironmentVariableW(L"VEYRA_TEST_AUDIO_READ_STALL_EVERY_MS",nullptr);
+        check(until([&]{return renderer.started()&&!pipe.endpointRecovering();}),"short track starts on a slow disk");
+        const auto seekMs=[&](double target){
+            std::this_thread::sleep_for(30ms);   // the next read is a slow one again
+            const auto begin=std::chrono::steady_clock::now();
+            const bool there=std::abs(pipe.requestSeek(target)-target)<.05&&std::abs(renderer.mediaTimeMs()-target)<.1;
+            return there?std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-begin).count():1e9;
+        };
+        const double past=seekMs(5000),onward=seekMs(5030),back=seekMs(200);
+        std::cout<<"SLOW pastMs="<<past<<" onwardMs="<<onward<<" backMs="<<back<<'\n';
+        check(past>300&&onward<200,"moving on within the silence does not read the file again");
+        check(back>300&&back<3000&&pipe.bufferedMs()>0,"seek back finds the sound again");
+        seekMs(5000);check(pipe.setPlaybackRate(1.5),"change the speed within the silence");seekMs(5030);
+        pipe.videoPresented(5070);until([&]{return follow(pipe,renderer)>5060;});
+        const auto begin=std::chrono::steady_clock::now();const double from=renderer.mediaTimeMs();
+        until([&]{follow(pipe,renderer);return std::chrono::steady_clock::now()-begin>600ms;});
+        const double speed=(renderer.mediaTimeMs()-from)/std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-begin).count();
+        std::cout<<"SPEED "<<speed<<'\n';
+        check(std::abs(speed-1.5)<kDeviceStepMs/600,"the new speed applies within the silence");
+        pipe.stopThread();
+    }
+    {
+        AudioPipeline pipe;AudioRenderer renderer;renderer.setGain(0);
+        check(pipe.open(empty.wstring()),"open empty track to lose its endpoint");pipe.holdForVideo();pipe.startThread(&renderer,true);
+        check(until([&]{return renderer.started()&&!pipe.endpointRecovering();}),"empty track has an endpoint");
+        pipe.videoPresented(40);check(until([&]{return follow(pipe,renderer)>20;}),"empty track runs before the loss");
+        pipe.requestEndpointLossForTest();
+        check(until([&]{return pipe.clockExhausted()&&!pipe.endpointRecovering();}),"without an endpoint the engine's clock takes over the silence");
+        check(std::abs(pipe.requestSeek(3000)-3000)<.05&&pipe.clockExhausted()&&!pipe.endpointRecovering(),"seek after the loss does not wait for an endpoint");
+        pipe.stopThread();
+    }
+    return failures?1:0;
+}
 }
 int wmain(int argc, wchar_t** argv) {
     if(argc==4 && wcscmp(argv[1],L"--seek-media")==0){
@@ -191,12 +326,13 @@ int wmain(int argc, wchar_t** argv) {
         pipe.stopThread();
         return failures?1:0;
     }
-    if (argc!=2&&!(argc==3&&(wcscmp(argv[2],L"--jitter")==0||wcscmp(argv[2],L"--underrate")==0||wcscmp(argv[2],L"--startup-seek")==0||
+    if (argc!=2&&!(argc==3&&(wcscmp(argv[2],L"--jitter")==0||wcscmp(argv[2],L"--underrate")==0||wcscmp(argv[2],L"--startup-seek")==0||wcscmp(argv[2],L"--late-or-empty")==0||
         wcscmp(argv[2],L"--read-stall")==0||wcscmp(argv[2],L"--read-stall-direct")==0))) return 2;
     const std::filesystem::path dir=argv[1]; std::filesystem::create_directories(dir);
     if(argc==3&&wcscmp(argv[2],L"--read-stall")==0)return readStall(dir,false);
     if(argc==3&&wcscmp(argv[2],L"--read-stall-direct")==0)return readStall(dir,true);
     if(argc==3&&wcscmp(argv[2],L"--startup-seek")==0)return startupSeek(dir);
+    if(argc==3&&wcscmp(argv[2],L"--late-or-empty")==0)return lateOrEmpty(dir);
     if(argc==3&&wcscmp(argv[2],L"--underrate")==0)return underrate(dir);
     if(argc==3)return jitter(dir);
     for(uint32_t rate:{48000u,44100u}) { const auto file=dir/(std::to_string(rate)+".wav"); fixture(file,rate); decode(file,rate); }
