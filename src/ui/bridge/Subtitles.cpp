@@ -95,12 +95,16 @@ void QmlPlayerBridge::tickSubtitles() {
             i.subLoaded = count;
             if(result->complete&&(i.subStatus==tr("正在读取字幕")||i.subStatus==tr("字幕将在视频缓冲好后读取")))i.subStatus.clear();
             int firstUsable = -1, firstChinese = -1;
+            const bool keepExternal = i.subPrimary >= 0 &&
+                                      size_t(i.subPrimary) < i.subTracks.size() &&
+                                      !i.subTracks[size_t(i.subPrimary)].embedded &&
+                                      i.subTracks[size_t(i.subPrimary)].usable();
             for (size_t k = 0; k < i.subTracks.size(); ++k) {
                 if (!i.subTracks[k].usable()) continue;
                 if (firstUsable < 0) firstUsable = int(k);
                 if (firstChinese < 0 && subtitleIsChinese(i.subTracks[k])) firstChinese = int(k);
             }
-            if (!i.subPrimaryChosen) i.subPrimary = firstChinese >= 0 ? firstChinese : firstUsable;
+            if (!i.subPrimaryChosen && !keepExternal) i.subPrimary = firstChinese >= 0 ? firstChinese : firstUsable;
             if (!i.subSecondaryChosen && i.prefBool("subtitleSecondLanguage", false)) {
                 int candidate = -1;
                 for (size_t k = 0; k < i.subTracks.size(); ++k)
