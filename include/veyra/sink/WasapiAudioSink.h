@@ -219,6 +219,7 @@ private:
     // Silence from targetMs up to the first buffered sample, or without end when the
     // track has nothing (left) to play, so the endpoint clock can start at targetMs.
     void addSilenceFrom(double targetMs);
+    void addSilenceAfterEnd(double emptyMs);   // mutex_ held; from emptyMs when nothing is buffered
 
     friend class AudioThread;
 

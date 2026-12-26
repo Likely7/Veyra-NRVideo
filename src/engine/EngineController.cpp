@@ -4192,7 +4192,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                     loopTrace.excludeIdle(Clock::now()-idleStarted);
                     continue;
                 }
-                if(wasPaused&&!paused_){holdFileAudio();audioRebuffering=false;if(audioStarted)audioPipe.setPaused(false);anchor=Clock::now();anchorMs=out.ptsMs;reset=true;pendingResetCause=pipeline::ResetReason::PauseResume;wasPaused=false;resetDisplayLock();if(frameFlow)frameFlow->resetPace();if(presenter)presenter->resetScanoutPace();}
+                if(wasPaused&&!paused_){holdFileAudio();audioRebuffering=false;if(audioStarted)audioPipe.setPaused(false);anchor=Clock::now();anchorMs=out.ptsMs;if(audioClockExhausted){if(hasOutput)lastAudioClockMs=out.ptsMs;audioClockExhausted=false;}reset=true;pendingResetCause=pipeline::ResetReason::PauseResume;wasPaused=false;resetDisplayLock();if(frameFlow)frameFlow->resetPace();if(presenter)presenter->resetScanoutPace();}
                 // Backpressure before reading the capacity-one source mailbox:
                 // when a lease frees we consume the newest available sample.
                 if(liveScheduler&&!transaction){

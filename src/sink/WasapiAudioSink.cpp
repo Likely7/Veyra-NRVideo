@@ -856,22 +856,29 @@ void AudioPipeline::trimRingBefore(double targetMs)
     }
 }
 
+// A track can end before the picture. The endpoint clock then needs silence with a position of
+// its own: at any speed other than 1x, padding has none and the picture would stop there.
+void AudioPipeline::addSilenceAfterEnd(double emptyMs)
+{
+    if (!decodedEof_ || (!segments_.empty() && segments_.back().silent)) return;
+    const double fromMs = segments_.empty() ? emptyMs
+        : segments_.back().startPtsMs + static_cast<double>(segments_.back().frames) * segments_.back().stepMs;
+    constexpr size_t kOpenEndedFrames = size_t(kAudioRate) * 3600 * 24 * 7;
+    segments_.push_back({fromMs, kOpenEndedFrames, 1000.0 * activeRate_.load() / kAudioRate, true});
+    log::info("audio", std::format("no audio from {:.3f} ms on; the clock runs on silence", fromMs));
+}
+
 // The endpoint clock is the media clock and starts at the first sample it is given. A track
 // that starts later than the requested position would start the clock there and expire every
 // picture before it; a track without a sample would never start it.
 void AudioPipeline::addSilenceFrom(double targetMs)
 {
     std::lock_guard<std::mutex> lock(mutex_);
-    const double rateStepMs = 1000.0 * activeRate_.load() / kAudioRate;
-    if (segments_.empty()) {
-        if (!decodedEof_) return;   // more may still come
-        constexpr size_t kOpenEndedFrames = size_t(kAudioRate) * 3600 * 24 * 7;
-        segments_.push_back({targetMs, kOpenEndedFrames, rateStepMs, true});
-        log::info("audio", std::format("no audio from {:.3f} ms on; the clock runs on silence", targetMs));
-        return;
-    }
+    addSilenceAfterEnd(targetMs);
+    if (segments_.empty()) return;   // more may still come
     const double firstMs = segments_.front().startPtsMs, gapMs = firstMs - targetMs;
     if (gapMs <= 1.0) return;
+    const double rateStepMs = 1000.0 * activeRate_.load() / kAudioRate;
     const auto frames = std::max<size_t>(1, static_cast<size_t>(std::llround(gapMs / rateStepMs)));
     segments_.push_front({targetMs, frames, gapMs / static_cast<double>(frames), true});
     log::info("audio", std::format("audio starts at {:.3f} ms; silence from {:.3f} ms", firstMs, targetMs));
@@ -1544,13 +1551,17 @@ void AudioPipeline::runOnAudioThread(AudioRenderer* renderer, bool ownEndpoint, 
         addSilenceFrom(target);
         clockExhausted_=false;
     };
+    // Where the last seek looked into the file and found no sound any more.
+    double noSoundFromMs = std::numeric_limits<double>::quiet_NaN();
     auto rewind = [&](double target, bool inMemoryOnly = false) {
         const auto seekBegin=std::chrono::steady_clock::now();
-        // Moving on within endless silence, as the engine does to meet the first picture after
-        // a seek: the file was already read to its end, do not read all of it again.
+        // Moving on a little within endless silence, as the engine does to meet the first picture
+        // after a seek: that seek already read the file to its end, do not read all of it again.
+        // A real jump does look again: the track may have broken off here, with sound behind it.
         if(!session_&&endpointReady){
             std::lock_guard lock(mutex_);
             if(onlySilenceLeft()&&target>=segments_.front().startPtsMs&&
+               target>=noSoundFromMs&&target-noSoundFromMs<1000.0&&
                std::abs(segments_.front().stepMs-1000.0*requestedRate_.load()/kAudioRate)<1e-9){
                 segments_.front().startPtsMs=target;
                 discardUntilPtsMs_=-1.0;clockExhausted_=false;
@@ -1563,7 +1574,9 @@ void AudioPipeline::runOnAudioThread(AudioRenderer* renderer, bool ownEndpoint, 
             std::lock_guard lock(mutex_);
             if(!segments_.empty()){
                 const double head=segments_.front().startPtsMs;
-                const double tail=segments_.back().startPtsMs+double(segments_.back().frames)*segments_.back().stepMs;
+                const Segment& last=segments_.back();
+                // Endless silence is no reason for a real jump to stay in memory, see above.
+                const double tail=last.silent&&!inMemoryOnly?last.startPtsMs:last.startPtsMs+double(last.frames)*last.stepMs;
                 const double minAhead=inMemoryOnly?40.0:100.0;
                 if(target>=head-5.0&&target<=tail-minAhead){
                     trimRingBefore(target);
@@ -1636,6 +1649,7 @@ void AudioPipeline::runOnAudioThread(AudioRenderer* renderer, bool ownEndpoint, 
         decodeBlock();
         discardUntilPtsMs_=-1;
         clockExhausted_=decodedEof_&&headPtsMs()<0;
+        noSoundFromMs=clockExhausted_?target:std::numeric_limits<double>::quiet_NaN();
         anchorAt(target);
         log::info("audio-seek",std::format("targetMs={:.3f} firstPtsMs={:.3f} totalMs={:.3f}",target,headPtsMs(),std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-seekBegin).count()));
         return true;
@@ -1852,6 +1866,7 @@ void AudioPipeline::runOnAudioThread(AudioRenderer* renderer, bool ownEndpoint, 
         }
         if (bufferedMs() < kAudioHighWatermarkMs) {
             decodeBlock();
+            if (renderer) { std::lock_guard lock(mutex_); addSilenceAfterEnd(lastClockMs); }
             // Without an endpoint nothing paces this loop; wait for read-ahead.
             if (!renderer && queueMode_ && !demuxEof_ && bufferedMs() < kAudioHighWatermarkMs)
                 std::this_thread::sleep_for(std::chrono::milliseconds(1));

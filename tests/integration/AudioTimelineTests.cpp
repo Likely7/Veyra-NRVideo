@@ -181,8 +181,8 @@ int readStall(const std::filesystem::path& dir,bool direct) {
     return failures?1:0;
 }
 // Pictures from zero, and a sound track that starts at startMs or, when startMs
-// is negative, has no packet at all.
-bool filmFixture(const std::filesystem::path& file,int startMs,int durationMs) {
+// is negative, has no packet at all. The packet at damagedMs cannot be decoded.
+bool filmFixture(const std::filesystem::path& file,int startMs,int durationMs,int damagedMs=-1) {
     AVFormatContext* out=nullptr;const auto name=file.string();
     if(avformat_alloc_output_context2(&out,nullptr,"matroska",name.c_str())<0)return false;
     auto* video=avformat_new_stream(out,nullptr);auto* audio=avformat_new_stream(out,nullptr);
@@ -201,8 +201,9 @@ bool filmFixture(const std::filesystem::path& file,int startMs,int durationMs) {
         ok=av_new_packet(packet,16*16*3/2)>=0;if(!ok)break;
         std::fill_n(packet->data,packet->size,uint8_t(128));ok=write(video,ms);
         if(!ok||startMs<0||ms<startMs)continue;
-        ok=av_new_packet(packet,1920*2)>=0;if(!ok)break;
-        for(int s=0;s<1920;++s)reinterpret_cast<int16_t*>(packet->data)[s]=int16_t(12000*std::cos((ms*48+s)*0.031));
+        ok=av_new_packet(packet,ms==damagedMs?1:1920*2)>=0;if(!ok)break;
+        if(ms==damagedMs)packet->data[0]=0;
+        else for(int s=0;s<1920;++s)reinterpret_cast<int16_t*>(packet->data)[s]=int16_t(12000*std::cos((ms*48+s)*0.031));
         ok=write(audio,ms);
     }
     av_packet_free(&packet);
@@ -298,6 +299,30 @@ int lateOrEmpty(const std::filesystem::path& dir) {
         const double speed=(renderer.mediaTimeMs()-from)/std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-begin).count();
         std::cout<<"SPEED "<<speed<<'\n';
         check(std::abs(speed-1.5)<kDeviceStepMs/600,"the new speed applies within the silence");
+        pipe.stopThread();
+    }
+    // The sound ends while the picture goes on: at its proper end, or at a packet that cannot be decoded.
+    const auto damaged=dir/"damaged-track.mkv";
+    check(filmFixture(damaged,0,6000,1000),"write damaged track fixture");
+    for(const bool broken:{false,true})for(const double rate:{1.0,1.5,0.5}){
+        AudioPipeline pipe;AudioRenderer renderer;renderer.setGain(0);
+        check(pipe.open((broken?damaged:dir/"ended-track.wav").wstring())&&pipe.setPlaybackRate(rate),"open track that ends first");
+        pipe.holdForVideo();pipe.startThread(&renderer,true,600);
+        check(until([&]{return renderer.started()&&!pipe.endpointRecovering()&&pipe.waitingForVideo();}),"track that ends first is ready");
+        pipe.videoPresented(640);check(until([&]{return follow(pipe,renderer)>620;}),"track that ends first starts");
+        const auto begin=std::chrono::steady_clock::now();const double from=renderer.mediaTimeMs();const auto lasting=std::chrono::duration<double,std::milli>(900/rate);
+        until([&]{follow(pipe,renderer);return std::chrono::steady_clock::now()-begin>lasting;});
+        const double wall=std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-begin).count(),media=renderer.mediaTimeMs();
+        std::cout<<"ENDS broken="<<broken<<" rate="<<rate<<" wallMs="<<wall<<" mediaMs="<<media-from<<" underruns="<<renderer.underruns()<<'\n';
+        check(std::abs(media-from-wall*rate)<kDeviceStepMs,"clock runs on past the end of the sound");
+        check(renderer.underruns()==0,"the end of the sound is not an underrun");
+        if(broken){
+            check(std::abs(pipe.requestSeek(3000)-3000)<.05&&pipe.bufferedMs()>0,"seek past the damage finds the sound again");
+            check(std::abs(pipe.requestSeek(1010)-1010)<.05&&pipe.bufferedMs()==0,"seek to the damage finds no sound");
+            check(std::abs(pipe.requestSeek(3000)-3000)<.05&&pipe.bufferedMs()>0,"seek on from the damage finds the sound again");
+        }else{
+            check(std::abs(pipe.requestSeek(200)-200)<.05&&pipe.bufferedMs()>0,"seek back from the silence finds the sound again");
+        }
         pipe.stopThread();
     }
     {
