@@ -103,6 +103,8 @@ struct EnhancementHotkeyBridgeTest {
                   b.savePresetAs("FG", engine::presetContentMask(engine::PresetContent::FrameGeneration), false),
                   "legacy manual SR choices seed the first saved presets");
             change(b);
+            b.setSmartSrLimit(1440); b.setSmartSrLimit(1500);
+            check(b.smartSrLimit() == 1440, "smart SR limit: only the offered heights are taken");
             b.setExportContainer(1); b.setExportHevc(true); b.setExportRateControl(0);
             b.setExportSrTargetIndex(0); b.setExportBitrateMbps(29);
         }
@@ -114,6 +116,8 @@ struct EnhancementHotkeyBridgeTest {
                   b.contentRate() == 0 && !b.amdFlowPyramid() && b.audioOffsetMs() == -81 && b.vsrStrength() == 100,
                   "FG preset does not replace audio, SR or the source cadence");
             check(b.applyPresetIndex(0) && matches(b), "manual preset restores rendering, flow, FG and audio");
+            check(b.smartSrLimit() == 1440, "smart SR limit: survives a restart and presets leave it alone");
+            b.setSmartSrLimit(0);
         }
         {
             QmlPlayerBridge b(controller, dir);
@@ -124,6 +128,7 @@ struct EnhancementHotkeyBridgeTest {
         {
             QmlPlayerBridge b(controller, dir);
             check(matches(b), "default preset wins over conflicting shell preferences");
+            check(b.smartSrLimit() == 0, "smart SR limit: no limit is kept too, also with a startup preset");
             check(b.setDefaultPreset(-1), "clear startup preset before testing a detached node");
             b.setNodeMode(1);
             b.setVsrStrength(13); b.setNisSharpness(39);

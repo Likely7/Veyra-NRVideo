@@ -51,7 +51,8 @@ void main(uint3 globalId : SV_DispatchThreadID)
         const float4 bottom = lerp(s01, s11, fx);
         value = lerp(top, bottom, fy);
     }
-    if (encodeSrgb > 2.5) { value.rgb = HdrProxy(value.rgb); }
+    // 3: the HDR proxy; 4 and above: the smart SR proxy with this white (nits).
+    if (encodeSrgb > 2.5) { value.rgb = encodeSrgb > 3.5 ? SmartSrProxy(value.rgb, encodeSrgb) : HdrProxy(value.rgb); }
     // The dither runs in the *coded* domain, so it must be applied after the
     // transfer encode of whichever 8/10-bit target the graph is writing.
     if (encodeSrgb > 1.5 && encodeSrgb < 2.5) {

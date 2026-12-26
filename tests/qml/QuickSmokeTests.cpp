@@ -215,6 +215,7 @@ QtObject {
     property int srMotionSource: 0
     property int srOutput: 0
     property bool smartSr: false
+    property int smartSrLimit: 1760
     property string smartSrStatus: ""
     property int srPrescale: 3
     property int dualSrTargetIndex: 2
