@@ -32,6 +32,20 @@ inline bool previewGeneratedExpired(double clockMs, double ptsMs) {
     return clockMs > ptsMs + 10.0 + kPreviewExpiryEpsilonMs;
 }
 
+// Pausing a file first shows the frames that are already prepared, each at its own
+// time. This is how long that may take in wall time. 0 means drop them and pause at
+// once: the source is so slow that the pause would feel late, or the time is unknown.
+// The grace covers a frame the GPU has not finished and a clock that stands still.
+inline constexpr double kPauseFinishLimitMs = 200.0;
+inline constexpr double kPauseFinishGraceMs = 50.0;
+inline double pauseFinishWaitMs(double lastPreparedMs, double clockMs, double playbackRate) {
+    if (!std::isfinite(lastPreparedMs) || !std::isfinite(clockMs) || !std::isfinite(playbackRate) || playbackRate <= 0)
+        return 0;
+    const double left = (lastPreparedMs - clockMs) / playbackRate;
+    if (left > kPauseFinishLimitMs) return 0;
+    return (left > 0 ? left : 0) + kPauseFinishGraceMs;
+}
+
 // XeSS-FG generation happens inside the SDK swapchain, so pair admission
 // cannot gate an Evaluate. Suppress generation over stable intervals instead:
 // sustained lateness disables it, sustained health re-enables it, and single

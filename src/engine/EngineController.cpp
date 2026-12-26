@@ -2143,6 +2143,10 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
             };
             double playbackRate=1.0;
             auto anchor=Clock::now(),statsStart=anchor;double anchorMs=0;uint64_t frames=0,sourceFrames=0;bool wasPaused=false;double discardBefore=0;
+            // Pausing a file takes effect once the frames prepared before it are shown (see the
+            // paused branch of the loop); captures and images stop at once.
+            bool pauseSettled=false;
+            const auto pauseReached=[&]{return paused_&&(isCapture||isImage||pauseSettled);};
             Clock::time_point captureRateStart{};
             uint64_t captureVideoBytes=0,captureAudioBytes=0,captureRateEpoch=0;
             double lastAudioClockMs=0;bool audioClockExhausted=false;auto audioTailAnchor=anchor;
@@ -2823,7 +2827,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
             bool gpuOcclusionHoldLogged=false;
             bool gpuOcclusionResetPending=false;
             auto advanceLive=[&]{applyPresentation();if(liveScheduler){
-                const auto halted=[&]{return stop_||(paused_&&!seekPreviewPending)||seekSeconds_>=0;};
+                const auto halted=[&]{return stop_||(pauseReached()&&!seekPreviewPending)||seekSeconds_>=0;};
                 if(gpuOcclusionResetPending){
                     const auto vis=windowVisibilityState(true);
                     if(!vis.iconic&&!vis.zeroClient&&!vis.occluded){
@@ -2999,7 +3003,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                 // an already-overdue frame waiting on GPU/DXGI capacity must sleep on its
                 // handles instead of returning immediately in a 100% CPU busy loop.
                 if(preciseDeadlines&&liveScheduler&&liveScheduler->preciseWake()&&due>waitNow){
-                    deadlineWait.until(due,arrivalEvent,readyEvent,[&]{return stop_||(paused_&&!seekPreviewPending)||seekSeconds_>=0;},capacityEvent,wake);
+                    deadlineWait.until(due,arrivalEvent,readyEvent,[&]{return stop_||(pauseReached()&&!seekPreviewPending)||seekSeconds_>=0;},capacityEvent,wake);
                 }else deadlineWait.slice(due>waitNow?std::min(1.0,double(due-waitNow)/10000):1.0,arrivalEvent,readyEvent,capacityEvent,wake);
                 // Critical: DXGI's frame-latency waitable object is a semaphore whose
                 // count is decremented whenever WaitForMultipleObjects/WaitForSingleObject
@@ -4130,12 +4134,31 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                     seekDemuxDone=Clock::now();
                     veyra::log::info("seek-latency",std::format("request={} targetSeconds={:.3f} drainAndDemuxMs={:.3f}",activeSeekId,seek,elapsedMs(seekStarted)));
                     initialFileFramePending=false;av_frame_free(&cachedFrame);out={};hasOutput=false;
+                    if(paused_)pauseSettled=true;
                     discardBefore=seek*1000;seekPreviewPending=true;reset=true;pendingResetCause=pipeline::ResetReason::Seek;anchorMs=discardBefore;anchor=Clock::now();lastAudioClockMs=discardBefore;audioClockExhausted=false;audioRebuffering=false;if(audioStarted){audioPipe.setPaused(paused_);if(!switchedAudio||std::abs(seek-trackPosition)>.001)audioPipe.requestSeek(discardBefore);}
                     if(frameFlow)frameFlow->resetPace();
                     if(presenter)presenter->resetScanoutPace();
                     bufferingGate.rearm(gateNow());   // 跳转后同理：先清空再填
                 }
+                if(!paused_)pauseSettled=false;
                 if(!transaction&&((paused_&&!seekPreviewPending)||(isImage&&hasOutput))){
+                    // A pause begins: show the frames already prepared at their own time, then stop
+                    // picture and sound together. The still picture is always the last prepared
+                    // frame (the texture of the frame on screen may already be reused), so dropping
+                    // the queue skipped up to two frames and left position and sound behind it.
+                    if(paused_&&!pauseReached()){
+                        if(liveScheduler&&liveScheduler->occupancy()&&!fileAwaitingVideo){
+                            const auto finishStarted=Clock::now();
+                            const double finishMs=pauseFinishWaitMs(out.ptsMs,nowMs(),playbackRate);
+                            while(liveScheduler->occupancy()&&!liveScheduler->failed()&&paused_&&!stop_&&seekSeconds_<0&&elapsedMs(finishStarted)<finishMs){
+                                advanceLive();if(liveScheduler->occupancy())waitLive();
+                            }
+                            loopTrace.excludeIdle(Clock::now()-finishStarted);
+                            // A failed queue is handled at the top of the loop, like during playback.
+                            if(!paused_||stop_||seekSeconds_>=0||liveScheduler->failed())continue;
+                        }
+                        pauseSettled=true;
+                    }
                     // A parameter change while paused (or on a still image) only
                     // reaches the picture if the cached source frame is pushed
                     // through the graph again: the grade is fused into the ingest
@@ -4197,6 +4220,9 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                 // when a lease frees we consume the newest available sample.
                 if(liveScheduler&&!transaction){
                     const auto enhancementPending=[&]{
+                        // A jump while paused shows one picture. Preparing the next one as well made
+                        // that the still picture, one frame past the position.
+                        if(paused_&&seekPreviewPending&&liveScheduler->occupancy()>=1)return true;
                         const bool fgRunning=options.fg;
                         if(presentationEffective.enabled&&!fgRunning&&(isCapture||!fileAwaitingVideo)&&liveScheduler->occupancy()>=1)return true;
                         // Explicit VSync, live, no generation: throttle only before the
@@ -6219,7 +6245,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
 #endif
                         appFg=options.fg&&!presentSinkFrameGeneration(options.settings.frameGenerationBackend),
                         vfgQuality=options.settings.frameGenerationBackend==FrameGenerationBackend::Vfg?int(options.settings.vfgQuality):-1,
-                        &seekDecoded,&seekStarted,&seekDemuxDone,&audio,&audioPipe,&audioStarted,&cadence,&ctx,&fileAudioAlignPending,&fileAwaitingVideo,&fileInputEnded,&generatedDropCap,&generatedDropCapacity,&generatedDropDeadline,&playbackRate,&frameFlow,&graph,&host100ns,&isCapture,&isImage,isLiveStream,&liveArrival,&livePresent,&liveScheduler,&nextFgDeadlineLog,&nowMs,&options,&pendingCompletions,&physicalCapture,&processingGraph,&presentEntryDeviation,&presentReturnDeviation,&presentationEffective,&presentationGeneration,&presentationPaced,&liveDisplayCapacityStalled,&liveDisplayHistoryResetPending,cardCapacityRecovery,liveDisplayCapacityTimeout,&presentationSkippedGenerated,&presenter,&ring,&runSessionId,&seekPreviewPending,&observeFrameReady,&traceSubframe,&traceCpu,&captureStarting,&rawFirstPresent,&lastRawPresent,&firstEnhancedRevision,&retiredCapturePreview,&capturePreviewWindow,&rawSurfaceRevealed,privateTrace,traceSubframes,watch,step,timeline,captureArrival,sourceArrivalHost=pkt.arrivalHost100ns,baselineReady,delayEnhanced,activeSeekId,lineage,jobGeneration,rereadCached,recoveredDisplay,sourceIntervalMs,fileGpuHeadroom,submitThenPresent,generatedGrace=liveGeneratedGrace,smoothedCapacity=smoothTransportAnchor||smoothContentAnchor,halfRate,dedupActive,pairFgHeld,loadRatioNow,ultraLowLatency,smoothLatency,legacyLateGenerated,captureClockCorrected,hasDriverPts,driverPts100ns,flow=frameFlow,&deadlineMargin,learnDeadlineMargin=marginPair&&!precedingHalfRatePair,pairExtra,vrrFrameInterval=nominalPhaseInterval/std::max(1u,previewFgMultiplier),&displayLock,&displayLockAllowance,&displayLockStats,&displayLockActive,&nextDisplayLockLog,&setDisplayLockActive,&resetDisplayLock,sliceGuard,&sliceHoldCount,&slicePrepareSkips,&nextSliceLog](int64_t now)->LiveGpuScheduler::Step{
+                        &seekDecoded,&seekStarted,&seekDemuxDone,&audio,&audioPipe,&audioStarted,&cadence,&ctx,&fileAudioAlignPending,&fileAwaitingVideo,&fileInputEnded,&generatedDropCap,&generatedDropCapacity,&generatedDropDeadline,&playbackRate,&frameFlow,&graph,&host100ns,&isCapture,&isImage,isLiveStream,&liveArrival,&livePresent,&liveScheduler,&nextFgDeadlineLog,&nowMs,&options,&pauseReached,&pendingCompletions,&physicalCapture,&processingGraph,&presentEntryDeviation,&presentReturnDeviation,&presentationEffective,&presentationGeneration,&presentationPaced,&liveDisplayCapacityStalled,&liveDisplayHistoryResetPending,cardCapacityRecovery,liveDisplayCapacityTimeout,&presentationSkippedGenerated,&presenter,&ring,&runSessionId,&seekPreviewPending,&observeFrameReady,&traceSubframe,&traceCpu,&captureStarting,&rawFirstPresent,&lastRawPresent,&firstEnhancedRevision,&retiredCapturePreview,&capturePreviewWindow,&rawSurfaceRevealed,privateTrace,traceSubframes,watch,step,timeline,captureArrival,sourceArrivalHost=pkt.arrivalHost100ns,baselineReady,delayEnhanced,activeSeekId,lineage,jobGeneration,rereadCached,recoveredDisplay,sourceIntervalMs,fileGpuHeadroom,submitThenPresent,generatedGrace=liveGeneratedGrace,smoothedCapacity=smoothTransportAnchor||smoothContentAnchor,halfRate,dedupActive,pairFgHeld,loadRatioNow,ultraLowLatency,smoothLatency,legacyLateGenerated,captureClockCorrected,hasDriverPts,driverPts100ns,flow=frameFlow,&deadlineMargin,learnDeadlineMargin=marginPair&&!precedingHalfRatePair,pairExtra,vrrFrameInterval=nominalPhaseInterval/std::max(1u,previewFgMultiplier),&displayLock,&displayLockAllowance,&displayLockStats,&displayLockActive,&nextDisplayLockLog,&setDisplayLockActive,&resetDisplayLock,sliceGuard,&sliceHoldCount,&slicePrepareSkips,&nextSliceLog](int64_t now)->LiveGpuScheduler::Step{
 
                         using State=LiveGpuScheduler::State;auto& batch=watch->output;auto& s=*step;
                         // The graph may have started this capture frame before an older batch
@@ -6281,7 +6307,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                             fileAudioAlignPending=false;
                         }
                         while(s.next<batch.batch.count){auto& item=batch.batch.frames[s.next];const bool generated=item.kind==pipeline::FrameKind::Generated;
-                            if(stop_||(paused_&&!seekPreviewPending)||seekSeconds_>=0)return {State::Complete};
+                            if(stop_||(pauseReached()&&!seekPreviewPending)||seekSeconds_>=0)return {State::Complete};
                             const double itemPtsMs=double(item.pts100ns)/10000;
                             const auto decisionTime=host100ns();
                             // Smart VFG expiry guard: under 80-90% load or hitch pairs, do NOT
@@ -6780,7 +6806,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                                     snapshot_.position=itemPtsMs/1000;snapshot_.lateMs=lastFilePresentLateness;snapshot_.seekPresented=activeSeekId;}}
                                 double nextPts=itemPtsMs+sourceIntervalMs;
                                 for(unsigned next=s.next+1;next<batch.batch.count;++next){const auto& candidate=batch.batch.frames[next];if(candidate.kind!=pipeline::FrameKind::Generated||(candidate.validity==pipeline::GenerationValidity::Valid&&comparisonMode_==0)){nextPts=double(candidate.pts100ns)/10000;break;}}
-                                if(audioStarted){audioPipe.videoPresented(nextPts);audioPipe.setPaused(paused_);}
+                                if(audioStarted){audioPipe.videoPresented(nextPts);audioPipe.setPaused(pauseReached());}
                                 if(fileAwaitingVideo){
                                     veyra::log::info("audio-sync",std::format("file lookahead anchor ptsMs={:.3f} queued={} (continuous audio after bounded prefill)",itemPtsMs,liveScheduler->occupancy()));
                                     // Silent playback keeps one wall-clock origin between

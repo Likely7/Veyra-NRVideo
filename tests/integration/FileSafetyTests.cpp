@@ -79,6 +79,19 @@ void playbackTest(const std::wstring& path,bool overload){
         }return false;
     };
     player.open(window,path,options);
+    if(!overload){
+        // Pausing must not skip the frames prepared in advance: the first new picture after
+        // resuming is the one that follows the still picture.
+        check(until([](const auto& s){return s.position>.3;}),"playback runs before the pause");
+        player.pause(true);std::this_thread::sleep_for(std::chrono::milliseconds(300));
+        const auto still=player.snapshot();std::this_thread::sleep_for(std::chrono::milliseconds(200));
+        check(player.snapshot().frames==still.frames&&player.snapshot().position==still.position,"picture stands still while paused");
+        player.pause(false);double next=still.position;const auto deadline=std::chrono::steady_clock::now()+std::chrono::seconds(5);
+        while(next==still.position&&std::chrono::steady_clock::now()<deadline){next=player.snapshot().position;std::this_thread::sleep_for(std::chrono::milliseconds(1));}
+        const double step=still.nominalSourceFps>0?1/still.nominalSourceFps:0;
+        std::cout<<"PAUSE still="<<still.position<<" next="<<next<<" frame="<<step<<'\n';
+        check(step>0&&next>still.position&&next-still.position<step*1.5,"pause and resume skip no frame");
+    }
     check(until([](const auto& s){return s.transport==engine::TransportState::Ended;}),"playback reaches EOS without crash");
     auto end=player.snapshot();
     check(end.position>=1.96&&end.frames>0,"last source frame reaches presentation");
