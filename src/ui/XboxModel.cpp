@@ -83,6 +83,7 @@ void XboxModel::loadSettings() {
     resolution_ = streamResolution(o.value("resolution").toInt()).value_or(xbox::StreamResolution::Auto);
     videoBitrateKbps_ = std::clamp(o.value("videoBitrateKbps").toInt(0), 0, 40000);
     transportEngine_ = o.value("transportEngine").toInt(1) == 2 ? 2 : 1;
+    v1LossRecovery_ = o.value("v1LossRecovery").toInt(1) == 0 ? 0 : 1;
     turnUrl_ = o.value("turnUrl").toString();
     turnUser_ = o.value("turnUser").toString();
     turnPass_ = o.value("turnPass").toString();
@@ -97,8 +98,8 @@ void XboxModel::saveSettings() const {
         {"lastConsole", lastId_}, {"lastName", lastName_}, {"gamepad", gamepad_},
         {"softwareDecode", softwareDecode_}, {"d3d11Decode", d3d11Decode_},
         {"resolution", int(resolution_)}, {"videoBitrateKbps", videoBitrateKbps_},
-        {"transportEngine", transportEngine_}, {"turnUrl", turnUrl_},
-        {"turnUser", turnUser_}, {"turnPass", turnPass_},
+        {"transportEngine", transportEngine_}, {"v1LossRecovery", v1LossRecovery_},
+        {"turnUrl", turnUrl_}, {"turnUser", turnUser_}, {"turnPass", turnPass_},
     }).toJson());
     file.commit();
 }
@@ -110,6 +111,7 @@ QVariantMap XboxModel::state() const {
         {"streaming", streamActive_}, {"stream", stream_}, {"lastLabel", lastName_}, {"softwareDecode", softwareDecode_},
         {"d3d11Decode", d3d11Decode_}, {"decodeBackend", d3d11Decode_ ? 1 : 0}, {"resolution", int(resolution_)},
         {"videoBitrateKbps", videoBitrateKbps_}, {"transportEngine", transportEngine_},
+        {"v1LossRecovery", v1LossRecovery_},
         {"turnUrl", turnUrl_}, {"turnUser", turnUser_}, {"turnPass", turnPass_},
     };
 }
@@ -244,6 +246,7 @@ bool XboxModel::set(const QString& key, const QVariant& value) {
     if (key == "decodeBackend") { d3d11Decode_ = value.toInt() == 1; saveSettings(); emit changed(); return true; }
     if (key == "videoBitrateKbps") { videoBitrateKbps_ = std::clamp(value.toInt(), 0, 40000); saveSettings(); emit changed(); return true; }
     if (key == "transportEngine") { transportEngine_ = value.toInt() == 2 ? 2 : 1; saveSettings(); emit changed(); return true; }
+    if (key == "v1LossRecovery") { v1LossRecovery_ = value.toInt() == 0 ? 0 : 1; saveSettings(); emit changed(); return true; }
     if (key == "turnUrl") { turnUrl_ = value.toString().trimmed(); saveSettings(); emit changed(); return true; }
     if (key == "turnUser") { turnUser_ = value.toString().trimmed(); saveSettings(); emit changed(); return true; }
     if (key == "turnPass") { turnPass_ = value.toString(); saveSettings(); emit changed(); return true; }
@@ -273,6 +276,7 @@ bool XboxModel::launchConsole(const QString& id, const QString& name, bool start
     launch.desc.d3d11Decode = d3d11Decode_;
     launch.desc.resolution = resolution_;
     launch.desc.transportEngine = transportEngine_;
+    launch.desc.profile.lossRecovery = v1LossRecovery_ == 0 ? xbox::LossRecovery::Legacy : xbox::LossRecovery::Repair;
     launch.desc.profile.decodeBackend = d3d11Decode_ ? xbox::DecodeBackend::D3D11VA : xbox::DecodeBackend::Auto;
     launch.desc.profile.tier = xbox::QualityTier::P1080Hq;
     launch.desc.profile.videoBitrateKbps = videoBitrateKbps_;

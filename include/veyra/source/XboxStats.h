@@ -51,6 +51,7 @@ struct XboxStats {
     uint64_t units = 0, decoded = 0, dropped = 0, decodeErrors = 0, keyframeRequests = 0;
     uint64_t ingressEvicted = 0, waitingKeyframeDropped = 0, mailboxOverwritten = 0, interopSkipped = 0;
     uint64_t nacksSent = 0, packetsRecovered = 0, framesDroppedIncomplete = 0;
+    double repairBudgetMs = 0, repairReturnMs = 0; // V1 Repair only, zero otherwise.
     unsigned decodeQueueDepth = 0, decodeQueueHighWater = 0;
     xbox::VideoRtpStats videoRtp;
     uint64_t audioPacketsDiscarded = 0;
