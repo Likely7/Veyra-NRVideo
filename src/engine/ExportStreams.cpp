@@ -97,9 +97,15 @@ bool ExportStreams::prepare(const std::wstring& path,AVFormatContext* output,con
         t.action=t.selected?L"原样保留":L"不保留";
         const bool text=subtitle&&textSubtitle(cp->codec_id);
         AVCodecID targetCodec=cp->codec_id;
+        // The MP4 muxer needs a speaker for every channel of multichannel PCM, but only
+        // finds out in av_write_trailer, after the whole render. PCM in MKV and some other
+        // files declares none, so use FFmpeg's default order for that channel count.
+        AVChannelLayout pcmLayout{};
+        const bool undeclaredPcm=!mkv&&audio&&cp->ch_layout.order==AV_CHANNEL_ORDER_UNSPEC&&cp->ch_layout.nb_channels>1&&t.codec.starts_with("pcm_");
+        if(undeclaredPcm)av_channel_layout_default(&pcmLayout,cp->ch_layout.nb_channels);
         if(t.selected){
             if(subtitle&&!text&&(start>0||end>0)){t.compatible=false;t.action=L"图片字幕剪辑尚不支持，请保留整片或排除此轨";}
-            else if(avformat_query_codec(output->oformat,cp->codec_id,FF_COMPLIANCE_NORMAL)<=0){
+            else if(avformat_query_codec(output->oformat,cp->codec_id,FF_COMPLIANCE_NORMAL)<=0||(undeclaredPcm&&pcmLayout.order==AV_CHANNEL_ORDER_UNSPEC)){
                 if(text&&options.convertTextSubtitles){targetCodec=mkv?AV_CODEC_ID_ASS:AV_CODEC_ID_MOV_TEXT;t.converted=true;t.action=mkv?L"转换为 ASS 文本字幕":L"转换为 MP4 文本字幕（复杂样式不保留）";}
                 else{t.compatible=false;t.action=mkv?L"MKV 不支持直接保留此编码，请排除此轨":L"MP4 不支持直接保留此编码，请选择 MKV 或排除此轨";}
             }
@@ -136,6 +142,10 @@ bool ExportStreams::prepare(const std::wstring& path,AVFormatContext* output,con
             rc=avcodec_open2(enc,encoder,nullptr);if(rc<0)return avError(error,L"打开字幕编码器",rc);
             rc=avcodec_parameters_from_context(track->target->codecpar,enc);
         }else rc=avcodec_parameters_copy(track->target->codecpar,cp);
+        if(rc>=0&&undeclaredPcm){
+            rc=av_channel_layout_copy(&track->target->codecpar->ch_layout,&pcmLayout);
+            log::info("export-streams",std::format("stream={} codec={} declares {} channels without speakers; using mask=0x{:X}",i,t.codec,t.channels,pcmLayout.u.mask));
+        }
         if(rc<0)return avError(error,L"复制轨道参数",rc);
         track->target->codecpar->codec_tag=0;track->target->time_base=source->time_base;
         if(audio&&start>0)track->target->codecpar->initial_padding=0;
