@@ -391,6 +391,10 @@ QmlPlayerBridge::QmlPlayerBridge(engine::EngineController& engine, std::filesyst
             const auto mode = static_cast<engine::NrReuseMode>(value);
             if (value >= 0 && engine::validNrReuseMode(mode) && s.nrReuse != mode) { s.nrReuse = mode; changed = true; }
         }
+        if (p.contains(QStringLiteral("smartSrLimit"))) {
+            const int value = p.value(QStringLiteral("smartSrLimit")).toInt();
+            if (value >= 0 && pipeline::validSmartSrLimit(uint32_t(value)) && s.smartSrLimit != uint32_t(value)) { s.smartSrLimit = uint32_t(value); changed = true; }
+        }
         for(const auto& pair : {std::pair{"captureFlipVertical",&s.captureFlipVertical},std::pair{"captureForceSdr",&s.forceSdrPreview}})
             if(p.contains(QLatin1String(pair.first))){const bool value=p.value(QLatin1String(pair.first)).toBool();changed|=*pair.second!=value;*pair.second=value;}
         if(p.contains("captureAudioIngress")){const int value=p.value("captureAudioIngress").toInt();if(value>=0&&value<=2){changed|=int(s.captureAudio)!=value;s.captureAudio=static_cast<engine::CaptureAudioIngress>(value);}}
@@ -819,7 +823,9 @@ QmlPlayerBridge::QmlPlayerBridge(engine::EngineController& engine, std::filesyst
                 prevSnap.captureHalfRate != s.captureHalfRate || prevSnap.captureHalfRateSuggested != s.captureHalfRateSuggested ||
                 prevSnap.captureSampledBlack != s.captureSampledBlack || prevSnap.captureDriverWaitMs != s.captureDriverWaitMs ||
                 prevSnap.vramFullscreenUnsafe != s.vramFullscreenUnsafe || prevSnap.fgBudgetLimited != s.fgBudgetLimited ||
-                prevSnap.smartSrWidth != s.smartSrWidth || prevSnap.smartSrHeight != s.smartSrHeight || prevSnap.smartSrSettled != s.smartSrSettled ||
+                prevSnap.smartSrWidth != s.smartSrWidth || prevSnap.smartSrHeight != s.smartSrHeight || prevSnap.smartSrAboveLimit != s.smartSrAboveLimit || prevSnap.smartSrSettled != s.smartSrSettled ||
+                prevSnap.smartSrActive != s.smartSrActive || prevSnap.smartSrBlocked != s.smartSrBlocked ||
+                prevSnap.metrics.resolution.settingsRevision != s.metrics.resolution.settingsRevision ||
                 prevSnap.network.active != s.network.active || prevSnap.network.state != s.network.state ||
                 prevSnap.network.timeshiftEnabled != s.network.timeshiftEnabled || prevSnap.network.live != s.network.live ||
                 std::abs(prevSnap.duration - s.duration) > 0.05 ||

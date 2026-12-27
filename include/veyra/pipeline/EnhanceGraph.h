@@ -105,6 +105,7 @@ struct EnhanceGraphDesc {
     engine::FsrSrVersion fsrSrVersion=engine::FsrSrVersion::Auto; // FSR SR provider generation
     float fsrSrSharpness=0.0f;   // The optional SDK RCAS pass on the final FSR SR stage.
     float vsrStrength=1.0f;      // [0..1] VSR.ModelStrength for nvngx_vsr 1.8.3.0.
+    uint32_t smartSrLimit=kDefaultSmartSrLimit; // Highest render height smart SR takes, 0: any.
     float nisSharpness=0.25f;    // [0..1] NVIDIA NIS sharpness.
     bool enableSr = false;       // upscale source -> work extent (1:1 bypass otherwise)
     bool enableNr = true;
@@ -173,6 +174,8 @@ struct EnhanceGraphDesc {
     // (smartSrNativeCopy, the skip of uncompressed sources) and anything else keeps SR.
     // smartSrBlocked: asked for, but a stage ahead of SR changes the picture.
     bool smartSr=false,smartSrNativeCopy=false,smartSrBlocked=false;
+    bool hdrPq=true;             // of an HDR input: PQ, not HLG or linear float (smart SR runs on PQ only)
+    std::wstring sourceName;     // path or device: what smart SR found holds for this source only
     uint32_t firstSrWidth=0,firstSrHeight=0,dualSrQuality=engine::kDefaultVideoSrQuality;
     uint32_t finalSrQuality()const{return dualSr?dualSrQuality:videoSrQuality;}
     bool firstSrEnlarges()const{return firstSrWidth!=sourceWidth||firstSrHeight!=sourceHeight;}
@@ -873,6 +876,9 @@ public:
     bool smartSrSettled() const { return smartSrSettled_; }
     bool smartSrBlocked() const { return desc_.smartSrBlocked; }
     Extent smartSrExtent() const { return {smartSrW_,smartSrH_}; }
+    SmartSrScaler smartSrScaler() const { return smartSrScaler_; }  // of that extent
+    // The render height found above the limit, passed through (0: none).
+    uint32_t smartSrAboveLimit() const { return smartSrAbove_; }
     const SmartSrVerdict& smartSrVerdict() const { return smartSrVerdict_; }
     bool nrEnabled() const { return nrEnabled_ && !nrPreparing_; }
     bool nrPreparing() const { return nrPreparing_; }
@@ -1152,18 +1158,24 @@ private:
     ComPtr<ID3D12Resource> smartSrMid_;
     uint32_t smartSrW_ = 0, smartSrH_ = 0;
     SmartSrScaler smartSrScaler_ = SmartSrScaler::Bilinear;
-    std::vector<SmartSrAxis> smartSrProbeAxes_;  // inverse taps per candidate width, then the aligned 2x probe
+    std::vector<SmartSrAxis> smartSrProbeAxes_;  // inverse taps per probe (SmartSr.h smartSrProbeOf)
     ComPtr<ID3D12Resource> smartSrProbeReduced_, smartSrProbeStats_;
     ComPtr<ID3D12Resource> smartSrProbeReadback_; // one probe at a time
     bool smartSrProbePending_ = false;            // recorded, not collected yet
     size_t smartSrProbeCursor_ = 0;               // time-sliced candidate batch cursor
     uint64_t smartSrProbeFence_ = 0;              // ring fence value that covers it (0: not known yet)
-    uint64_t smartSrProbeFrames_ = 0, smartSrProbeCount_ = 0;
-    SmartSrTarget smartSrProbeTarget_{};
-    uint32_t smartSrProbeStreak_ = 0;
+    uint64_t smartSrProbeFrames_ = 0, smartSrProbeCount_ = 0; // frames since the last probe round began
+    SmartSrVotes smartSrVotes_{};
+    bool smartSrMovingLogged_ = false;
+    uint32_t smartSrAbove_ = 0;                  // render height found above desc_.smartSrLimit
+    uint32_t smartSrMoves_ = 0;                  // extent changes it made since the last report
     uint32_t smartSrKeptVotes_ = 0, smartSrNoneVotes_ = 0, smartSrOtherVotes_ = 0, smartSrFlatProbes_ = 0; // since the last report
     SmartSrVerdict smartSrVerdict_{};
+    SmartSrKnots smartSrKnots_{};                 // of the last probe
+    bool smartSrLimited_ = false;                 // SmartSrTarget::limited of the extent in use
+    bool smartSrKnotsReady_ = false;              // SmartSrKnots.dxil is there
     void collectSmartSrProbe();
+    bool applySmartSrTarget(SmartSrTarget target);
     ComPtr<ID3D12Resource> firstSrInput_,firstSrOutput_,firstSrLinear_;
     // Double SR temporal passes: a first DLSS SR pass takes motion in its output
     // pixels (first result), a second FSR pass in its render pixels (SR input).
@@ -1248,7 +1260,10 @@ private:
     ComputePass workReducePass_;   // source -> display-capped preview extent
     bool srResolveSrgb_ = false; // Sampling the SDR SR result decodes sRGB before filtering.
     ComputePass smartSrPass_;                   // SmartSrReduce: descale rows / columns
+    ComputePass smartSrRestorePass_;            // SmartSrRestore: SR's change on the render
     ComputePass smartSrProbeReducePass_, smartSrProbeResidualPass_;
+    ComputePass smartSrKnotsPass_;              // SmartSrKnots: render heights that are no candidate
+    ComputePass smartSrWhitePass_;              // SmartSrWhite: brightness bins behind the probe statistics
     ComputePass firstSrRestorePass_;
     ComputePass downsamplePass_,downsampleEncodePass_,downsampleEncode2xPass_,downsampleEncode3To2Pass_,residualPass_,stackProtectionPass_,flowAdaptPass_;
     ComputePass flowRefinePass_,flowFillPass_,fgFlowAdaptPass_,flowClaimPass_;
@@ -1490,6 +1505,12 @@ private:
     std::wstring vsr183Directory_;
     bool vsr183Native_ = false;
     bool hdrVideoSrPq10_ = false;
+    // Smart SR on HDR10: the white of its proxy (nits), 0 otherwise. It follows the picture
+    // (smartSrHdrWhiteAuto_) unless VEYRA_TEST_SMART_SR_HDR_WHITE fixes it.
+    float smartSrHdrWhite_ = 0, smartSrHdrWhiteLogged_ = 0;
+    bool smartSrHdrWhiteAuto_ = false;
+    // RTX Video SR in/out as R10G10B10A2: PQ10, or the smart SR proxy on native 1.8.3.0.
+    bool videoSr10Bit_ = false;
     uint32_t nrSeh_ = 0;
     // Init1Ext succeeded: Shutdown1 is owed before the snippet DLL is unloaded.
     bool nrSnippetInitialized_ = false;

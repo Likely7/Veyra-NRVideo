@@ -17,7 +17,10 @@ ColumnLayout {
     readonly property bool secondRtx: dualSrActive && secondAlgorithm.startsWith("rtx")
     readonly property bool finalFsr: (dualSrActive ? secondAlgorithm : algorithm) === "5"
     readonly property bool usesNis: veyra.videoSrQuality === 24 || (dualSrActive && veyra.dualSrQuality === 24)
-    readonly property bool smartSrSupported: algorithm === "rtx" && srAvailable
+    // Standard, high bitrate and streaming (engine::smartSrVideoSr).
+    readonly property bool smartSrSupported: (algorithm === "rtx" || algorithm === "rtx-hb" || algorithm === "rtx-st") && srAvailable
+    // On, and nothing in this editor keeps it off: its status line says what it does.
+    readonly property bool smartSrInUse: veyra.smartSr && smartSrSupported && !veyra.dualSrEnabled && veyra.srOutput === 0
     readonly property bool manual: veyra.srPrescale >= 150 && veyra.srPrescale <= 190
     readonly property var targets: [{id:"1",label:"2K"},{id:"2",label:"4K"},{id:"4",label:"5K"},{id:"5",label:"6K"},{id:"6",label:"7K"},{id:"3",label:"8K"}]
     // SR-3: Explicit notice when SR is on for a 4K source with no enlargement,
@@ -46,7 +49,8 @@ ColumnLayout {
                 Layout.fillWidth: true
             }
             Text {
-                text: qsTr("游戏机 4K 画面常由 1080p/1440p 放大输出，可一键开启智能超分先还原再超分；若希望同分辨率去糊锐化，可切换 1:1 AI 去模糊，或调高目标尺寸至 5K–8K。")
+                visible: !editor.smartSrInUse
+                text: qsTr("游戏机的 4K 多是放大输出：可开启智能超分，或用 1:1 AI 去模糊、把目标尺寸调到 5K–8K。")
                 color: Theme.t1
                 font.family: Theme.fontUi
                 font.pixelSize: 11
@@ -58,7 +62,7 @@ ColumnLayout {
                 spacing: 6
                 VButton {
                     objectName: editor.namePrefix + "-sr-oneclick-smart"
-                    visible: Support.available(veyra, "sr2")
+                    visible: !editor.smartSrInUse && Support.available(veyra, "sr2")
                     primary: true
                     fontSize: 11
                     text: qsTr("一键开启智能超分")
@@ -123,17 +127,30 @@ ColumnLayout {
             onPicked: id => veyra.srOutput=Number(id)
         }
     }
-    // Smart SR: detect a source's render extent (console 4K output of a 1080p/1440p game),
-    // invert that upscale and let the standard RTX Video SR enlarge the render instead.
+    // Smart SR: detect a source's render extent (a console's 4K output of a lower render),
+    // invert that upscale and let RTX Video SR enlarge the render instead.
     VRow {
         visible: !editor.deblur
         label: qsTr("智能超分")
-        hint: !editor.smartSrSupported ? qsTr("智能超分目前仅支持 RTX 视频超分（标准）")
+        hint: !editor.smartSrSupported ? qsTr("智能超分仅支持 RTX 视频超分（标准、高码率、强锐化）")
             : veyra.dualSrEnabled || veyra.srOutput !== 0 ? qsTr("双重超分或超分后缩回开启时不使用。")
-            : qsTr("游戏机常把 1080p、1440p 的画面放大成 4K 输出。开启后自动检测实际渲染分辨率，精确还原后再超分；原生画面照常处理。用于实时视频，支持 SDR 与 HDR10。列表模式的抗锯齿会移到超分之后执行。")
+            : qsTr("自动识别游戏机放大前的渲染分辨率，还原后再超分。")
         enabled: editor.smartSrSupported && !veyra.dualSrEnabled && veyra.srOutput === 0
         opacity: enabled ? 1 : 0.4
         VSwitch { objectName: editor.namePrefix+"-smart-sr-toggle"; checked: veyra.smartSr; onToggled: checked => veyra.smartSr=checked }
+    }
+    VRow {
+        visible: !editor.deblur && veyra.smartSr
+        label: qsTr("智能超分上限")
+        hint: qsTr("游戏渲染分辨率超过上限时不用智能超分。上限越高越吃显卡，掉帧就调低。")
+        enabled: editor.smartSrSupported && !veyra.dualSrEnabled && veyra.srOutput === 0
+        opacity: enabled ? 1 : 0.4
+        VSelect {
+            objectName: editor.namePrefix+"-smart-sr-limit"
+            options: [{id:"1080",label:"1080p"},{id:"1440",label:"1440p"},{id:"1760",label:"1760p"},{id:"0",label:qsTr("不限制")}]
+            value: options.find(o=>o.id===String(veyra.smartSrLimit))?.label||"1760p"
+            onPicked: id => veyra.smartSrLimit=Number(id)
+        }
     }
     Text { text: veyra.smartSrStatus; visible: text.length>0 && !editor.deblur && veyra.smartSr; color: Theme.t2; font.pixelSize: 11; wrapMode: Text.WordWrap; Layout.fillWidth: true }
     VRow {

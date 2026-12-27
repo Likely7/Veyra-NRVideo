@@ -116,6 +116,7 @@ struct PlayerSnapshot {
     // Blocked: switched on, but a stage ahead of SR changes the picture.
     bool smartSrActive=false,smartSrSettled=false,smartSrBlocked=false;
     uint32_t smartSrWidth=0,smartSrHeight=0;
+    uint32_t smartSrAboveLimit=0;  // the render height found above EnhancementSettings::smartSrLimit
     std::wstring nrAutoStatus;
     // NR inference reuse: whether the preview graph runs it, whether Auto
     // chooses the level, the level (0 infers every frame, 1/2/3 reuse one

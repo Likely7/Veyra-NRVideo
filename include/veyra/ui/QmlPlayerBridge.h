@@ -527,6 +527,8 @@ class QmlPlayerBridge : public QObject {
     Q_PROPERTY(int srOutput READ srOutput WRITE setSrOutput NOTIFY settingsChanged)
     // Smart SR (EnhancementSettings::smartSr): render detection for one standard RTX Video SR pass.
     Q_PROPERTY(bool smartSr READ smartSr WRITE setSmartSr NOTIFY settingsChanged)
+    // The highest render height it takes: 1080, 1440, 1760 or 0 (any).
+    Q_PROPERTY(int smartSrLimit READ smartSrLimit WRITE setSmartSrLimit NOTIFY settingsChanged)
     Q_PROPERTY(bool protectionEnabled READ protectionEnabled WRITE setProtectionEnabled NOTIFY settingsChanged)
     Q_PROPERTY(QVariantMap protectionState READ protectionState NOTIFY protectionChanged)
     Q_PROPERTY(bool exclusionOverlayVisible READ exclusionOverlayVisible WRITE setExclusionOverlayVisible NOTIFY protectionChanged)
@@ -1362,6 +1364,8 @@ public:
     void setSrOutput(int value);
     bool smartSr() const;
     void setSmartSr(bool enabled);
+    int smartSrLimit() const;
+    void setSmartSrLimit(int height);
     Q_INVOKABLE void enableSmartSrOneClick();
     Q_INVOKABLE void enableDeblurSrOneClick();
     bool protectionEnabled() const;
@@ -1971,6 +1975,8 @@ signals:
     void navigate(const QString& page);
 
 private:
+    // Whether smart SR can run with this RTX Video SR quality on the installed runtime.
+    bool smartSrRunsWith(uint32_t quality) const;
     // Structural change: every chain-derived property notifies.
     void emitChainChanged();
     // Value edit of one group; a change of the chain's validity notifies everything.

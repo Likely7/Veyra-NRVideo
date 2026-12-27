@@ -166,18 +166,39 @@ QString QmlPlayerBridge::srQualityLabel(int quality,bool withFamily) const {
 }
 int QmlPlayerBridge::srOutput() const { return int(settings().srOutput); }
 bool QmlPlayerBridge::smartSr() const { return settings().smartSr; }
-// Smart SR descales and enlarges with the standard RTX Video SR family (NGX) only.
+// Smart SR on high bitrate and streaming needs the per-call rect of native NGX 1.8.3.0,
+// the runtime 1:1 AI deblur (12..15) needs too; on the Video Effects fallback they run on
+// whole buffers and smart SR stays off (EnhanceGraph logs it).
+bool QmlPlayerBridge::smartSrRunsWith(uint32_t quality) const {
+    return engine::ngxVideoSr(quality) ||
+        (engine::vfxVideoSr(quality) && effectCapabilities().value("sr12").toMap().value("available").toBool());
+}
 void QmlPlayerBridge::setSmartSr(bool enabled) {
     auto s = settings();
     if (s.smartSr == enabled) return;
-    if (enabled && !engine::ngxVideoSr(s.videoSrQuality)) { emit notice(tr("智能超分目前仅支持 RTX 视频超分（标准）"), true); return; }
+    if (enabled && !engine::smartSrVideoSr(s.videoSrQuality)) { emit notice(tr("智能超分仅支持 RTX 视频超分（标准、高码率、强锐化）"), true); return; }
+    if (enabled && !smartSrRunsWith(s.videoSrQuality)) { emit notice(tr("高码率和强锐化的智能超分需要 RTX Video SDK 1.8.3.0（与 1:1 AI 去模糊相同）"), true); return; }
     s.smartSr = enabled;
     if (impl_->commit(s)) emit settingsChanged();
 }
+int QmlPlayerBridge::smartSrLimit() const { return int(settings().smartSrLimit); }
+void QmlPlayerBridge::setSmartSrLimit(int height) {
+    if (height < 0 || !pipeline::validSmartSrLimit(uint32_t(height))) return;
+    auto s = settings();
+    if (s.smartSrLimit == uint32_t(height)) return;
+    s.smartSrLimit = uint32_t(height);
+    if (!impl_->commit(s)) return;
+    impl_->prefs[QStringLiteral("smartSrLimit")] = height;
+    if (impl_->prefsSaveTimer) impl_->prefsSaveTimer->start(); else (void)impl_->savePrefs();
+    emit settingsChanged();
+}
 void QmlPlayerBridge::enableSmartSrOneClick() {
     auto s = settings();
+    // Keeps a family smart SR runs with (standard; high bitrate and streaming on native
+    // 1.8.3.0); anything else switches to standard at its tier.
     const uint32_t tier = engine::rtxVideoSr(s.videoSrQuality) ? engine::videoSrTier(s.videoSrQuality) : engine::kDefaultVideoSrQuality;
-    const uint32_t q = engine::videoSrQualityFor(engine::VideoSrFamily::Standard, tier);
+    const uint32_t q = smartSrRunsWith(s.videoSrQuality) ? s.videoSrQuality
+        : engine::videoSrQualityFor(engine::VideoSrFamily::Standard, tier);
     const auto cap = effectCapabilities().value("sr" + QString::number(q)).toMap();
     if (!cap.value("available").toBool()) { emit notice(cap.value("reason").toString(), true); return; }
     bool hasNode = false;

@@ -425,7 +425,8 @@ bool QmlPlayerBridge::setPreference(const QString& key, const QVariant& value) {
         // Danmaku & Live Chat overlay controls (Layer 2 post-VFG).
         {"danmakuOpacity", {20, 100}},
         {"danmakuArea", {25, 100}},
-        {"danmakuSpeed", {70, 150}}};
+        {"danmakuSpeed", {70, 150}},
+        {"smartSrLimit", {0, 2160}}};
     static const QStringList flags{"gameSubEnabled", "recordHevc", "recordCfr", "recordAudio", "recordGameSubHud", "recordingTimerVisible", "virtualCameraSubtitles", "recordMic", "recordMicTrack", "replayEnabled", "subtitleEnabled", "subtitleBackground", "subtitleFit",
                                    "subtitleSecondLanguage", "danmakuEnabled", "audioForceStereo", "captureAudioMonitor", "captureHdmiPassthrough", "holdCompare",
                                    "magewellLowLatency", "blackmagicNativeCapture", "captureShowAllFrameRates", "cinePillHidden", "exportStopsPlayback", "obsGameCapture", "autoResume", "startFullscreen", "fullscreenMemoryProtection", "prewarmEnhancement", "prewarmNgxCore", "processAtDisplaySize", "hdrFgCompatibility", "computeOnMonitorGpu", "deinterlace", "networkAutoReconnect",
@@ -441,6 +442,7 @@ bool QmlPlayerBridge::setPreference(const QString& key, const QVariant& value) {
         const auto [low, high] = ranges.value(key);
         if (!ok || n < low || n > high) return false;
         if (key == QLatin1String("liveSubtitleSize") && n != 0 && n < 16) return false;
+        if (key == QLatin1String("smartSrLimit") && !pipeline::validSmartSrLimit(uint32_t(n))) return false;
         stored = n;
     } else if (flags.contains(key)) {
         stored = value.toBool();

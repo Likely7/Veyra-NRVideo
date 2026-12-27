@@ -20,6 +20,13 @@ float3 HdrProxy(float3 hdr) {
     float3 c=max(hdr*(80.0/203.0),0);
     return select(c<=.75,c,.75+.25*(1-exp(-5.778*max(c-.75,0))));
 }
+// Smart SR proxy: linear up to 0.9 of `white` nits, then a knee with slope 1 that reaches
+// 1.0 only at infinity. A console UI's page (Switch 2 HOME: 211-215 nits, its icon bar
+// 231) stays in the linear part, so RTX Video SR sees it as SDR.
+float3 SmartSrProxy(float3 hdr,float white) {
+    const float3 c=max(hdr*(80.0/white),0);
+    return select(c<=.9,c,.9+.1*(1-exp(-10.0*max(c-.9,0))));
+}
 float3 HdrRestore(float3 base,float3 proxy,float3 enhanced,bool protectHighlights = true) {
     if (all(enhanced == proxy)) return base;
     const float3 delta = clamp(enhanced - proxy, -0.5, 0.5);

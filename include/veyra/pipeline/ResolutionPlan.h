@@ -25,6 +25,10 @@ constexpr unsigned nrHeightLimit(NrSizePolicy policy){
 }
 // Preserve the existing 0/1/2 preset IDs. New choices are appended.
 enum class SrTarget : uint32_t { Qhd, Uhd4K, Uhd8K, Uhd5K, Uhd6K, Uhd7K };
+// The highest render height smart SR takes (EnhancementSettings::smartSrLimit; 0: any). SR
+// costs more the larger the render is and gains less, so above it the source is passed through.
+inline constexpr uint32_t kDefaultSmartSrLimit=1760;
+constexpr bool validSmartSrLimit(uint32_t limit){return limit==1080||limit==1440||limit==kDefaultSmartSrLimit||limit==0;}
 constexpr bool validSrTarget(SrTarget target) { return target<=SrTarget::Uhd7K; }
 constexpr Extent srTargetExtent(SrTarget target) {
     switch(target) {
