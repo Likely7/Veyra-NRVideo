@@ -237,6 +237,19 @@ void Logger::write(LogLevel level, const char* component, const std::string& mes
 // Caller owns sinkMutex_. The writer never holds mutex_ during output I/O.
 void Logger::writeSink(LogLevel level,const std::string& line)
 {
+    if(!path_.empty() && line.find("] [remoteplay-transport-event] ")!=std::string::npos){
+        auto eventPath=std::filesystem::path(path_);
+        eventPath.replace_extension(L".transport.log");
+        std::error_code ec;
+        if(std::filesystem::file_size(eventPath,ec)>4*1024*1024 && !ec){
+            auto old=eventPath;old.replace_extension(L".old.log");
+            MoveFileExW(eventPath.c_str(),old.c_str(),MOVEFILE_REPLACE_EXISTING);
+        }
+        if(auto* events=_wfsopen(eventPath.c_str(),L"ab",_SH_DENYWR)){
+            std::fprintf(events,"%s\n",line.c_str());std::fclose(events);
+        }
+    }
+
     if (consoleEnabled_) {
         std::fprintf(stdout, "%s\n", line.c_str());
         std::fflush(stdout);
