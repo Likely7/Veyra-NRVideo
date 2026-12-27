@@ -483,7 +483,7 @@ bool serverFilePath(const std::wstring& path){
     return forced||media::remoteMediaPath(path);
 }
 struct ScanAvio {
-    static constexpr int kBuffer=64*1024;
+    static constexpr int kBuffer=256*1024;
     HANDLE handle=INVALID_HANDLE_VALUE;AVIOContext* avio=nullptr;
     const std::atomic<bool>* gate=nullptr;std::stop_token stop;
     int64_t size=-1;double mbps=kServerScanMBps;int latencyMs=0;int64_t startNs=0;double paced=0;
@@ -653,7 +653,10 @@ static std::vector<SubtitleTrack> loadDemuxedSubtitleTracks(const std::wstring& 
     for(unsigned streamIndex=0;streamIndex<input->nb_streams;++streamIndex){
         if(stop.stop_requested())return {};
         AVStream* stream=input->streams[streamIndex];
-        if(stream->codecpar->codec_type!=AVMEDIA_TYPE_SUBTITLE)continue;
+        if(stream->codecpar->codec_type!=AVMEDIA_TYPE_SUBTITLE){
+            stream->discard=AVDISCARD_ALL;
+            continue;
+        }
         SubtitleTrack track;
         track.embedded=true;
         track.streamIndex=int(streamIndex);
