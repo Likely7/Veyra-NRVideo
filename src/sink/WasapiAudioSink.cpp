@@ -13,6 +13,7 @@
 #include <cstring>
 #include <format>
 #include <limits>
+#include <string_view>
 #include <utility>
 #include <SoundTouch.h>
 
@@ -23,6 +24,25 @@ extern "C" {
 }
 
 namespace veyra::sink {
+
+namespace {
+// MKV, plain WAV and some MOV files declare how many channels PCM has, but not which
+// speakers they belong to. Use FFmpeg's default order for that count; any other
+// layout is returned as is.
+AVChannelLayout speakerLayout(AVCodecID codec, const AVChannelLayout& declared)
+{
+    AVChannelLayout layout = declared;
+    if (declared.order == AV_CHANNEL_ORDER_UNSPEC && std::string_view(avcodec_get_name(codec)).starts_with("pcm_"))
+        av_channel_layout_default(&layout, declared.nb_channels);
+    return layout;
+}
+
+bool hasLfe(const AVCodecParameters& parameters)
+{
+    const auto layout = speakerLayout(parameters.codec_id, parameters.ch_layout);
+    return av_channel_layout_index_from_channel(&layout, AV_CHAN_LOW_FREQUENCY) >= 0;
+}
+}
 
 AudioPipeline::AudioPipeline()
     : packet_(av_packet_alloc())
@@ -95,7 +115,7 @@ bool AudioPipeline::open(const std::wstring& path,const std::atomic<bool>* cance
         const auto* language=av_dict_get(stream->metadata,"language",nullptr,0);
         const auto* title=av_dict_get(stream->metadata,"title",nullptr,0);
         tracks_.push_back({int(i),language?language->value:"",title?title->value:"",avcodec_get_name(p->codec_id),
-            unsigned(p->ch_layout.nb_channels), av_channel_layout_index_from_channel(&p->ch_layout, AV_CHAN_LOW_FREQUENCY) >= 0});
+            unsigned(p->ch_layout.nb_channels), hasLfe(*p)});
     }
     const AVCodec* codec = nullptr;
     const int si = av_find_best_stream(fmt_, AVMEDIA_TYPE_AUDIO, -1, -1, &codec, 0);
@@ -137,7 +157,7 @@ bool AudioPipeline::open(std::shared_ptr<media::DemuxSession> session)
         if(stream.type!=AVMEDIA_TYPE_AUDIO||!stream.parameters)continue;
         const auto* p=stream.parameters.get();
         tracks_.push_back({stream.index,stream.language,stream.title,avcodec_get_name(p->codec_id),
-            unsigned(p->ch_layout.nb_channels), av_channel_layout_index_from_channel(&p->ch_layout, AV_CHAN_LOW_FREQUENCY) >= 0});
+            unsigned(p->ch_layout.nb_channels), hasLfe(*p)});
     }
     const int si=session_->audioStream();
     if(si<0){
@@ -168,16 +188,26 @@ bool AudioPipeline::selectTrack(int si)
     auto* candidate=avcodec_alloc_context3(codec);
     if(!candidate)return false;
     int result=avcodec_parameters_to_context(candidate,parameters);
+    const auto declared=candidate->ch_layout.order;
+    const int channels=candidate->ch_layout.nb_channels;
+    // FFmpeg copies this layout to every decoded PCM frame.
+    if(result>=0)candidate->ch_layout=speakerLayout(codec->id,candidate->ch_layout);
     if(result>=0)result=avcodec_open2(candidate,codec,nullptr);
-    AudioFormat format;
+    if(result<0){
+        log::error("audio-track",std::format("decoder open failed stream={} codec={} code={}",si,codec->name,result));
+        avcodec_free_context(&candidate);return false;
+    }
+    AudioFormat format{0,0};
     const auto& layout=candidate->ch_layout;
     if(layout.order==AV_CHANNEL_ORDER_NATIVE&&layout.u.mask<=UINT32_MAX)format={unsigned(layout.nb_channels),uint32_t(layout.u.mask)};
     else if(layout.nb_channels==1)format={1,SPEAKER_FRONT_CENTER};
-    else if(layout.nb_channels!=2)result=AVERROR(EINVAL);
-    if(result<0||!format.valid()){
-        log::error("audio-track",std::format("decoder rejected stream={} code={}",si,result));
+    else if(layout.nb_channels==2)format={};
+    if(!format.valid()){
+        log::error("audio-track",std::format("unsupported channel layout stream={} codec={} channels={} order={}",si,codec->name,channels,int(declared)));
         avcodec_free_context(&candidate);return false;
     }
+    if(channels>2&&declared==AV_CHANNEL_ORDER_UNSPEC)
+        log::info("audio-track",std::format("stream={} codec={} declares {} channels without speaker positions; using mask=0x{:X}",si,codec->name,channels,format.mask));
     // The session queues packets of one audio stream; switching tells it which.
     if(session_&&!session_->selectAudioStream(si)){
         log::error("audio-track",std::format("session refused audio stream {}",si));
