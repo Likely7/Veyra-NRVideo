@@ -131,19 +131,22 @@ unsigned gpuValidationErrors(ID3D12Device* device){
     }
     return errors;
 }
+bool openGpu(gfx::D3D12DeviceContext& device,gfx::CommandSlotRing& readback,AVBufferRef*& hardware){
+    Status status=Status::Ok;gfx::DeviceContextDesc options;options.enableDebugLayer=true;
+    if(!device.initialize(options,status)||
+       !readback.initialize(device.device(),device.directQueue(),device.fence(),device.fenceEvent(),4,status))return false;
+    hardware=av_hwdevice_ctx_alloc(AV_HWDEVICE_TYPE_D3D12VA);
+    if(!hardware)return false;
+    auto* native=static_cast<AVD3D12VADeviceContext*>(reinterpret_cast<AVHWDeviceContext*>(hardware->data)->hwctx);
+    native->device=device.device();native->device->AddRef();
+    return av_hwdevice_ctx_init(hardware)>=0;
+}
 // #722: the GPU pass is a port of FFmpeg's bwdif, so every sample of every field
 // must equal the software filter's. Still, moving and noisy parts reach all of its
 // branches. Results are read back only at the end, so that the passes overlap.
 int gpuBwdifMatchesSoftware(){
-    gfx::D3D12DeviceContext device;Status status=Status::Ok;gfx::CommandSlotRing readback;
-    gfx::DeviceContextDesc options;options.enableDebugLayer=true;
-    if(!device.initialize(options,status)||
-       !readback.initialize(device.device(),device.directQueue(),device.fence(),device.fenceEvent(),4,status))return 3;
-    AVBufferRef* hardware=av_hwdevice_ctx_alloc(AV_HWDEVICE_TYPE_D3D12VA);
-    if(!hardware)return 3;
-    auto* native=static_cast<AVD3D12VADeviceContext*>(reinterpret_cast<AVHWDeviceContext*>(hardware->data)->hwctx);
-    native->device=device.device();native->device->AddRef();
-    if(av_hwdevice_ctx_init(hardware)<0)return 3;
+    gfx::D3D12DeviceContext device;gfx::CommandSlotRing readback;AVBufferRef* hardware=nullptr;
+    if(!openGpu(device,readback,hardware))return 3;
     const auto release=[](AVFrame* f){av_frame_free(&f);};
     using Frame=std::unique_ptr<AVFrame,decltype(release)>;
     // 1080 lines have 540 chroma lines; 56 and 28 leave the same remainders of 8.
@@ -248,6 +251,151 @@ int gpuBwdifMatchesSoftware(){
     av_buffer_unref(&hardware);
     return passed?0:1;
 }
+// The second stage that follows the motion. The complete pictures are known here, so
+// the filled lines can be compared with them, against BWDIF as the measure.
+int gpuMotionFollows(){
+    gfx::D3D12DeviceContext device;gfx::CommandSlotRing readback;AVBufferRef* hardware=nullptr;
+    if(!openGpu(device,readback,hardware))return 3;
+    const auto release=[](AVFrame* f){av_frame_free(&f);};
+    using Frame=std::unique_ptr<AVFrame,decltype(release)>;
+    constexpr int height=136,pictures=14,settled=8;   // fields until the evidence counts
+    constexpr int captionTop=80,captionEnd=112,stillEnd=64;
+    // hold: fields that show the same moment (1: a camera with 50 a second, 2: film, 4 and
+    // 6: drawings shown for two and three pictures). dx, dy: motion per field. luma, chroma:
+    // least gain over BWDIF in dB; caption: the same for a caption that scrolls over the film,
+    // by captionX, captionY per field. colourOnly: the brightness shows nothing
+    // of the motion, so the colour may end up a little worse than BWDIF.
+    struct Case { const char* name;int hold;double dx,dy;double luma,chroma;int cut=pictures;std::string_view stream="IIIIIIIIIIIIII";double caption=0;bool still=false;int width=256;double captionX=0,captionY=0;bool colourOnly=false; };
+    const Case cases[]{{"50 moments",1,3,0,4,1},{"25 moments",2,3,0,4,1},{"up and sideways",1,1,2,4,-.5},
+                       {"held for two",4,3,0,4,1},{"held for three",6,3,0,4,1},{"scene cut",1,3,0,4,1,8},
+                       {"progressive between",2,3,0,4,1,pictures,"IIIIIPPIIIIIII"},{"caption over film",2,3,0,1.5,1,pictures,"IIIIIIIIIIIIII",2,false,256,4},
+                       {"credits, one line",2,3,0,1,1,pictures,"IIIIIIIIIIIIII",-.5,false,256,0,-1},{"credits, two lines",2,3,0,1,1,pictures,"IIIIIIIIIIIIII",-.5,false,256,0,-2},
+                       {"colour alone",1,3,0,4,-3,pictures,"IIIIIIIIIIIIII",0,false,256,0,0,true},
+                       {"still part",1,3,0,4,1,pictures,"IIIIIIIIIIIIII",0,true,720}};
+    bool passed=true;
+    for(const bool tenBit:{false,true})for(const bool topFirst:{true,false})for(const auto& test:cases){
+        const int bytes=tenBit?2:1,top=tenBit?1023:255,width=test.width;
+        const auto inCaption=[&](int component,int y,int border){
+            const int row=component?2*y:y;
+            return (test.captionX||test.captionY)&&row>=captionTop+border&&row<captionEnd-border;
+        };
+        // One sample of the complete picture at a moment (two moments per picture).
+        const auto truth=[&](int moment,int component,int x,int y){
+            const double at=component?2*x:x;
+            if(inCaption(component,y,0)){
+                const double letters=std::sin((at-test.captionX*moment)*.45)*std::sin((y-test.captionY*moment)*.9);
+                return component?top/2:int(std::lround(top*(.5+.4*std::clamp(3*letters,-1.0,1.0))));
+            }
+            const bool frozen=test.colourOnly&&!component;
+            const int shown=frozen||(test.still&&at<stillEnd)?0:moment-moment%test.hold;
+            const double scene=moment/2<test.cut?0:2.1,row=y-test.dy*shown/(component?2:1);
+            const double u=at-test.dx*shown,grid=std::sin(u*.37+scene)*std::sin(row*1.3+std::sin(u*.05)*4+scene*3);
+            const double wave=std::sin(u*.061+row*.043+scene)+.6*std::sin(u*.153-row*.211+scene*2);
+            return int(std::lround(top*(.5+.13*wave+(component?.05:.16)*grid+(frozen?.015*(moment/2%2):0))));
+        };
+        AVBufferRef* pool=av_hwframe_ctx_alloc(hardware);
+        auto* poolContext=pool?reinterpret_cast<AVHWFramesContext*>(pool->data):nullptr;
+        if(!poolContext)return 3;
+        poolContext->format=AV_PIX_FMT_D3D12;poolContext->sw_format=tenBit?AV_PIX_FMT_P010:AV_PIX_FMT_NV12;
+        poolContext->width=width;poolContext->height=height;
+        bool ok=av_hwframe_ctx_init(pool)>=0;
+        std::vector<Frame> inputs;
+        for(int n=0;ok&&n<pictures;++n){
+            Frame packed(av_frame_alloc(),release),uploaded(av_frame_alloc(),release);
+            packed->format=poolContext->sw_format;packed->width=width;packed->height=height;
+            ok=av_frame_get_buffer(packed.get(),32)>=0;
+            for(int component=0;ok&&component<3;++component)for(int y=0;y<(component?height/2:height);++y)for(int x=0;x<(component?width/2:width);++x){
+                const int second=test.stream[n]=='I'&&(y&1)==(topFirst?1:0);
+                const int value=truth(2*n+second,component,x,y);
+                auto* to=component?packed->data[1]+ptrdiff_t(y)*packed->linesize[1]+(2*x+component-1)*bytes
+                                  :packed->data[0]+ptrdiff_t(y)*packed->linesize[0]+x*bytes;
+                if(bytes==2){to[0]=uint8_t(value<<6);to[1]=uint8_t(value>>2);}else *to=uint8_t(value);
+            }
+            ok=ok&&av_hwframe_get_buffer(pool,uploaded.get(),0)>=0&&av_hwframe_transfer_data(uploaded.get(),packed.get(),0)>=0;
+            uploaded->pts=3600*n;uploaded->duration=3600;
+            uploaded->flags=test.stream[n]=='P'?0:AV_FRAME_FLAG_INTERLACED|(topFirst?AV_FRAME_FLAG_TOP_FIELD_FIRST:0);
+            inputs.push_back(std::move(uploaded));
+        }
+        Microsoft::WRL::ComPtr<ID3D12InfoQueue> messages;
+        if(SUCCEEDED(device.device()->QueryInterface(IID_PPV_ARGS(&messages))))messages->ClearStoredMessages();
+        media::FFmpegDeinterlacer plain,motion;
+        ok=ok&&plain.open(inputs[0].get(),nullptr,1,90000,25,1,{},media::GpuDeinterlace::Bwdif)&&
+            motion.open(inputs[0].get(),nullptr,1,90000,25,1,{},media::GpuDeinterlace::Motion)&&motion.path()=="d3d12-motion";
+        std::vector<std::array<Frame,2>> results;
+        const auto collect=[&]{
+            for(;;){
+                const AVFrame *a=nullptr,*b=nullptr;
+                const int first=plain.receive(&a),second=motion.receive(&b);
+                if(first<0||second<0){ok=ok&&first==second;return;}
+                results.push_back({Frame(av_frame_clone(a),release),Frame(av_frame_clone(b),release)});
+            }
+        };
+        int held=0;
+        for(int n=0;ok&&n<pictures;++n){
+            // With all earlier passes finished, only the neighbours in time may still be held.
+            if(n==pictures-1)for(const auto& pair:results)for(const auto& result:pair){
+                const auto& sync=reinterpret_cast<const AVD3D12VAFrame*>(result->data[0])->sync_ctx;
+                if(sync.fence)ok=ok&&SUCCEEDED(sync.fence->SetEventOnCompletion(sync.fence_value,nullptr));
+            }
+            ok=ok&&plain.push(inputs[n].get())>=0&&motion.push(inputs[n].get())>=0;
+            if(ok)collect();
+        }
+        for(const auto& input:inputs){              // a progressive picture is its own result
+            int others=av_buffer_get_ref_count(input->buf[0])-1;
+            for(const auto& pair:results)for(const auto& result:pair)others-=result->buf[0]->data==input->buf[0]->data;
+            held+=others>0;
+        }
+        ok=ok&&held<=4&&plain.push(nullptr)>=0&&motion.push(nullptr)>=0;
+        if(ok)collect();
+        unsigned changedLines=0,edgeDifferent=0;
+        unsigned stillDifferent=0;
+        double error[2][3]{},worstField=0;              // [BWDIF, motion][luma, chroma, caption], after settling
+        for(size_t n=0;ok&&n<results.size();++n){
+            const auto& pair=results[n];
+            const int moment=int(pair[0]->pts/3600),picture=moment/2;   // the output clock is twice as fine
+            const bool interlaced=test.stream[picture]=='I';
+            ok=pair[0]->pts==pair[1]->pts&&pair[0]->duration==pair[1]->duration;
+            double field[2]{};
+            for(int plane=0;ok&&plane<2;++plane){
+                std::vector<uint8_t> pixels[2];
+                ok=readGpuPlane(device,readback,pair[0].get(),plane,pixels[0])&&readGpuPlane(device,readback,pair[1].get(),plane,pixels[1]);
+                const int step=plane?2:1,w=width/step,h=height/step;
+                for(int y=0;ok&&y<h;++y)for(int x=0;x<w;++x)for(int part=0;part<step;++part){
+                    const bool kept=!interlaced||(y&1)==((moment&1)==0?(topFirst?0:1):(topFirst?1:0));
+                    const int want=truth(moment,plane?1+part:0,x,y);int got[2];
+                    for(int k=0;k<2;++k){
+                        const auto* at=pixels[k].data()+(size_t(y)*width+size_t(x)*step+part)*bytes;
+                        got[k]=bytes==2?(at[0]|at[1]<<8)>>6:*at;
+                    }
+                    if(kept){changedLines+=got[1]!=want;continue;}
+                    if(n==0||n+1==results.size()){edgeDifferent+=got[0]!=got[1];continue;}
+                    if(x<16/step||x>=w-16/step)continue;    // what enters the picture has no past
+                    if(test.still&&x*step<stillEnd+16){     // nothing moves: nothing may be invented
+                        if(x*step<stillEnd-16)stillDifferent+=got[1]!=want;
+                        continue;
+                    }
+                    if(inCaption(plane,y,0)&&(plane||!inCaption(plane,y,8)))continue;
+                    for(int k=0;k<2;++k){
+                        const double d=double(got[k]-want)*255/top;
+                        if(!plane)field[k]+=d*d;
+                        const int since=moment-(picture<test.cut?0:2*test.cut);
+                        if(since>=settled)error[k][inCaption(plane,y,8)?2:plane]+=d*d;
+                    }
+                }
+            }
+            if(field[0]>0)worstField=std::max(worstField,field[1]/field[0]);
+        }
+        const auto gain=[&](int plane){return 10*std::log10(std::max(error[0][plane],1.0)/std::max(error[1][plane],1.0));};
+        std::cout<<"GPU MOTION "<<(tenBit?"P010":"NV12")<<(topFirst?" top":" bottom")<<" first, "<<test.name<<": outputs="<<results.size()<<" held="<<held
+                 <<" changedLines="<<changedLines<<" edgeDifferent="<<edgeDifferent<<" gainLuma="<<gain(0)<<" gainChroma="<<gain(1)<<" gainCaption="<<gain(2)<<" stillDifferent="<<stillDifferent<<" worstField="<<worstField<<" ok="<<ok<<'\n';
+        const auto wanted=size_t(pictures+std::ranges::count(test.stream,'I'));
+        passed=passed&&ok&&results.size()==wanted&&!changedLines&&!edgeDifferent&&!stillDifferent&&gain(0)>test.luma&&gain(1)>test.chroma&&(!(test.captionX||test.captionY)||gain(2)>test.caption)&&worstField<1.05&&!gpuValidationErrors(device.device());
+        results.clear();inputs.clear();
+        av_buffer_unref(&pool);
+    }
+    av_buffer_unref(&hardware);
+    return passed?0:1;
+}
 int enginePlayback(const wchar_t* path,const wchar_t* directory,const wchar_t* effects){
     CoInitializeEx(nullptr,COINIT_MULTITHREADED);
     const std::filesystem::path out=directory;std::filesystem::create_directories(out);
@@ -258,14 +406,15 @@ int enginePlayback(const wchar_t* path,const wchar_t* directory,const wchar_t* e
     engine::PlayerOptions options;options.nr=std::wstring_view(effects)==L"nr-xess";options.fg=options.nr;options.fgMultiplier=2;
     options.settings.nrRuntime=engine::NrRuntime::NvidiaOriginal;options.settings.nrPolicy=pipeline::NrSizePolicy::Realtime;
     options.settings.frameGenerationBackend=engine::FrameGenerationBackend::XeSS;
-    options.deinterlaceGpuBwdif=std::wstring_view(effects)==L"bwdif";
+    options.deinterlaceFollowMotion=std::wstring_view(effects)==L"motion";
+    options.deinterlaceGpuBwdif=options.deinterlaceFollowMotion||std::wstring_view(effects)==L"bwdif";
     player.open(window,path,options);
     auto deadline=std::chrono::steady_clock::now()+std::chrono::seconds(35);
     uint64_t frames=0,generated=0;bool audio=false,failed=false,nr=false,fg=false,playing=false,gpuBwdif=false;
     while(std::chrono::steady_clock::now()<deadline){
         MSG msg;while(PeekMessageW(&msg,nullptr,0,0,PM_REMOVE)){TranslateMessage(&msg);DispatchMessageW(&msg);}
         const auto s=player.snapshot();failed|=s.failed;audio|=s.audioAvailable;nr|=s.nrActive;fg|=s.fgActive;
-        gpuBwdif|=s.sourceNotice.find(L"GPU BWDIF")!=std::wstring::npos;
+        gpuBwdif|=s.sourceNotice.find(options.deinterlaceFollowMotion?L"GPU 运动跟随":L"GPU BWDIF")!=std::wstring::npos;
         frames=std::max(frames,s.metrics.flow.counters.realPresented);generated=std::max({generated,s.metrics.flow.counters.generatedPresented,s.metrics.flow.counters.xessSdkGenerated});
         playing|=s.transport==engine::TransportState::Playing;
         if(failed||s.transport==engine::TransportState::Ended||frames>=100)break;
@@ -279,6 +428,7 @@ int enginePlayback(const wchar_t* path,const wchar_t* directory,const wchar_t* e
 }
 int wmain(int argc,wchar_t** argv){
     if(argc==2&&std::wstring_view(argv[1])==L"--gpu-bwdif")return gpuBwdifMatchesSoftware();
+    if(argc==2&&std::wstring_view(argv[1])==L"--gpu-motion")return gpuMotionFollows();
     if(argc==2&&std::wstring_view(argv[1])==L"--field-duration"){
         media::FFmpegDeinterlacer filter;
         AVFrame* input=av_frame_alloc();

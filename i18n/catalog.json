@@ -4726,6 +4726,21 @@
    "pl": "GPU zostało usunięte lub sterownik został zresetowany; połącz ponownie za chwilę albo przełącz środowisko NR i spróbuj ponownie"
   },
   {
+   "zh": "GPU 运动跟随",
+   "src": "src/engine/EngineController.cpp",
+   "zh-TW": "GPU 運動跟隨",
+   "en": "GPU motion",
+   "ja": "GPU 動き追従",
+   "ko": "GPU 움직임 추적",
+   "es": "movimiento por GPU",
+   "fr": "mouvement par GPU",
+   "de": "GPU-Bewegung",
+   "pt-BR": "movimento por GPU",
+   "ru": "GPU, по движению",
+   "tr": "GPU hareket",
+   "pl": "ruch na GPU"
+  },
+  {
    "zh": "GPU 送显队列等待失败，已停止。详见日志",
    "src": "src/engine/EngineController.cpp",
    "zh-TW": "GPU 送顯佇列等待失敗，已停止。詳見日誌",
@@ -22054,19 +22069,19 @@
    "pl": "Rozjaśniane są tylko cienie poniżej tego poziomu"
   },
   {
-   "zh": "只处理标记为隔行的视频；硬解时文字或边缘破碎、闪烁可选 BWDIF。下次打开视频生效。",
+   "zh": "只处理标记为隔行的视频，下次打开视频生效。硬解时，BWDIF 减少破碎和闪烁；运动跟随让移动的文字和细线更清晰，但更耗显卡。",
    "src": "qml/SettingsPage.qml",
-   "zh-TW": "只處理標記為隔行的影片；硬解時文字或邊緣破碎、閃爍可選 BWDIF。下次開啟影片生效。",
-   "en": "Processes only video marked as interlaced. Choose BWDIF if text or edges look broken or flicker with hardware decoding. Applies when you next open a video.",
-   "ja": "インターレースと記録された動画のみ処理します。ハードウェアデコード時に文字や輪郭が崩れたりちらつく場合は BWDIF を選んでください。次に動画を開くと適用されます。",
-   "ko": "인터레이스로 표시된 영상만 처리합니다. 하드웨어 디코딩에서 글자나 윤곽이 깨지거나 깜박이면 BWDIF를 선택하세요. 다음에 영상을 열 때 적용됩니다.",
-   "es": "Procesa solo video marcado como entrelazado. Elige BWDIF si el texto o los bordes se ven rotos o parpadean con la decodificación por hardware. Se aplica al abrir el próximo video.",
-   "fr": "Traite uniquement les vidéos marquées comme entrelacées. Choisissez BWDIF si le texte ou les contours sont abîmés ou scintillent avec le décodage matériel. S'applique à la prochaine ouverture d'une vidéo.",
-   "de": "Verarbeitet nur als interlaced markierte Videos. BWDIF wählen, wenn Text oder Kanten bei Hardware-Dekodierung zerrissen wirken oder flimmern. Gilt ab dem nächsten Öffnen eines Videos.",
-   "pt-BR": "Processa apenas vídeos marcados como entrelaçados. Escolha BWDIF se textos ou bordas aparecerem quebrados ou piscando com a decodificação por hardware. Vale a partir do próximo vídeo aberto.",
-   "ru": "Обрабатывает только видео, помеченное как чересстрочное. Выберите BWDIF, если при аппаратном декодировании текст или контуры рвутся или мерцают. Применяется при следующем открытии видео.",
-   "tr": "Yalnızca taramalı olarak işaretlenmiş videoyu işler. Donanımsal çözmede yazılar veya kenarlar bozuk görünüyor ya da titriyorsa BWDIF seçin. Bir sonraki video açılışında uygulanır.",
-   "pl": "Przetwarza tylko wideo oznaczone jako z przeplotem. Wybierz BWDIF, jeśli przy dekodowaniu sprzętowym tekst lub krawędzie są poszarpane albo migoczą. Zacznie obowiązywać przy następnym otwarciu wideo."
+   "zh-TW": "只處理標記為隔行的影片，下次開啟影片生效。硬解時，BWDIF 減少破碎和閃爍；運動跟隨讓移動的文字和細線更清晰，但更耗顯示卡。",
+   "en": "Processes only video marked as interlaced, from the next time you open one. With hardware decoding, BWDIF reduces broken edges and flicker; Motion makes moving text and thin lines clearer but uses more GPU.",
+   "ja": "インターレースと記録された動画のみ処理し、次に動画を開くと適用されます。ハードウェアデコード時、BWDIF は崩れやちらつきを抑え、動き追従は動く文字や細い線をより鮮明にしますが GPU 負荷が増えます。",
+   "ko": "인터레이스로 표시된 영상만 처리하며 다음에 영상을 열 때 적용됩니다. 하드웨어 디코딩에서 BWDIF는 깨짐과 깜박임을 줄이고, 움직임 추적은 움직이는 글자와 가는 선을 더 선명하게 하지만 GPU를 더 사용합니다.",
+   "es": "Procesa solo video marcado como entrelazado, a partir del próximo que abras. Con la decodificación por hardware, BWDIF reduce los bordes rotos y el parpadeo; Movimiento hace más nítidos el texto en movimiento y las líneas finas, pero usa más GPU.",
+   "fr": "Traite uniquement les vidéos marquées comme entrelacées, à partir de la prochaine ouverture. Avec le décodage matériel, BWDIF réduit les contours abîmés et le scintillement ; Mouvement rend plus nets le texte en mouvement et les lignes fines, mais sollicite davantage le GPU.",
+   "de": "Verarbeitet nur als interlaced markierte Videos, ab dem nächsten Öffnen. Bei Hardware-Dekodierung verringert BWDIF zerrissene Kanten und Flimmern; Bewegung zeigt bewegten Text und feine Linien schärfer, braucht aber mehr GPU-Leistung.",
+   "pt-BR": "Processa apenas vídeos marcados como entrelaçados, a partir do próximo que for aberto. Com a decodificação por hardware, BWDIF reduz bordas quebradas e cintilação; Movimento deixa mais nítidos o texto em movimento e as linhas finas, mas usa mais GPU.",
+   "ru": "Обрабатывает только видео, помеченное как чересстрочное, начиная со следующего открытия. При аппаратном декодировании BWDIF уменьшает рваные контуры и мерцание; «По движению» делает движущийся текст и тонкие линии чётче, но сильнее нагружает видеокарту.",
+   "tr": "Yalnızca taramalı olarak işaretlenmiş videoyu işler ve bir sonraki açılışta uygulanır. Donanımsal çözmede BWDIF bozuk kenarları ve titremeyi azaltır; Hareket, hareketli yazıları ve ince çizgileri daha net gösterir ama GPU'yu daha çok kullanır.",
+   "pl": "Przetwarza tylko wideo oznaczone jako z przeplotem, od następnego otwarcia. Przy dekodowaniu sprzętowym BWDIF ogranicza poszarpane krawędzie i migotanie; Ruch wyostrza poruszający się tekst i cienkie linie, ale bardziej obciąża GPU."
   },
   {
    "zh": "只有节点模式使用编辑连接",
@@ -68104,6 +68119,21 @@
    "ru": "Оценка движения и порядок этапов",
    "tr": "Hareket Tahmini ve İşlem Hattı Sırası",
    "pl": "Estymacja ruchu i kolejność potoku"
+  },
+  {
+   "zh": "运动跟随",
+   "src": "qml/SettingsPage.qml",
+   "zh-TW": "運動跟隨",
+   "en": "Motion",
+   "ja": "動き追従",
+   "ko": "움직임 추적",
+   "es": "Movimiento",
+   "fr": "Mouvement",
+   "de": "Bewegung",
+   "pt-BR": "Movimento",
+   "ru": "По движению",
+   "tr": "Hareket",
+   "pl": "Ruch"
   },
   {
    "zh": "运动追踪（光流）与边缘保护",

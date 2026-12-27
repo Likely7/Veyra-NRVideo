@@ -1,0 +1,688 @@
+// Motion-following deinterlacing on top of BWDIF, one field per run.
+//
+// Broadcasts mix two kinds of motion: programmes filmed at 25/30 pictures per
+// second, each cut into two fields, and captions or sport that move with every
+// field. For each small area this looks for the moment the neighbouring fields
+// belong to: the same picture (its lines are put back unchanged) or another one
+// (its lines are fetched along the motion). Where neither fits, BWDIF stays.
+//
+// One source, one variant per pass (MOTION_PASS). "Field" coordinates count the
+// lines of one field, so a picture of 1080 lines has 540. Sample values are 0..255.
+//
+//   P A C B N   the fields two before, one before, this one, one after, two after.
+//               A and B hold the lines that C is missing.
+
+#define PASS_SPLIT 0
+#define PASS_CHANGE 1
+#define PASS_SCENE 2
+#define PASS_SEARCH 3
+#define PASS_REFINE 4
+#define PASS_SPREAD 5
+#define PASS_MOMENTS 6
+#define PASS_DECIDE 7
+#define PASS_AGREE 8
+#define PASS_CHROMA_CHECK 9
+#define PASS_BLEND_LUMA 10
+#define PASS_BLEND_CHROMA 11
+
+cbuffer Constants : register(b0) {
+    uint width;        // of the luma picture
+    uint height;
+    uint keptLines;    // 0: the even lines are this field, 1: the odd ones
+    uint secondField;  // the field shown second
+    uint sampleShift;  // P010 keeps its 10 bits at the top of 16
+    uint sampleMax;
+    uint hasPast;      // the previous field left its evidence behind
+    uint reserved;
+};
+SamplerState pointClamp : register(s0);
+
+static const uint2 kFieldSize = uint2(width, height / 2);
+static const uint2 kTile = uint2(8, 4);        // field pixels per decision
+static const uint2 kChangeCell = uint2(32, 8); // field pixels per scene change cell
+static const uint kNoBefore = 1, kNoAfter = 2, kCutBefore = 4, kCutAfter = 8;
+// The moments a field may belong to: halfway between A and B, that of A, that of B.
+static const uint kHalfway = 0, kLikeA = 1, kLikeB = 2, kMoments = 3;
+static const uint kLean = 3; // slice of the measures: how A and B lean (see leaning)
+static const uint kSeen = 3; // slice of the evidence: whether there is any
+
+int2 clampField(int2 p) { return clamp(p, int2(0, 0), int2(kFieldSize) - 1); }
+
+#if MOTION_PASS == PASS_SPLIT
+// Takes one field out of a picture: every sample with the one halfway to its right
+// neighbour, and a copy at half width for the search.
+Texture2DArray<uint2> picture : register(t0);
+RWTexture2D<float2> fieldOut : register(u0);
+RWTexture2D<float> halfOut : register(u1);
+
+float sampleAt(int x, int row)
+{
+    return float(picture.Load(int4(clamp(x, 0, int(width) - 1), row, 0, 0)).x >> sampleShift) / float(sampleMax);
+}
+[numthreads(8, 8, 1)]
+void main(uint3 id : SV_DispatchThreadID)
+{
+    if (id.x * 2 >= width || id.y * 2 >= height) return;
+    const int x = int(id.x) * 2, row = int(id.y * 2 + keptLines);
+    float s[7];
+    [unroll] for (int i = 0; i < 7; ++i) s[i] = sampleAt(x - 2 + i, row);
+    [unroll] for (int n = 0; n < 2; ++n) {
+        const float between = (20 * (s[n + 2] + s[n + 3]) - 5 * (s[n + 1] + s[n + 4]) + s[n] + s[n + 5]) / 32;
+        fieldOut[uint2(x + n, id.y)] = float2(s[n + 2], saturate(between));
+    }
+    halfOut[id.xy] = (s[2] + s[3]) * 0.5;
+}
+
+#elif MOTION_PASS == PASS_CHANGE
+// How much each area changes from one field to the next one of the same lines: sample
+// by sample, and in its average, which a pan over fine detail leaves nearly alone.
+Texture2D<float> earlier : register(t0);
+Texture2D<float> later : register(t1);
+RWTexture2D<float2> changeOut : register(u0);
+
+[numthreads(8, 8, 1)]
+void main(uint3 id : SV_DispatchThreadID)
+{
+    const uint2 size = kFieldSize / uint2(2, 1);
+    if (any(id.xy * uint2(16, 8) >= size)) return;
+    float2 sum = 0;
+    [loop] for (uint y = 0; y < 4; ++y) [loop] for (uint x = 0; x < 8; ++x) {
+        const float2 uv = (float2(id.xy * uint2(16, 8) + uint2(x, y) * 2) + 1) / float2(size);
+        const float4 d = earlier.GatherRed(pointClamp, uv) - later.GatherRed(pointClamp, uv);
+        sum += float2(dot(abs(d), 1), dot(d, 1));
+    }
+    changeOut[id.xy] = abs(sum) * (255.0 / 128.0);
+}
+
+#elif MOTION_PASS == PASS_SCENE
+// Another picture from one field to the next, area by area: both changes that span the
+// cut are large, the ones before and after it are not. It may be a new scene, or the
+// next drawing of an animation that shows each one for several fields.
+Texture2D<float2> change[4] : register(t0); // around the fields m-2, m-1, m and m+1
+RWTexture2D<uint> flagsOut : register(u0);
+
+float2 wide(uint index, int2 cell, int2 cells)
+{
+    static const float weight[5] = {0.5, 1, 1, 1, 0.5};
+    float2 sum = 0;
+    [loop] for (int y = -2; y <= 2; ++y) [loop] for (int x = -2; x <= 2; ++x)
+        sum += weight[y + 2] * weight[x + 2] * change[NonUniformResourceIndex(index)].Load(int3(clamp(cell + int2(x, y), 0, cells - 1), 0));
+    return sum / 16;
+}
+[numthreads(8, 8, 1)]
+void main(uint3 id : SV_DispatchThreadID)
+{
+    const int2 cells = int2((kFieldSize + kChangeCell - 1) / kChangeCell);
+    if (any(int2(id.xy) >= cells)) return;
+    const int2 cell = int2(id.xy);
+    const float2 d2 = wide(0, cell, cells), d1 = wide(1, cell, cells), d0 = wide(2, cell, cells), e1 = wide(3, cell, cells);
+    const float2 least = float2(10, 6);
+    uint flags = 0;
+    if (any(and(d1 > least, d1 > 2.5 * d0))) flags |= kNoBefore;
+    if (any(and(e1 > least, e1 > 2.5 * d0))) flags |= kNoAfter;
+    if (any(and(min(d1, d0) > least, min(d1, d0) > 2.5 * max(d2, e1)))) flags |= kCutBefore;
+    if (any(and(min(d0, e1) > least, min(d0, e1) > 2.5 * d1))) flags |= kCutAfter;
+    flagsOut[id.xy] = flags;
+}
+
+#elif MOTION_PASS == PASS_SEARCH
+// Whole search at half width, one motion per 8x2 field pixels. The motion has to
+// carry A through C to B, and also P and N onto C.
+Texture2D<float> P : register(t0);
+Texture2D<float> A : register(t1);
+Texture2D<float> C : register(t2);
+Texture2D<float> B : register(t3);
+Texture2D<float> N : register(t4);
+Texture2D<uint> flags : register(t5);
+RWTexture2D<int2> vectorOut : register(u0);
+
+static const int kTilesX = 16, kTilesY = 8, kThreadsX = kTilesX + 2, kThreadsY = kTilesY + 2;
+static const int kRangeX = 16, kRangeY = 3;
+groupshared float4 cellCost[kThreadsY * kThreadsX];
+
+struct Cell { float4 left, right; };
+Cell fetch(Texture2D<float> field, float2 corner, float2 texel)
+{
+    Cell cell;
+    cell.left = field.GatherRed(pointClamp, (corner + float2(1, 1)) * texel);
+    cell.right = field.GatherRed(pointClamp, (corner + float2(3, 1)) * texel);
+    return cell;
+}
+float distance8(Cell a, Cell b) { return dot(abs(a.left - b.left) + abs(a.right - b.right), 1); }
+
+[numthreads(kThreadsX, kThreadsY, 1)]
+void main(uint3 group : SV_GroupID, uint3 local : SV_GroupThreadID, uint index : SV_GroupIndex)
+{
+    const uint2 size = kFieldSize / uint2(2, 1);
+    const float2 texel = 1.0 / float2(size);
+    const int2 cells = int2((size + uint2(3, 1)) / uint2(4, 2));
+    const int2 cell = int2(group.xy) * int2(kTilesX, kTilesY) + int2(local.xy) - 1;
+    const float2 corner = float2(cell * int2(4, 2));
+    const Cell own = fetch(C, corner, texel);
+    const uint flag = flags.Load(int3(clamp(cell / 4, 0, int2((kFieldSize + kChangeCell - 1) / kChangeCell) - 1), 0));
+    const bool useP = !(flag & kNoBefore) || (flag & kNoAfter), useN = !(flag & kNoAfter) || (flag & kNoBefore);
+    const float shareP = useP ? (useN ? 0.5 : 1) : 0, shareN = 1 - shareP;
+    const bool inside = all(local.xy >= 1) && local.x <= uint(kTilesX) && local.y <= uint(kTilesY);
+
+    float best = 1e9;
+    int2 vec = 0;
+    [loop] for (int dy = -kRangeY; dy <= kRangeY; ++dy) {
+        [loop] for (int first = -kRangeX; first <= kRangeX; first += 4) {
+            float4 cost;
+            [unroll] for (int i = 0; i < 4; ++i) {
+                const float2 shift = float2(first + i, dy);
+                const Cell a = fetch(A, corner - shift, texel), b = fetch(B, corner + shift, texel);
+                cost[i] = distance8(a, b) + shareP * distance8(fetch(P, corner - 2 * shift, texel), own)
+                    + shareN * distance8(fetch(N, corner + 2 * shift, texel), own);
+            }
+            GroupMemoryBarrierWithGroupSync();
+            cellCost[index] = cost;
+            GroupMemoryBarrierWithGroupSync();
+            if (inside) {
+                float4 sum = 0;
+                [unroll] for (int y = -1; y <= 1; ++y) [unroll] for (int x = -1; x <= 1; ++x)
+                    sum += cellCost[int(index) + y * kThreadsX + x];
+                sum *= 255.0 / 72.0;
+                [unroll] for (int i = 0; i < 4; ++i) {
+                    const int dx = first + i;
+                    const float total = sum[i] + 0.03 * (2 * abs(dx) + abs(dy));
+                    if (dx <= kRangeX && total < best) { best = total; vec = int2(dx, dy); }
+                }
+            }
+        }
+    }
+    if (inside && all(cell < cells)) vectorOut[cell] = vec;
+}
+
+#elif MOTION_PASS == PASS_REFINE || MOTION_PASS == PASS_SPREAD
+// The motion of every pixel, sideways in half pixels. First around the result of
+// the search, then once more with what the surroundings found and with no motion.
+Texture2D<float2> P : register(t0);
+Texture2D<float2> A : register(t1);
+Texture2D<float2> C : register(t2);
+Texture2D<float2> B : register(t3);
+Texture2D<float2> N : register(t4);
+Texture2D<uint> flags : register(t5);
+Texture2D<int2> vectorIn : register(t6);
+RWTexture2D<int2> vectorOut : register(u0);
+#if MOTION_PASS == PASS_REFINE
+RWTexture2D<float> costOut : register(u1);
+static const int kTries = 7;
+#else
+Texture2D<float> costIn : register(t7);
+RWTexture2D<float2> knownOut : register(u1); // how sure the motion is, and whether nothing moves
+static const int kTries = 5;
+#endif
+
+static const int kInsideX = 32, kInsideY = 16, kThreadsX = kInsideX + 8, kThreadsY = kInsideY + 4;
+groupshared float4 costs[kThreadsX * kThreadsY];
+groupshared float4 rows[kThreadsX * kThreadsY];
+
+float at(Texture2D<float2> field, int2 pixel, int2 shift) // shift: half pixels sideways, whole lines
+{
+    const int x = clamp(2 * pixel.x - shift.x, 0, 2 * int(width) - 1);
+    const float2 s = field.Load(int3(x >> 1, clamp(pixel.y - shift.y, 0, int(kFieldSize.y) - 1), 0));
+    return (x & 1) ? s.y : s.x;
+}
+int2 candidate(int2 pixel, int number)
+{
+#if MOTION_PASS == PASS_REFINE
+    static const int step[7] = {0, -1, 1, -2, 2, -3, 3};
+    return vectorIn.Load(int3(pixel / int2(8, 2), 0)) * int2(4, 1) + int2(step[number], 0);
+#else
+    static const int2 from[4] = {int2(-12, 0), int2(12, 0), int2(0, -4), int2(0, 4)};
+    return number == 4 ? int2(0, 0) : vectorIn.Load(int3(clampField(pixel + from[number]), 0));
+#endif
+}
+[numthreads(kThreadsX, kThreadsY, 1)]
+void main(uint3 group : SV_GroupID, uint3 local : SV_GroupThreadID, uint index : SV_GroupIndex)
+{
+    const int2 place = int2(group.xy) * int2(kInsideX, kInsideY) + int2(local.xy) - int2(4, 2);
+    const int2 pixel = clampField(place);
+    const uint flag = flags.Load(int3(pixel / int2(kChangeCell), 0));
+    const bool useP = !(flag & kNoBefore) || (flag & kNoAfter), useN = !(flag & kNoAfter) || (flag & kNoBefore);
+    const float shareP = 0.4 * (useP ? (useN ? 0.5 : 1) : 0), shareN = 0.4 - shareP;
+    const float own = C.Load(int3(pixel, 0)).x;
+    const bool insideX = local.x >= 4 && local.x < uint(4 + kInsideX), inside = insideX && local.y >= 2 && local.y < uint(2 + kInsideY);
+
+#if MOTION_PASS == PASS_REFINE
+    float best = 1e9;
+    int2 vec = 0;
+#else
+    float best = costIn.Load(int3(pixel, 0));
+    int2 vec = vectorIn.Load(int3(pixel, 0));
+#endif
+    [loop] for (int first = 0; first < kTries; first += 4) {
+        float4 cost = 0;
+        int2 tries[4];
+        [unroll] for (int i = 0; i < 4; ++i) {
+            const int2 v = candidate(pixel, min(first + i, kTries - 1));
+            tries[i] = v;
+            cost[i] = 255 * (abs(at(A, pixel, v) - at(B, pixel, -v)) + shareP * abs(at(P, pixel, 2 * v) - own) + shareN * abs(at(N, pixel, -2 * v) - own));
+        }
+        costs[index] = cost;
+        GroupMemoryBarrierWithGroupSync();
+        if (insideX) {
+            float4 sum = 0;
+            [unroll] for (int x = -4; x <= 4; ++x) sum += costs[int(index) + x];
+            rows[index] = sum;
+        }
+        GroupMemoryBarrierWithGroupSync();
+        if (inside) {
+            float4 sum = 0;
+            [unroll] for (int y = -2; y <= 2; ++y) sum += rows[int(index) + y * kThreadsX];
+            sum /= 45;
+            [unroll] for (int i = 0; i < 4; ++i) {
+                const float total = sum[i] + 0.015 * (abs(tries[i].x) * 0.5 + abs(tries[i].y));
+                if (first + i < kTries && total < best) { best = total; vec = tries[i]; }
+            }
+        }
+        GroupMemoryBarrierWithGroupSync();
+    }
+#if MOTION_PASS == PASS_REFINE
+    if (inside && all(place < int2(kFieldSize))) { vectorOut[place] = vec; costOut[place] = best; }
+#else
+    const float a = A.Load(int3(pixel, 0)).x, b = B.Load(int3(pixel, 0)).x;
+    costs[index].x = max(abs(a - b), max(abs(P.Load(int3(pixel, 0)).x - own), abs(N.Load(int3(pixel, 0)).x - own)));
+    GroupMemoryBarrierWithGroupSync();
+    if (inside && all(place < int2(kFieldSize))) {
+        float moved = 0;
+        [unroll] for (int y = -1; y <= 1; ++y) [unroll] for (int x = -1; x <= 1; ++x) moved = max(moved, costs[int(index) + y * kThreadsX + x].x);
+        vectorOut[place] = vec;
+        knownOut[place] = float2(saturate((10 - best) / 7), moved * 255 <= 2.01 ? 1 : 0);
+    }
+#endif
+}
+
+#elif MOTION_PASS == PASS_MOMENTS || MOTION_PASS == PASS_BLEND_LUMA
+Texture2D<float2> A : register(t0);
+Texture2D<float2> C : register(t1);
+Texture2D<float2> B : register(t2);
+Texture2D<int2> vectors : register(t3);
+Texture2D<float2> known : register(t4);
+
+float at(Texture2D<float2> field, int2 pixel, int2 shift)
+{
+    const int x = clamp(2 * pixel.x - shift.x, 0, 2 * int(width) - 1);
+    const float2 s = field.Load(int3(x >> 1, clamp(pixel.y - shift.y, 0, int(kFieldSize.y) - 1), 0));
+    return 255 * ((x & 1) ? s.y : s.x);
+}
+// The missing line at this pixel, if this field was taken at the given moment. Second value: trust.
+float2 lineAt(int2 pixel, uint moment)
+{
+    if (moment == kLikeA) return float2(at(A, pixel, 0), 1);
+    if (moment == kLikeB) return float2(at(B, pixel, 0), 1);
+    const int2 v = vectors.Load(int3(pixel, 0));
+    const float a = at(A, pixel, v), b = at(B, pixel, -v);
+    return float2((a + b) * 0.5, known.Load(int3(pixel, 0)).x * saturate((24 - abs(a - b)) / 12));
+}
+
+#if MOTION_PASS == PASS_MOMENTS
+// Lines laid into the wrong picture stick out like the teeth of a comb. Measures that
+// for every moment, per tile: teeth, roughness and comb lines. The last slice tells whether
+// A and B lean towards our line above or the one below (see leaning), and how far they differ.
+RWTexture2DArray<float4> statsOut : register(u0);
+static const int kInsideX = 32, kInsideY = 16, kThreadsY = kInsideY + 4;
+groupshared float3 laid[kInsideX * kThreadsY]; // the missing line for each moment
+groupshared float4 measures[kInsideX * kThreadsY];
+
+[numthreads(kInsideX, kThreadsY, 1)]
+void main(uint3 group : SV_GroupID, uint3 local : SV_GroupThreadID, uint index : SV_GroupIndex)
+{
+    const int2 place = int2(group.xy) * int2(kInsideX, kInsideY) + int2(local.xy) - int2(0, 2);
+    const int2 pixel = clampField(place);
+    laid[index] = float3(lineAt(pixel, kHalfway).x, lineAt(pixel, kLikeA).x, lineAt(pixel, kLikeB).x);
+
+    // Our own lines around the missing ones: own[i] lies above missing line i-2, own[i+1] below it.
+    float own[6];
+    const int above = keptLines ? -1 : 0;
+    [unroll] for (int i = 0; i < 6; ++i) own[i] = 255 * C.Load(int3(clampField(place + int2(0, i - 2 + above)), 0)).x;
+    GroupMemoryBarrierWithGroupSync();
+
+    const bool inside = local.y >= 2 && local.y < uint(2 + kInsideY);
+    [loop] for (uint moment = 0; moment <= kLean; ++moment) {
+        if (inside && moment == kLean) {
+            const float a = laid[index][kLikeA], b = laid[index][kLikeB], up = own[2], down = own[3];
+            measures[index] = float4(abs(a - up) - abs(a - down), abs(b - down) - abs(b - up), abs(up - down), abs(a - b));
+        } else if (inside) {
+            float laidLine[5], out_[5], kept[4];
+            [unroll] for (int i = 0; i < 5; ++i) {
+                laidLine[i] = laid[int(index) + (i - 2) * kInsideX][moment];
+                out_[i] = 2 * laidLine[i] - own[i] - own[i + 1];
+            }
+            [unroll] for (int k = 0; k < 4; ++k) kept[k] = laidLine[k] + laidLine[k + 1] - 2 * own[k + 1];
+            float teeth = 0;
+            [unroll] for (int c = 1; c < 4; ++c) {
+                const float low = min(out_[c - 1], min(out_[c], out_[c + 1])), high = max(out_[c - 1], max(out_[c], out_[c + 1]));
+                teeth = max(teeth, max(low, 0) + max(-high, 0));
+            }
+            // Five picture lines in turn above and below their neighbours, centred on this
+            // missing line and on our own line below it.
+            const float up1 = min(min(out_[1], out_[2]), min(out_[3], min(kept[1], kept[2])));
+            const float down1 = max(max(out_[1], out_[2]), max(out_[3], max(kept[1], kept[2])));
+            const float up2 = min(min(kept[1], kept[2]), min(kept[3], min(out_[2], out_[3])));
+            const float down2 = max(max(kept[1], kept[2]), max(kept[3], max(out_[2], out_[3])));
+            const float comb = 0.5 * (max(0, max(up1, -down1)) + max(0, max(up2, -down2)));
+            measures[index] = float4(teeth, abs(out_[2]), comb, 0);
+        }
+        GroupMemoryBarrierWithGroupSync();
+        if (inside && !(local.x & 7) && !((local.y - 2) & 3)) {
+            float4 sum = 0;
+            [loop] for (int y = 0; y < 4; ++y) [loop] for (int x = 0; x < 8; ++x) sum += measures[int(index) + y * kInsideX + x];
+            const uint2 tile = uint2(place) / kTile;
+            if (all(tile < (kFieldSize + kTile - 1) / kTile)) statsOut[uint3(tile, moment)] = sum / 32;
+        }
+        GroupMemoryBarrierWithGroupSync();
+    }
+}
+
+#else // PASS_BLEND_LUMA
+Texture2D<float2> choice : register(t5);
+Texture2D<uint> fallback : register(t6);
+RWTexture2D<uint> outputPlane : register(u0);
+
+// The missing line as the four nearest tiles have it, and how far to trust it. Where they
+// chose different moments and see different lines, an edge would break at their border.
+float2 agreedLine(int2 pixel)
+{
+    const float2 tiles = float2((kFieldSize + kTile - 1) / kTile);
+    const float2 where = clamp((float2(pixel) + 0.5) / float2(kTile) - 0.5, 0, tiles - 1);
+    const int2 low = int2(where), high = min(low + 1, int2(tiles) - 1);
+    const float2 f = where - low;
+    const float2 c[4] = {choice.Load(int3(low, 0)), choice.Load(int3(high.x, low.y, 0)), choice.Load(int3(low.x, high.y, 0)), choice.Load(int3(high, 0))};
+    const float share[4] = {(1 - f.x) * (1 - f.y), f.x * (1 - f.y), (1 - f.x) * f.y, f.x * f.y};
+    const float safe = c[0].y * share[0] + c[1].y * share[1] + c[2].y * share[2] + c[3].y * share[3];
+    if (safe <= 0) return 0;
+    if (c[0].x == c[1].x && c[0].x == c[2].x && c[0].x == c[3].x) {
+        const float2 same = lineAt(pixel, uint(c[0].x + 0.5));
+        return float2(same.x, same.y * safe);
+    }
+    float sum = 0, trust = 0, least = 1e9, most = -1e9;
+    [loop] for (int i = 0; i < 4; ++i) {
+        const float2 one = lineAt(pixel, uint(c[i].x + 0.5));
+        const float weight = share[i] * one.y;
+        sum += weight * one.x;
+        trust += weight;
+        if (one.y > 0.1) { least = min(least, one.x); most = max(most, one.x); }
+    }
+    if (trust <= 0) return 0;
+    return float2(sum / trust, trust * safe * saturate((18 - (most - least)) / 12));
+}
+[numthreads(8, 8, 1)]
+void main(uint3 id : SV_DispatchThreadID)
+{
+    if (id.x >= width || id.y >= height) return;
+    const uint base = fallback.Load(int3(id.xy, 0));
+    outputPlane[id.xy] = base;
+    const int2 pixel = int2(id.x, id.y >> 1);
+    if ((id.y & 1) == keptLines || pixel.y < 5 || pixel.y >= int(kFieldSize.y) - 5) return;
+    if (known.Load(int3(pixel, 0)).y > 0.5) return;
+    const float2 laid = agreedLine(pixel);
+    const float value = lerp(float(base >> sampleShift), laid.x * float(sampleMax) / 255, laid.y);
+    outputPlane[id.xy] = uint(clamp(round(value), 0, float(sampleMax))) << sampleShift;
+}
+#endif
+
+#elif MOTION_PASS == PASS_DECIDE || MOTION_PASS == PASS_AGREE
+// The moment each tile would pick by itself. A programme keeps its rhythm, so the evidence of the
+// fields before counts; it is kept by rhythm (same picture, other picture), not by side.
+Texture2DArray<float4> stats : register(t0);
+
+float4 statAt(int2 tile, int2 tiles, uint moment) { return stats.Load(int4(clamp(tile, 0, tiles - 1), moment, 0)); }
+float tileCost(int2 tile, int2 tiles, uint moment) // teeth and roughness, mostly along the lines
+{
+    float2 sum = 0;
+    [unroll] for (int y = -1; y <= 1; ++y) [unroll] for (int x = -1; x <= 1; ++x)
+        sum += statAt(tile + int2(x, y), tiles, moment).xy * (y ? 0.375 : 1);
+    return (sum.x + 0.3 * sum.y) / 5.25;
+}
+
+// What rises or sinks passes our lines on its way from A to B: then A is like our line on one
+// side and B like the one on the other. x: A, y: B, from -1 to 1; equal signs mean such a motion.
+// A field of our own moment lies evenly between our lines, whatever moves; a single level edge
+// does not show that, so a wide area is asked as well as the tile's own surroundings.
+float2 leaning(int2 tile, int2 tiles, int2 reach)
+{
+    float4 sum = 0;
+    [loop] for (int y = -reach.y; y <= reach.y; ++y) [loop] for (int x = -reach.x; x <= reach.x; ++x)
+        sum += float4(statAt(tile + int2(x, y), tiles, kLean).xyz, 1) * ((reach.x + 1 - abs(x)) * (reach.y + 1 - abs(y)));
+    return sum.xy / (sum.z + 0.3 * sum.w);
+}
+static const int2 kNear = int2(1, 1), kWide = int2(6, 4);
+float leans(float amount) { return saturate(5 * amount - 1); }
+float passing(int2 tile, int2 tiles) // whether this field lies between A and B in such a motion
+{
+    const float2 n = leaning(tile, tiles, kNear), w = leaning(tile, tiles, kWide);
+    return leans(max(min(min(n.x, n.y), min(w.x, w.y)), min(min(-n.x, -n.y), min(-w.x, -w.y))));
+}
+
+static const float kNone = -1, kOnly = 100; // instead of a lead: no moment fits; no other one is possible
+
+#if MOTION_PASS == PASS_DECIDE
+Texture2DArray<float> past : register(t1); // one cost per rhythm, and whether there is any evidence
+Texture2D<uint> flags : register(t2);
+RWTexture2D<float2> verdictOut : register(u0); // moment, and its lead over the next best; kNone, kOnly
+RWTexture2DArray<float> pastOut : register(u1);
+
+// 1: the picture this field is part of, 2: the other one
+uint rhythm(uint moment) { return secondField || moment == kHalfway ? moment : 3 - moment; }
+
+[numthreads(8, 8, 1)]
+void main(uint3 id : SV_DispatchThreadID)
+{
+    const int2 tiles = int2((kFieldSize + kTile - 1) / kTile), tile = int2(id.xy);
+    if (any(tile >= tiles)) return;
+    const int2 cells = int2((kFieldSize + kChangeCell - 1) / kChangeCell), cell = tile * int2(kTile) / int2(kChangeCell);
+    uint cut = 0;
+    [loop] for (int cy = -1; cy <= 1; ++cy) [loop] for (int cx = -1; cx <= 1; ++cx)
+        cut |= flags.Load(int3(clamp(cell + int2(cx, cy), 0, cells - 1), 0)) & (kCutBefore | kCutAfter);
+    const bool seen = hasPast && past.Load(int4(tile, kSeen, 0)) > 0.5;
+    if (cut) {
+        // Only the field on this side of the cut can help, and only if it shows the same
+        // moment. The fields before tell whether this programme has such pairs.
+        const float pairs = min(past.Load(int4(tile, 1, 0)), past.Load(int4(tile, 2, 0)));
+        const float2 side = min(abs(leaning(tile, tiles, kNear)), abs(leaning(tile, tiles, kWide)));
+        const bool usable = seen && cut != (kCutBefore | kCutAfter) && pairs <= 1.1 * past.Load(int4(tile, 0, 0)) + 0.5
+            && leans(cut == kCutBefore ? side.y : side.x) < 0.5;
+        // It may be a new scene after all, so what was known counts for less from here on.
+        [loop] for (uint key = 0; key < kMoments; ++key) pastOut[uint3(tile, key)] = usable ? 0.5 * past.Load(int4(tile, key, 0)) : 0;
+        pastOut[uint3(tile, kSeen)] = usable ? 1 : 0;
+        verdictOut[tile] = usable ? float2(cut == kCutBefore ? kLikeB : kLikeA, kOnly) : float2(0, kNone);
+        return;
+    }
+
+    const float pass = passing(tile, tiles);
+    float best = 1e9, second = 1e9;
+    uint chosen = 0;
+    [loop] for (uint moment = 0; moment < kMoments; ++moment) {
+        const float now = tileCost(tile, tiles, moment);
+        float area = 0;
+        [loop] for (int ay = -2; ay <= 2; ++ay) [loop] for (int ax = -4; ax <= 4; ++ax) {
+            const float2 s = statAt(tile + int2(ax, ay), tiles, moment).xy;
+            area += s.x + 0.3 * s.y;
+        }
+        area /= 45;
+        const uint key = rhythm(moment);
+        const float before = seen ? past.Load(int4(tile, key, 0)) : 0;
+        pastOut[uint3(tile, key)] = seen ? lerp(area, before, 0.7) : area;
+        // The middle stays in the running where the motion is unsure: then neither is used.
+        float cost = now + 0.7 * before;
+        if (moment != kHalfway) cost += 50 * pass;
+        if (cost < best) { second = best; best = cost; chosen = moment; }
+        else second = min(second, cost);
+    }
+    pastOut[uint3(tile, kSeen)] = 1;
+    // The lead counts for less where even the best one fits badly.
+    verdictOut[tile] = float2(chosen, min((second - best) / (1 + 0.1 * best), 0.9 * kOnly));
+}
+
+#else // PASS_AGREE
+// Along a nearly level edge the lines of either picture fit, and a tile by itself may
+// take the wrong one. What the surroundings agree on is used unless this tile's own
+// lines speak clearly against it, as at the border of a caption.
+Texture2D<float2> verdict : register(t1);
+RWTexture2D<float2> choiceOut : register(u0); // moment, and how safe it is to use
+
+[numthreads(8, 8, 1)]
+void main(uint3 id : SV_DispatchThreadID)
+{
+    const int2 tiles = int2((kFieldSize + kTile - 1) / kTile), tile = int2(id.xy);
+    if (any(tile >= tiles)) return;
+    const float2 own = verdict.Load(int3(tile, 0));
+    if (own.y == kNone) { choiceOut[tile] = 0; return; }
+    float votes[kMoments] = {0, 0, 0};
+    [loop] for (int y = -2; y <= 2; ++y) [loop] for (int x = -4; x <= 4; ++x) {
+        const float2 v = verdict.Load(int3(clamp(tile + int2(x, y), 0, tiles - 1), 0));
+        const float weight = clamp(v.y, 0, 1);
+        [unroll] for (uint m = 0; m < kMoments; ++m) votes[m] += v.x == float(m) ? weight : 0;
+    }
+    uint chosen = uint(own.x + 0.5), agreed = chosen;
+    [unroll] for (uint n = 0; n < kMoments; ++n) if (votes[n] > votes[agreed]) agreed = n;
+    const float pass = own.y == kOnly ? 0 : passing(tile, tiles);
+    if (own.y != kOnly && agreed != chosen && (agreed == kHalfway || pass < 0.5)
+        && tileCost(tile, tiles, agreed) <= 1.5 * tileCost(tile, tiles, chosen) + 2) chosen = agreed;
+
+    // Where A and B differ, one of them is joined only if the surroundings or this tile speak
+    // clearly for it and nothing rises or sinks here.
+    float sure = 1;
+    if (chosen != kHalfway) {
+        const float support = votes[chosen] - votes[3 - chosen] + (own.x == float(chosen) ? min(own.y, 3) : 0);
+        sure = 1 - saturate((statAt(tile, tiles, kLean).w - 1) / 2) * max(saturate((4 - support) / 2), pass);
+    }
+
+    const float4 here = statAt(tile, tiles, chosen);
+    float4 close = 0;
+    [unroll] for (int cy = -1; cy <= 1; ++cy) [unroll] for (int cx = -1; cx <= 1; ++cx)
+        close += statAt(tile + int2(cx, cy), tiles, chosen) * (cy ? 1 : 2) * (cx ? 1 : 2) / 16;
+    const float teeth = max(here.x, close.x), comb = max(here.z, close.z);
+    choiceOut[tile] = float2(chosen, sure * saturate((36 - teeth) / 24) * saturate((2.5 - comb) / 1.8));
+}
+#endif
+
+#else // PASS_CHROMA_CHECK, PASS_BLEND_CHROMA
+// Colour follows the decision made in luma, but has its own check for comb lines:
+// two colours of the same brightness show none in luma.
+Texture2DArray<uint2> previousPicture : register(t0);
+Texture2DArray<uint2> currentPicture : register(t1);
+Texture2DArray<uint2> nextPicture : register(t2);
+Texture2D<int2> vectors : register(t3);
+Texture2D<float2> known : register(t4);
+Texture2D<float2> choice : register(t5);
+
+static const int2 kChromaField = int2(width / 2, height / 4);
+float2 scaled(uint2 raw) { return float2(raw >> sampleShift) * (255.0 / float(sampleMax)); }
+float2 fromField(bool after, int x, int row) // one line of A or B
+{
+    const int4 where = int4(clamp(x, 0, kChromaField.x - 1), 2 * clamp(row, 0, kChromaField.y - 1) + (keptLines ? 0 : 1), 0, 0);
+    if (after) return scaled(secondField ? nextPicture.Load(where) : currentPicture.Load(where));
+    return scaled(secondField ? currentPicture.Load(where) : previousPicture.Load(where));
+}
+float2 between(bool after, int2 p, float share) { return lerp(fromField(after, p.x, p.y), fromField(after, p.x + 1, p.y), share); }
+float2 moved(bool after, int2 pixel, float2 shift)
+{
+    const float2 at = pixel - shift;
+    const int2 p = int2(floor(at));
+    const float2 f = at - p;
+    if (f.y == 0) return between(after, p, f.x);
+    // Otherwise half a line: from four lines, as sharp as BWDIF's own filter.
+    return (5077 * (between(after, p, f.x) + between(after, p + int2(0, 1), f.x)) -
+        981 * (between(after, p - int2(0, 1), f.x) + between(after, p + int2(0, 2), f.x))) / 8192;
+}
+// The missing colour line, if this field was taken at the given moment; z: trust.
+float3 chromaLineAt(int2 pixel, uint moment)
+{
+    if (moment == kLikeA) return float3(fromField(false, pixel.x, pixel.y), 1);
+    if (moment == kLikeB) return float3(fromField(true, pixel.x, pixel.y), 1);
+    const int2 luma = clampField(pixel * 2);
+    const float2 v = float2(vectors.Load(int3(luma, 0))) * float2(0.25, 0.5);
+    const float2 a = moved(false, pixel, v), b = moved(true, pixel, -v);
+    const float2 agree = saturate((16 - abs(a - b)) / 8);
+    return float3((a + b) * 0.5, known.Load(int3(luma, 0)).x * min(agree.x, agree.y));
+}
+// As the four nearest tiles have it, like agreedLine for luma.
+float3 chromaLine(int2 pixel)
+{
+    const float2 tiles = float2((kFieldSize + kTile - 1) / kTile);
+    const float2 where = clamp((float2(pixel) * 2 + 1) / float2(kTile) - 0.5, 0, tiles - 1);
+    const int2 low = int2(where), high = min(low + 1, int2(tiles) - 1);
+    const float2 f = where - low;
+    const float2 c[4] = {choice.Load(int3(low, 0)), choice.Load(int3(high.x, low.y, 0)), choice.Load(int3(low.x, high.y, 0)), choice.Load(int3(high, 0))};
+    const float share[4] = {(1 - f.x) * (1 - f.y), f.x * (1 - f.y), (1 - f.x) * f.y, f.x * f.y};
+    const float safe = c[0].y * share[0] + c[1].y * share[1] + c[2].y * share[2] + c[3].y * share[3];
+    if (safe <= 0) return 0;
+    if (c[0].x == c[1].x && c[0].x == c[2].x && c[0].x == c[3].x) return chromaLineAt(pixel, uint(c[0].x + 0.5)) * float3(1, 1, safe);
+    float3 sum = 0;
+    float2 least = 1e9, most = -1e9;
+    [loop] for (int i = 0; i < 4; ++i) {
+        const float3 one = chromaLineAt(pixel, uint(c[i].x + 0.5));
+        const float weight = share[i] * one.z;
+        sum += float3(one.xy * weight, weight);
+        if (one.z > 0.1) { least = min(least, one.xy); most = max(most, one.xy); }
+    }
+    if (sum.z <= 0) return 0;
+    const float2 apart = most - least;
+    return float3(sum.xy / sum.z, sum.z * safe * saturate((18 - max(apart.x, apart.y)) / 12));
+}
+
+#if MOTION_PASS == PASS_CHROMA_CHECK
+RWTexture2D<float> safeOut : register(u0);
+static const int kInsideX = 32, kInsideY = 16, kThreadsY = kInsideY + 4;
+groupshared float2 laidLines[kInsideX * kThreadsY];
+groupshared float combs[kInsideX * kThreadsY];
+
+[numthreads(kInsideX, kThreadsY, 1)]
+void main(uint3 group : SV_GroupID, uint3 local : SV_GroupThreadID, uint index : SV_GroupIndex)
+{
+    const int2 place = int2(group.xy) * int2(kInsideX, kInsideY) + int2(local.xy) - int2(0, 2);
+    laidLines[index] = chromaLine(clamp(place, 0, kChromaField - 1)).xy;
+    float2 own[4]; // own[i] lies above missing line i-1
+    [unroll] for (int i = 0; i < 4; ++i) {
+        const int2 p = clamp(place + int2(0, i - 1 - int(keptLines)), 0, kChromaField - 1);
+        own[i] = scaled(currentPicture.Load(int4(p.x, 2 * p.y + int(keptLines), 0, 0)));
+    }
+    GroupMemoryBarrierWithGroupSync();
+    const bool inside = local.y >= 2 && local.y < uint(2 + kInsideY);
+    if (inside) {
+        const float2 l0 = laidLines[index - kInsideX], l1 = laidLines[index], l2 = laidLines[index + kInsideX];
+        const float2 o0 = 2 * l0 - own[0] - own[1], o1 = 2 * l1 - own[1] - own[2], o2 = 2 * l2 - own[2] - own[3];
+        const float2 k0 = l0 + l1 - 2 * own[1], k1 = l1 + l2 - 2 * own[2];
+        const float2 low = min(min(o0, o1), min(o2, min(k0, k1))), high = max(max(o0, o1), max(o2, max(k0, k1)));
+        const float2 comb = max(0, max(low, -high));
+        combs[index] = max(comb.x, comb.y);
+    }
+    GroupMemoryBarrierWithGroupSync();
+    if (inside && !(local.x & 7) && !((local.y - 2) & 3)) {
+        float sum = 0;
+        [loop] for (int y = 0; y < 4; ++y) [loop] for (int x = 0; x < 8; ++x) sum += combs[int(index) + y * kInsideX + x];
+        const int2 tile = place / int2(kTile);
+        if (all(tile < (kChromaField + int2(kTile) - 1) / int2(kTile))) safeOut[tile] = saturate((1.5 - sum / 32) / 1.05);
+    }
+}
+
+#else // PASS_BLEND_CHROMA
+Texture2D<uint2> fallback : register(t6);
+Texture2D<float> chromaSafe : register(t7);
+RWTexture2D<uint2> outputPlane : register(u0);
+
+[numthreads(8, 8, 1)]
+void main(uint3 id : SV_DispatchThreadID)
+{
+    if (id.x >= width / 2 || id.y >= height / 2) return;
+    const uint2 base = fallback.Load(int3(id.xy, 0));
+    outputPlane[id.xy] = base;
+    const int2 pixel = int2(id.x, id.y >> 1);
+    if ((id.y & 1) == keptLines || pixel.y < 4 || pixel.y >= kChromaField.y - 4) return;
+    if (known.Load(int3(clampField(pixel * 2), 0)).y > 0.5) return;
+    const int2 tiles = (kChromaField + int2(kTile) - 1) / int2(kTile);
+    const float2 where = clamp((float2(pixel) + 0.5) / float2(kTile) - 0.5, 0, float2(tiles) - 1);
+    const int2 low = int2(where), high = min(low + 1, tiles - 1);
+    const float2 f = where - low;
+    const float safe = lerp(lerp(chromaSafe.Load(int3(low, 0)), chromaSafe.Load(int3(high.x, low.y, 0)), f.x),
+        lerp(chromaSafe.Load(int3(low.x, high.y, 0)), chromaSafe.Load(int3(high, 0)), f.x), f.y);
+    if (safe <= 0) return;
+    const float3 laid = chromaLine(pixel);
+    const float2 value = lerp(float2(base >> sampleShift), laid.xy * float(sampleMax) / 255, laid.z * safe);
+    outputPlane[id.xy] = uint2(clamp(round(value), 0, float(sampleMax))) << sampleShift;
+}
+#endif
+#endif
