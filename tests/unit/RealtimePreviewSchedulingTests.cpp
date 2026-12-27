@@ -6,6 +6,7 @@
 #include "veyra/engine/RealtimePreviewScheduling.h"
 #include "veyra/engine/DisplayFgBudget.h"
 #include <algorithm>
+#include <cmath>
 #include <cstdint>
 #include <iostream>
 #include <vector>
@@ -57,6 +58,17 @@ int main() {
     check(!previewCandidateExpired(1000, 500, 0), "unknown cadence never drops a candidate");
     check(!previewGeneratedExpired(105, 100), "generated result within 10ms grace is presentable");
     check(previewGeneratedExpired(110.2, 100), "generated result past the grace is expired");
+
+    // --- pausing shows the prepared frames first, but never waits long
+    const auto near = [](double value, double expected) { return std::abs(value - expected) < 1e-9; };
+    check(near(pauseFinishWaitMs(1066, 1000, 1), 66 + kPauseFinishGraceMs), "two frames at 30fps are shown before the pause");
+    check(near(pauseFinishWaitMs(1066, 1000, 2), 33 + kPauseFinishGraceMs), "double speed halves the wait");
+    check(near(pauseFinishWaitMs(990, 1000, 1), kPauseFinishGraceMs), "a frame already due only gets the grace");
+    check(pauseFinishWaitMs(1000 + kPauseFinishLimitMs, 1000, 1) > 0, "the limit itself still waits");
+    check(pauseFinishWaitMs(1500, 1000, 1) == 0, "a slow source pauses at once");
+    check(pauseFinishWaitMs(1150, 1000, 0.5) == 0, "slow motion past the limit pauses at once");
+    check(pauseFinishWaitMs(NAN, 1000, 1) == 0 && pauseFinishWaitMs(1000, NAN, 1) == 0 && pauseFinishWaitMs(1000, 1000, 0) == 0,
+        "an unknown time pauses at once");
 
     // --- 30fps source, 15fps capacity: uniform every-other coverage
     {
