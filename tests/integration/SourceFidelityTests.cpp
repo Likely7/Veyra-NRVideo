@@ -14,6 +14,7 @@ extern "C" {
 }
 using namespace veyra;
 #include "FileSdrRoundTripCases.h"
+#include "FileChromaCases.h"
 namespace {
 constexpr unsigned width=1920,height=1080;
 // No game image, stream, credentials, enhancement, or visual judgement.
@@ -42,7 +43,8 @@ int wmain(int argc,wchar_t** argv) {
     CoInitializeEx(nullptr,COINIT_MULTITHREADED);
     gfx::D3D12DeviceContext ctx;gfx::CommandSlotRing ring;Status status;
     if(!ctx.initialize({},status)||!ring.initialize(ctx.device(),ctx.directQueue(),ctx.fence(),ctx.fenceEvent(),4,status))return 2;
-    int failures=0;sink::RgbaImage planarReference;
+    int failures=fileChromaCases(ctx,ring);sink::RgbaImage planarReference;
+    if(argc>1&&std::wstring_view(argv[1])==L"--file-chroma"){ring.shutdown();ctx.shutdown();CoUninitialize();return failures?1:0;}
     for(bool nv12:{false,true}) {
         auto deleter=[](AVFrame* f){av_frame_free(&f);};
         std::unique_ptr<AVFrame,decltype(deleter)> frame(av_frame_alloc(),deleter);

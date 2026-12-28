@@ -4786,6 +4786,8 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
         if (p7Ready_ && doviElFrame_ != nullptr && uploadElLuma(list, doviElFrame_, parity) &&
             uploadElChroma(list, doviElFrame_, parity) && uploadElCurve(list, parity)) {
             std::memcpy(constants + 12 + kColorGradeConstantCount, p7Params_, sizeof(p7Params_));
+            // The residual belongs to the stored base-layer samples.
+            constants[7] = uintBits(0u);
             // Custom (P7) diagnostic: dv3.x asks the shader to show the reconstruction gap.
             static const bool p7Dump = std::getenv("VEYRA_DOVI_P7_DUMP") != nullptr;
             if (p7Dump) constants[12 + kColorGradeConstantCount + 27] = 3.0f;

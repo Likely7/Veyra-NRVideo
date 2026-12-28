@@ -188,7 +188,7 @@ struct ColorDescription {
     bool primariesAssumed = false;
     // Provenance of the transfer function, for the log and the colour panel.
     ColorSource colorSource = ColorSource::Unknown;
-    // PS5 opt-in reconstruction; legacy file/capture/export sampling is unchanged.
+    // Interpolate 4:2:0 colour at its declared location instead of repeating samples.
     ChromaLocation chromaLocation = ChromaLocation::Unknown;
     bool reconstructChroma = false;
     // Static HDR metadata in cd/m2; zero means absent/unspecified. These are

@@ -39,6 +39,16 @@ extern "C" {
 #include <algorithm>
 namespace veyra::source {
 namespace {
+// Only 4:2:0 planes reach the graph unchanged. Other layouts are point sampled
+// down to it, after which their declared colour location no longer applies.
+bool hasNative420Chroma(const AVFrame& frame) {
+    const auto* frames = frame.hw_frames_ctx
+        ? reinterpret_cast<const AVHWFramesContext*>(frame.hw_frames_ctx->data) : nullptr;
+    const auto* layout = av_pix_fmt_desc_get(frames ? frames->sw_format : AVPixelFormat(frame.format));
+    return layout && !(layout->flags & AV_PIX_FMT_FLAG_RGB) && layout->nb_components >= 3
+        && layout->log2_chroma_w == 1 && layout->log2_chroma_h == 1;
+}
+
 // Custom (P5): dump the RPU compositing parameters of the first frames so the
 // BL+EL reconstruction can be prototyped and validated outside the renderer.
 // Gated by VEYRA_DOVI_MAPPING_DUMP=<path>; never on in production.
@@ -1011,6 +1021,7 @@ bool MediaFileSource::open(const SourceOpenDesc& desc)
     path_ = desc.path;
     cancelled_ = desc.cancelled;
     d3d12Device_=static_cast<ID3D12Device*>(desc.d3d12Device);d3d12AdapterLuid_=desc.d3d12AdapterLuid;d3d11vaAtKeyframe_=false;
+    interpolateChroma_=desc.interpolateChroma;
     deinterlaceEnabled_=desc.deinterlace;filterDraining_=false;closeFieldParser();
     preferHardwareDecode_ = desc.preferHardwareDecode && desc.d3d12Device != nullptr && desc.d3d12Queue != nullptr;
     requireHardwareDecode_ = desc.requireHardwareDecode;
@@ -1563,6 +1574,7 @@ readAgain:   // a damaged picture was dropped (corrupt policy WaitKeyframe): fet
     }
     out.sourceKind = pipeline::SourceKind::File;
     out.colorInfo = pipeline::resolveFrameColor(*frame,info_.color);
+    out.colorInfo.reconstructChroma = interpolateChroma_ && hasNative420Chroma(*frame);
     auto& dv=info_.dolbyVision;
     // Level 1 (per-frame brightness). Read for every Dolby Vision profile and
     // logged under VEYRA_DOVI_TRACE so the wiring is provable.
