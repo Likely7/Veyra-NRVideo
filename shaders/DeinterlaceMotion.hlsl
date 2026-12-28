@@ -588,6 +588,12 @@ float2 moved(bool after, int2 pixel, float2 shift)
     return (5077 * (between(after, p, f.x) + between(after, p + int2(0, 1), f.x)) -
         981 * (between(after, p - int2(0, 1), f.x) + between(after, p + int2(0, 2), f.x))) / 8192;
 }
+// Our own line above the missing one of that number.
+float2 ownLine(int2 p)
+{
+    p = clamp(p - int2(0, int(keptLines)), 0, kChromaField - 1);
+    return scaled(currentPicture.Load(int4(p.x, 2 * p.y + int(keptLines), 0, 0)));
+}
 // The missing colour line, if this field was taken at the given moment; z: trust.
 float3 chromaLineAt(int2 pixel, uint moment)
 {
@@ -596,8 +602,40 @@ float3 chromaLineAt(int2 pixel, uint moment)
     const int2 luma = clampField(pixel * 2);
     const float2 v = float2(vectors.Load(int3(luma, 0))) * float2(0.25, 0.5);
     const float2 a = moved(false, pixel, v), b = moved(true, pixel, -v);
-    const float2 agree = saturate((16 - abs(a - b)) / 8);
-    return float3((a + b) * 0.5, known.Load(int3(luma, 0)).x * min(agree.x, agree.y));
+    float2 laid = (a + b) * 0.5;
+    // Between two samples A and B lose their finest detail, which our own lines still have: sharp and soft
+    // lines would alternate. The lines above and below give it back; 0.35, -0.215 and 0.04 are about what
+    // the mean of two neighbours loses.
+    const float share = frac(v.x);
+    if (share > 0) {
+        const float part = 2 * share * (1 - share);
+        float2 above[7], below[7], detail[3];
+        float differ[3], off[3]; // along a slant of -1, 0 and 1 samples per line
+        [unroll] for (int i = 0; i < 7; ++i) {
+            above[i] = ownLine(pixel + int2(i - 3, 0));
+            below[i] = ownLine(pixel + int2(i - 3, 1));
+        }
+        [unroll] for (int s = 0; s < 3; ++s) {
+            detail[s] = 0;
+            differ[s] = 0;
+            [unroll] for (int i = 1; i < 6; ++i) {
+                const float2 u = above[i + 1 - s], d = below[i - 1 + s];
+                detail[s] += (i == 3 ? 0.35 : i == 2 || i == 4 ? -0.215 : 0.04) * (u + d);
+                differ[s] += abs(u.x - d.x) + abs(u.y - d.y);
+            }
+            const float2 gap = abs(0.5 * (above[4 - s] + below[2 + s]) - part * detail[s] - laid);
+            off[s] = gap.x + gap.y;
+        }
+        // A slant only where the two lines agree far better along it. Detail that repeats can agree along a
+        // wrong one as well, but then without its finest part it is not what A and B show.
+        const int slant = off[0] < off[2] ? 0 : 2;
+        laid += part * (3 * differ[slant] + 16 < differ[1] && off[slant] < off[1] + 4 ? detail[slant] : detail[1]);
+    }
+    // A thin line of a strong colour differs a lot at its rims even in the right place. It may differ
+    // by as much as it stands out from our own lines.
+    const float2 stands = abs(laid - 0.5 * (ownLine(pixel) + ownLine(pixel + int2(0, 1))));
+    const float2 agree = saturate((max(16, stands) - abs(a - b)) / 8);
+    return float3(laid, known.Load(int3(luma, 0)).x * min(agree.x, agree.y));
 }
 // As the four nearest tiles have it, like agreedLine for luma.
 float3 chromaLine(int2 pixel)
@@ -625,16 +663,37 @@ float3 chromaLine(int2 pixel)
 }
 
 #if MOTION_PASS == PASS_CHROMA_CHECK
+// Thin lines of a strong colour look like comb lines as well. Two things show that lines are real
+// nevertheless: all five fields have them, or the other picture's lines would comb far more.
 RWTexture2D<float> safeOut : register(u0);
 static const int kInsideX = 32, kInsideY = 16, kThreadsY = kInsideY + 4;
-groupshared float2 laidLines[kInsideX * kThreadsY];
-groupshared float combs[kInsideX * kThreadsY];
+groupshared float4 laidLines[kInsideX * kThreadsY]; // xy: as chosen, zw: from the other picture
+groupshared float4 tileSums[16]; // of the measures below
+groupshared float2 tileVotes[16]; // how much the chosen lines comb, and how much of it more than the other picture's
+groupshared float4 measures[kInsideX * kThreadsY]; // comb, how far the lines stand out, how far the fields differ, comb of the other picture
+
+// One of our own lines two fields away, moved along.
+float2 ownMoved(bool after, int2 pixel, float2 shift)
+{
+    const float2 at = clamp(pixel - shift, 0, kChromaField - 1);
+    const int2 p = int2(floor(at)), q = min(p + 1, kChromaField - 1);
+    const float2 f = at - p;
+    const int2 from[4] = {p, int2(q.x, p.y), int2(p.x, q.y), q};
+    float2 v[4];
+    [unroll] for (int i = 0; i < 4; ++i) {
+        const int4 where = int4(from[i].x, 2 * from[i].y + int(keptLines), 0, 0);
+        v[i] = scaled(after ? nextPicture.Load(where) : previousPicture.Load(where));
+    }
+    return lerp(lerp(v[0], v[1], f.x), lerp(v[2], v[3], f.x), f.y);
+}
 
 [numthreads(kInsideX, kThreadsY, 1)]
 void main(uint3 group : SV_GroupID, uint3 local : SV_GroupThreadID, uint index : SV_GroupIndex)
 {
     const int2 place = int2(group.xy) * int2(kInsideX, kInsideY) + int2(local.xy) - int2(0, 2);
-    laidLines[index] = chromaLine(clamp(place, 0, kChromaField - 1)).xy;
+    const int2 pixel = clamp(place, 0, kChromaField - 1);
+    const uint moment = uint(choice.Load(int3(pixel / int2(kTile) * 2, 0)).x + 0.5);
+    laidLines[index] = float4(chromaLine(pixel).xy, fromField(moment == kLikeA, pixel.x, pixel.y));
     float2 own[4]; // own[i] lies above missing line i-1
     [unroll] for (int i = 0; i < 4; ++i) {
         const int2 p = clamp(place + int2(0, i - 1 - int(keptLines)), 0, kChromaField - 1);
@@ -643,19 +702,48 @@ void main(uint3 group : SV_GroupID, uint3 local : SV_GroupThreadID, uint index :
     GroupMemoryBarrierWithGroupSync();
     const bool inside = local.y >= 2 && local.y < uint(2 + kInsideY);
     if (inside) {
-        const float2 l0 = laidLines[index - kInsideX], l1 = laidLines[index], l2 = laidLines[index + kInsideX];
-        const float2 o0 = 2 * l0 - own[0] - own[1], o1 = 2 * l1 - own[1] - own[2], o2 = 2 * l2 - own[2] - own[3];
-        const float2 k0 = l0 + l1 - 2 * own[1], k1 = l1 + l2 - 2 * own[2];
-        const float2 low = min(min(o0, o1), min(o2, min(k0, k1))), high = max(max(o0, o1), max(o2, max(k0, k1)));
-        const float2 comb = max(0, max(low, -high));
-        combs[index] = max(comb.x, comb.y);
+        const float4 l0 = laidLines[index - kInsideX], l1 = laidLines[index], l2 = laidLines[index + kInsideX];
+        const float4 o0 = 2 * l0 - (own[0] + own[1]).xyxy, o1 = 2 * l1 - (own[1] + own[2]).xyxy, o2 = 2 * l2 - (own[2] + own[3]).xyxy;
+        const float4 k0 = l0 + l1 - 2 * own[1].xyxy, k1 = l1 + l2 - 2 * own[2].xyxy;
+        const float4 low = min(min(o0, o1), min(o2, min(k0, k1))), high = max(max(o0, o1), max(o2, max(k0, k1)));
+        const float4 comb = max(0, max(low, -high));
+        const float2 v = moment == kHalfway ? float2(vectors.Load(int3(clampField(pixel * 2), 0))) * float2(0.25, 0.5) : 0, c = own[1 + int(keptLines)];
+        const float2 apart = max(abs(moved(false, pixel, v) - moved(true, pixel, -v)),
+            max(abs(ownMoved(false, pixel, 2 * v) - c), abs(ownMoved(true, pixel, -2 * v) - c)));
+        measures[index] = float4(max(comb.x, comb.y), 0.5 * max(abs(o1.x), abs(o1.y)), max(apart.x, apart.y), max(comb.z, comb.w));
     }
     GroupMemoryBarrierWithGroupSync();
-    if (inside && !(local.x & 7) && !((local.y - 2) & 3)) {
-        float sum = 0;
-        [loop] for (int y = 0; y < 4; ++y) [loop] for (int x = 0; x < 8; ++x) sum += combs[int(index) + y * kInsideX + x];
+    const bool corner = inside && !(local.x & 7) && !((local.y - 2) & 3);
+    const uint slot = local.x / 8 + (local.y - 2) / 4 * 4;
+    if (corner) {
+        float4 sum = 0;
+        float2 votes = 0;
+        [loop] for (int y = 0; y < 4; ++y) [loop] for (int x = 0; x < 8; ++x) {
+            const float4 one = measures[int(index) + y * kInsideX + x];
+            sum += one;
+            if (all(place + int2(x, y) < kChromaField)) votes += float2(one.x, max(0, one.x - one.w));
+        }
+        tileSums[slot] = sum;
+        tileVotes[slot] = votes;
+    }
+    GroupMemoryBarrierWithGroupSync();
+    if (corner) {
+        const float4 sum = tileSums[slot];
         const int2 tile = place / int2(kTile);
-        if (all(tile < (kChromaField + int2(kTile) - 1) / int2(kTile))) safeOut[tile] = saturate((1.5 - sum / 32) / 1.05);
+        const float first = choice.Load(int3(tile * 2, 0)).x;
+        // All five fields have the lines, moving along or standing still, if the lines stand out by more than
+        // the fields differ (fully from twice as much). Only where all of the tile is one moment. Equal shapes
+        // that differ in nothing but colour can deceive this, if they move from one to the next.
+        const bool same = choice.Load(int3(tile * 2 + int2(1, 0), 0)).x == first && choice.Load(int3(tile * 2 + int2(0, 1), 0)).x == first && choice.Load(int3(tile * 2 + 1, 0)).x == first;
+        const float shown = same ? saturate(sum.y / max(sum.z, 32) - 1) : 0;
+        // The other picture's lines comb at least twice as much (fully from three times). But over a film
+        // something may move that only the colour shows; then neither picture is right, and the chosen one
+        // combs in other places than the other: right up to half of it in the whole group, wrong from three quarters.
+        float2 votes = 0;
+        [loop] for (int i = 0; i < 16; ++i) votes += tileVotes[i];
+        const float fits = first == kHalfway ? 0 :
+            min(saturate(sum.w / max(sum.x, 8) - 2), saturate(3 - 4 * votes.y / max(votes.x, 1)));
+        if (all(tile < (kChromaField + int2(kTile) - 1) / int2(kTile))) safeOut[tile] = max(max(shown, fits), saturate((1.5 - sum.x / 32) / 1.05));
     }
 }
 
