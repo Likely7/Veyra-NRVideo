@@ -4,7 +4,8 @@
 #include <memory>
 namespace veyra::media {
 // Second stage of D3D12Bwdif: replaces the lines BWDIF had to guess wherever the
-// neighbouring fields show what belongs there (shaders/DeinterlaceMotion.hlsl).
+// neighbouring fields show what belongs there; where something rises or sinks and
+// they do not, a small network guesses instead (shaders/DeinterlaceMotion.hlsl).
 // Only records commands; queue, fences and picture lifetimes stay with the caller.
 class D3D12MotionDeinterlace {
 public:

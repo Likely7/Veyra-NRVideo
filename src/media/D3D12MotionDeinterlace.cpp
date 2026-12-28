@@ -155,7 +155,7 @@ bool D3D12MotionDeinterlace::open(ID3D12Device* device,unsigned width,unsigned h
         &&i.make(i.refined,width,lines,DXGI_FORMAT_R8G8_SINT)&&i.make(i.refinedCost,width,lines,DXGI_FORMAT_R16_FLOAT)
         &&i.make(i.vectors,width,lines,DXGI_FORMAT_R8G8_SINT)&&i.make(i.known,width,lines,DXGI_FORMAT_R8G8_UNORM)
         &&i.make(i.stats,tilesX,tilesY,DXGI_FORMAT_R16G16B16A16_FLOAT,kMoments+1)
-        &&i.make(i.verdict,tilesX,tilesY,DXGI_FORMAT_R16G16_FLOAT)&&i.make(i.choice,tilesX,tilesY,DXGI_FORMAT_R16G16_FLOAT)
+        &&i.make(i.verdict,tilesX,tilesY,DXGI_FORMAT_R16G16_FLOAT)&&i.make(i.choice,tilesX,tilesY,DXGI_FORMAT_R16G16B16A16_FLOAT)
         &&i.make(i.chromaSafe,parts(width/2,8),parts(height/4,4),DXGI_FORMAT_R8_UNORM)
         &&i.make(i.baseLuma,width,height,tenBit?DXGI_FORMAT_R16_UINT:DXGI_FORMAT_R8_UINT)
         &&i.make(i.baseChroma,width/2,height/2,tenBit?DXGI_FORMAT_R16G16_UINT:DXGI_FORMAT_R8G8_UINT);
@@ -215,7 +215,7 @@ void D3D12MotionDeinterlace::record(ID3D12GraphicsCommandList* list,const Field&
     i.run(list,Decide,values,{view(i.stats),view(before),view(i.flags)},{view(i.verdict),view(after)},parts(tilesX,8),parts(tilesY,8));
     i.run(list,Agree,values,{view(i.stats),view(i.verdict)},{view(i.choice)},parts(tilesX,8),parts(tilesY,8));
     i.run(list,BlendLuma,values,{view(a.samples),view(c.samples),view(b.samples),view(i.vectors),view(i.known),view(i.choice),view(i.baseLuma)},
-        {i.planeOf(output,false,true)},parts(i.width,8),parts(i.height,8));
+        {i.planeOf(output,false,true)},parts(i.width,8),parts(lines,8));
     const auto previous=i.planeOf(field.previous,true),current=i.planeOf(field.current,true),next=i.planeOf(field.next,true);
     i.run(list,ChromaCheck,values,{previous,current,next,view(i.vectors),view(i.known),view(i.choice)},{view(i.chromaSafe)},
         parts(i.width/2,32),parts(i.height/4,16));

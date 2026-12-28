@@ -264,25 +264,33 @@ int gpuMotionFollows(){
     // 6: drawings shown for two and three pictures). dx, dy: motion per field. luma, chroma:
     // least gain over BWDIF in dB; caption: the same for a caption that scrolls over the film,
     // by captionX, captionY per field. colourOnly: the brightness shows nothing
-    // of the motion, so the colour may end up a little worse than BWDIF. bars: slanted edges;
-    // many tiles hold two moments there, and no proof counts for the colour (else -1). red:
+    // of the motion, so the colour may end up a little worse than BWDIF. bars: slanted edges,
+    // which the network continues; sinking ones make tiles with two moments, where no proof
+    // may count for the colour (else -1); on the fine regular patterns of the other cases its guess is
+    // no better than BWDIF's at one line per field, only not much worse (caption -0.4 to -0.6 dB,
+    // without the network +1.1 dB). lettering: bright lines of text that rise one line per
+    // field, where every field must be guessed alike, although some look like a scene cut. red:
     // a strong colour in thin lines, as in a station's logo. From line to line it alternates almost
     // like a comb and must not be given up for that (red rings: 2.6 dB if it is, on film 1.3).
     // Half a sample: what A and B lose between two samples comes back from our own lines (else 0.6),
     // along the slant if there is one (else 3.3; along the opposite one, which fits as well, 1.1). Uneven step: the rims differ although they are in
     // the right place (else 4.2). Weave: only the other picture's lines show which are real (else 0).
     // apart: the strokes move with every field, the brightness and the colour behind them only with
-    // the film, so BWDIF is right (-1.2 and -2.1; without a look at where the lines comb -2.5 and -3.5).
+    // the film, so BWDIF is right (-1.2 and -2.1; without a look at where the lines comb -2.5 and -3.5). worst: for any
+    // one field against BWDIF; not the first one of the credits, where the film still has BWDIF as well and
+    // the caption alone counts (up to 1.34).
     enum class Red { None,Rings,Slants,Weave,Strokes };
-    struct Case { const char* name;int hold;double dx,dy;double luma,chroma;int cut=pictures;std::string_view stream="IIIIIIIIIIIIII";double caption=0;bool still=false;int width=256;double captionX=0,captionY=0;bool colourOnly=false,bars=false;Red red=Red::None;double fine=1.35;bool apart=false; };
-    const Case cases[]{{"50 moments",1,3,0,4,1},{"25 moments",2,3,0,4,1},{"up and sideways",1,1,2,4,-.5},{"slanted bars sinking",1,1,1,1,-.5,pictures,"IIIIIIIIIIIIII",0,false,260,0,0,false,true},
+    struct Case { const char* name;int hold;double dx,dy;double luma,chroma;int cut=pictures;std::string_view stream="IIIIIIIIIIIIII";double caption=0;bool still=false;int width=256;double captionX=0,captionY=0;bool colourOnly=false,bars=false;double worst=1.05;bool lettering=false;Red red=Red::None;double fine=1.35;bool apart=false; };
+    const Case cases[]{{"50 moments",1,3,0,4,1},{"25 moments",2,3,0,4,1},{"up and sideways",1,1,2,4,-.5},{"fine pattern, one line",1,0,-1,-.6,-.5,pictures,"IIIIIIIIIIIIII",0,false,256,0,0,false,false,1.1},
+                       {"half a line",1,0,-.5,-.1,-.5},{"slanted bars rising",1,0,-1,4.7,-.5,pictures,"IIIIIIIIIIIIII",0,false,260,0,0,false,true},{"slanted bars sinking",1,1,1,4.1,-.5,pictures,"IIIIIIIIIIIIII",0,false,260,0,0,false,true},
+                       {.name="lettering, one line",.hold=1,.dx=0,.dy=-1,.luma=1.4,.chroma=-.5,.lettering=true},
                        {.name="red rings",.hold=1,.dx=2,.dy=0,.luma=4,.chroma=4,.red=Red::Rings},{.name="red rings on film",.hold=2,.dx=3,.dy=0,.luma=4,.chroma=1.45,.red=Red::Rings},
                        {.name="red rings, half a sample",.hold=1,.dx=1,.dy=0,.luma=4,.chroma=1.6,.red=Red::Rings,.fine=1},{.name="red rings, uneven step",.hold=1,.dx=2.5,.dy=0,.luma=4,.chroma=4.45,.red=Red::Rings,.fine=1.45},
                        {.name="red slants, half a sample",.hold=1,.dx=1,.dy=0,.luma=4,.chroma=4,.red=Red::Slants},
                        {.name="red weave on film",.hold=2,.dx=3,.dy=0,.luma=4,.chroma=4,.red=Red::Weave},{.name="red strokes over film",.hold=2,.dx=4,.dy=0,.luma=4,.chroma=-2.35,.red=Red::Strokes,.apart=true},
                        {"held for two",4,3,0,4,1},{"held for three",6,3,0,4,1},{"scene cut",1,3,0,4,1,8},
                        {"progressive between",2,3,0,4,1,pictures,"IIIIIPPIIIIIII"},{"caption over film",2,3,0,1.5,1,pictures,"IIIIIIIIIIIIII",2,false,256,4},
-                       {"credits, one line",2,3,0,1,1,pictures,"IIIIIIIIIIIIII",-.5,false,256,0,-1},{"credits, two lines",2,3,0,1,1,pictures,"IIIIIIIIIIIIII",-.5,false,256,0,-2},
+                       {"credits, one line",2,3,0,1,1,pictures,"IIIIIIIIIIIIII",-1,false,256,0,-1,false,false,1.1},{"credits, two lines",2,3,0,1,1,pictures,"IIIIIIIIIIIIII",-.5,false,256,0,-2,false,false,1.1},
                        {"colour alone",1,3,0,4,-3,pictures,"IIIIIIIIIIIIII",0,false,256,0,0,true},
                        {"still part",1,3,0,4,1,pictures,"IIIIIIIIIIIIII",0,true,720}};
     bool passed=true;
@@ -303,6 +311,10 @@ int gpuMotionFollows(){
             const int shown=frozen||(test.still&&at<stillEnd)?0:moment-moment%test.hold;
             const double scene=moment/2<test.cut?0:2.1,row=y-test.dy*shown/(component?2:1);
             if(test.bars&&!component)return int(std::lround(top*(.5+.35*std::clamp(4*std::sin((at-test.dx*shown)*.09+row*.4),-1.0,1.0))));
+            if(test.lettering){
+                const double inLine=std::fmod(row,24);
+                return component?top/2:int(std::lround(top*(inLine<17?.5+.45*std::clamp(4*std::sin(at*.5+inLine*.6),-1.0,1.0):.05)));
+            }
             if(test.red!=Red::None&&component){
                 const double along=at-test.dx*(test.apart?moment:shown)+960;
                 double line=.24*std::sin(std::hypot(std::fmod(along,96)-48,2*y-68)*test.fine);
@@ -372,6 +384,8 @@ int gpuMotionFollows(){
         unsigned changedLines=0,edgeDifferent=0;
         unsigned stillDifferent=0;
         double error[2][3]{},worstField=0;              // [BWDIF, motion][luma, chroma, caption], after settling
+        std::vector<int> before(size_t(width)*height),now(before.size());
+        double unsteady=0;                              // how much the guessed lines change as they rise
         for(size_t n=0;ok&&n<results.size();++n){
             const auto& pair=results[n];
             const int moment=int(pair[0]->pts/3600),picture=moment/2;   // the output clock is twice as fine
@@ -400,18 +414,24 @@ int gpuMotionFollows(){
                     for(int k=0;k<2;++k){
                         const double d=double(got[k]-want)*255/top;
                         if(!plane)field[k]+=d*d;
+                        if(test.lettering&&!plane&&k){
+                            now[size_t(y)*width+x]=got[k]-want;
+                            if(n>=4&&y>=16&&y<height-16)unsteady+=std::abs(got[k]-want-before[size_t(y+1)*width+x])*255.0/top;
+                        }
                         const int since=moment-(picture<test.cut?0:2*test.cut);
                         if(since>=settled)error[k][inCaption(plane,y,8)?2:plane]+=d*d;
                     }
                 }
             }
-            if(field[0]>0)worstField=std::max(worstField,field[1]/field[0]);
+            if(field[0]>0&&(n>1||!test.captionY))worstField=std::max(worstField,field[1]/field[0]);
+            std::swap(before,now);
         }
+        unsteady/=double(results.size()-5)*(width-32)*(height-32)/2;
         const auto gain=[&](int plane){return 10*std::log10(std::max(error[0][plane],1.0)/std::max(error[1][plane],1.0));};
         std::cout<<"GPU MOTION "<<(tenBit?"P010":"NV12")<<(topFirst?" top":" bottom")<<" first, "<<test.name<<": outputs="<<results.size()<<" held="<<held
-                 <<" changedLines="<<changedLines<<" edgeDifferent="<<edgeDifferent<<" gainLuma="<<gain(0)<<" gainChroma="<<gain(1)<<" gainCaption="<<gain(2)<<" stillDifferent="<<stillDifferent<<" worstField="<<worstField<<" ok="<<ok<<'\n';
+                 <<" changedLines="<<changedLines<<" edgeDifferent="<<edgeDifferent<<" gainLuma="<<gain(0)<<" gainChroma="<<gain(1)<<" gainCaption="<<gain(2)<<" stillDifferent="<<stillDifferent<<" worstField="<<worstField<<" unsteady="<<unsteady<<" ok="<<ok<<'\n';
         const auto wanted=size_t(pictures+std::ranges::count(test.stream,'I'));
-        passed=passed&&ok&&results.size()==wanted&&!changedLines&&!edgeDifferent&&!stillDifferent&&gain(0)>test.luma&&gain(1)>test.chroma&&(!(test.captionX||test.captionY)||gain(2)>test.caption)&&worstField<1.05&&!gpuValidationErrors(device.device());
+        passed=passed&&ok&&results.size()==wanted&&!changedLines&&!edgeDifferent&&!stillDifferent&&gain(0)>test.luma&&gain(1)>test.chroma&&(!(test.captionX||test.captionY)||gain(2)>test.caption)&&worstField<test.worst&&unsteady<.1&&!gpuValidationErrors(device.device());
         results.clear();inputs.clear();
         av_buffer_unref(&pool);
     }

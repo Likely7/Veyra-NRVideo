@@ -4,7 +4,10 @@
 // second, each cut into two fields, and captions or sport that move with every
 // field. For each small area this looks for the moment the neighbouring fields
 // belong to: the same picture (its lines are put back unchanged) or another one
-// (its lines are fetched along the motion). Where neither fits, BWDIF stays.
+// (its lines are fetched along the motion). Where neither fits, BWDIF stays, except in
+// what rises or sinks: at one line per field the neighbours show our own lines again and
+// the missing ones nowhere, so a trained network (NNEDI) guesses them from this field.
+// Slanted edges that move sideways look the same through the lines and are treated alike.
 //
 // One source, one variant per pass (MOTION_PASS). "Field" coordinates count the
 // lines of one field, so a picture of 1080 lines has 540. Sample values are 0..255.
@@ -377,21 +380,24 @@ void main(uint3 group : SV_GroupID, uint3 local : SV_GroupThreadID, uint index :
 }
 
 #else // PASS_BLEND_LUMA
-Texture2D<float2> choice : register(t5);
+#include "DeinterlaceNnedi.hlsli"
+Texture2D<float3> choice : register(t5);
 Texture2D<uint> fallback : register(t6);
 RWTexture2D<uint> outputPlane : register(u0);
 
 // The missing line as the four nearest tiles have it, and how far to trust it. Where they
 // chose different moments and see different lines, an edge would break at their border.
-float2 agreedLine(int2 pixel)
+// guessing: whether the lines are nowhere to be found, because something rises or sinks or looks so.
+float2 agreedLine(int2 pixel, out float guessing)
 {
     const float2 tiles = float2((kFieldSize + kTile - 1) / kTile);
     const float2 where = clamp((float2(pixel) + 0.5) / float2(kTile) - 0.5, 0, tiles - 1);
     const int2 low = int2(where), high = min(low + 1, int2(tiles) - 1);
     const float2 f = where - low;
-    const float2 c[4] = {choice.Load(int3(low, 0)), choice.Load(int3(high.x, low.y, 0)), choice.Load(int3(low.x, high.y, 0)), choice.Load(int3(high, 0))};
+    const float3 c[4] = {choice.Load(int3(low, 0)), choice.Load(int3(high.x, low.y, 0)), choice.Load(int3(low.x, high.y, 0)), choice.Load(int3(high, 0))};
     const float share[4] = {(1 - f.x) * (1 - f.y), f.x * (1 - f.y), (1 - f.x) * f.y, f.x * f.y};
     const float safe = c[0].y * share[0] + c[1].y * share[1] + c[2].y * share[2] + c[3].y * share[3];
+    guessing = c[0].z * share[0] + c[1].z * share[1] + c[2].z * share[2] + c[3].z * share[3];
     if (safe <= 0) return 0;
     if (c[0].x == c[1].x && c[0].x == c[2].x && c[0].x == c[3].x) {
         const float2 same = lineAt(pixel, uint(c[0].x + 0.5));
@@ -411,15 +417,25 @@ float2 agreedLine(int2 pixel)
 [numthreads(8, 8, 1)]
 void main(uint3 id : SV_DispatchThreadID)
 {
-    if (id.x >= width || id.y >= height) return;
-    const uint base = fallback.Load(int3(id.xy, 0));
-    outputPlane[id.xy] = base;
-    const int2 pixel = int2(id.x, id.y >> 1);
-    if ((id.y & 1) == keptLines || pixel.y < 5 || pixel.y >= int(kFieldSize.y) - 5) return;
+    const int2 pixel = int2(id.xy); // of the field: writes our line and the missing one
+    if (any(id.xy >= kFieldSize)) return;
+    const uint2 own = uint2(id.x, 2 * id.y + keptLines), missing = uint2(id.x, 2 * id.y + 1 - keptLines);
+    outputPlane[own] = fallback.Load(int3(own, 0));
+    const uint base = fallback.Load(int3(missing, 0));
+    outputPlane[missing] = base;
+    if (pixel.y < 5 || pixel.y >= int(kFieldSize.y) - 5) return;
     if (known.Load(int3(pixel, 0)).y > 0.5) return;
-    const float2 laid = agreedLine(pixel);
-    const float value = lerp(float(base >> sampleShift), laid.x * float(sampleMax) / 255, laid.y);
-    outputPlane[id.xy] = uint(clamp(round(value), 0, float(sampleMax))) << sampleShift;
+    float guessing;
+    const float2 laid = agreedLine(pixel, guessing);
+    float guess = float(base >> sampleShift);
+    [branch] if (guessing * (1 - laid.y) > 0.02) {
+        // Both are guesses: where they are close, one between them is the better one.
+        const float2 trained = nnediLine(C, float2(kFieldSize), pixel - int2(0, keptLines));
+        const float other = trained.x * float(sampleMax) / 255, apart = abs(trained.x - guess * 255 / float(sampleMax));
+        guess = lerp(guess, other, trained.y * guessing * lerp(0.6, 1, saturate((apart - 4) / 12)));
+    }
+    const float value = lerp(guess, laid.x * float(sampleMax) / 255, laid.y);
+    outputPlane[missing] = uint(clamp(round(value), 0, float(sampleMax))) << sampleShift;
 }
 #endif
 
@@ -441,12 +457,21 @@ float tileCost(int2 tile, int2 tiles, uint moment) // teeth and roughness, mostl
 // side and B like the one on the other. x: A, y: B, from -1 to 1; equal signs mean such a motion.
 // A field of our own moment lies evenly between our lines, whatever moves; a single level edge
 // does not show that, so a wide area is asked as well as the tile's own surroundings.
-float2 leaning(int2 tile, int2 tiles, int2 reach)
+float4 around(int2 tile, int2 tiles, int2 reach) // mean of the last slice of the measures
 {
     float4 sum = 0;
-    [loop] for (int y = -reach.y; y <= reach.y; ++y) [loop] for (int x = -reach.x; x <= reach.x; ++x)
-        sum += float4(statAt(tile + int2(x, y), tiles, kLean).xyz, 1) * ((reach.x + 1 - abs(x)) * (reach.y + 1 - abs(y)));
-    return sum.xy / (sum.z + 0.3 * sum.w);
+    float weights = 0;
+    [loop] for (int y = -reach.y; y <= reach.y; ++y) [loop] for (int x = -reach.x; x <= reach.x; ++x) {
+        const float weight = (reach.x + 1 - abs(x)) * (reach.y + 1 - abs(y));
+        sum += statAt(tile + int2(x, y), tiles, kLean) * weight;
+        weights += weight;
+    }
+    return sum / weights;
+}
+float2 leaning(int2 tile, int2 tiles, int2 reach)
+{
+    const float4 mean = around(tile, tiles, reach);
+    return mean.xy / (mean.z + 0.3);
 }
 static const int2 kNear = int2(1, 1), kWide = int2(6, 4);
 float leans(float amount) { return saturate(5 * amount - 1); }
@@ -454,6 +479,15 @@ float passing(int2 tile, int2 tiles) // whether this field lies between A and B 
 {
     const float2 n = leaning(tile, tiles, kNear), w = leaning(tile, tiles, kWide);
     return leans(max(min(min(n.x, n.y), min(w.x, w.y)), min(min(-n.x, -n.y), min(-w.x, -w.y))));
+}
+
+// Whether that motion hides the missing lines. A and B are two fields apart and our lines two
+// lines, so at one line per field both pairs differ alike. Below that, A and B still come close
+// to the missing lines and BWDIF, which uses them, is ahead of a guess from this field alone.
+float hides(int2 tile, int2 tiles)
+{
+    const float4 mean = around(tile, tiles, kNear);
+    return saturate((mean.w / (mean.z + 0.01) - 0.8) / 0.15);
 }
 
 static const float kNone = -1, kOnly = 100; // instead of a lead: no moment fits; no other one is possible
@@ -521,7 +555,7 @@ void main(uint3 id : SV_DispatchThreadID)
 // take the wrong one. What the surroundings agree on is used unless this tile's own
 // lines speak clearly against it, as at the border of a caption.
 Texture2D<float2> verdict : register(t1);
-RWTexture2D<float2> choiceOut : register(u0); // moment, and how safe it is to use
+RWTexture2D<float4> choiceOut : register(u0); // moment, how safe it is to use, and whether to guess instead
 
 [numthreads(8, 8, 1)]
 void main(uint3 id : SV_DispatchThreadID)
@@ -529,7 +563,10 @@ void main(uint3 id : SV_DispatchThreadID)
     const int2 tiles = int2((kFieldSize + kTile - 1) / kTile), tile = int2(id.xy);
     if (any(tile >= tiles)) return;
     const float2 own = verdict.Load(int3(tile, 0));
-    if (own.y == kNone) { choiceOut[tile] = 0; return; }
+    const float passes = passing(tile, tiles), guessing = passes * hides(tile, tiles);
+    // No moment at a scene cut. Bright lines of text that enter a cell look like one now and then,
+    // so the guess goes on there: a change of method from field to field would flicker.
+    if (own.y == kNone) { choiceOut[tile] = float4(0, 0, guessing, 0); return; }
     float votes[kMoments] = {0, 0, 0};
     [loop] for (int y = -2; y <= 2; ++y) [loop] for (int x = -4; x <= 4; ++x) {
         const float2 v = verdict.Load(int3(clamp(tile + int2(x, y), 0, tiles - 1), 0));
@@ -538,7 +575,7 @@ void main(uint3 id : SV_DispatchThreadID)
     }
     uint chosen = uint(own.x + 0.5), agreed = chosen;
     [unroll] for (uint n = 0; n < kMoments; ++n) if (votes[n] > votes[agreed]) agreed = n;
-    const float pass = own.y == kOnly ? 0 : passing(tile, tiles);
+    const float pass = own.y == kOnly ? 0 : passes;
     if (own.y != kOnly && agreed != chosen && (agreed == kHalfway || pass < 0.5)
         && tileCost(tile, tiles, agreed) <= 1.5 * tileCost(tile, tiles, chosen) + 2) chosen = agreed;
 
@@ -555,7 +592,7 @@ void main(uint3 id : SV_DispatchThreadID)
     [unroll] for (int cy = -1; cy <= 1; ++cy) [unroll] for (int cx = -1; cx <= 1; ++cx)
         close += statAt(tile + int2(cx, cy), tiles, chosen) * (cy ? 1 : 2) * (cx ? 1 : 2) / 16;
     const float teeth = max(here.x, close.x), comb = max(here.z, close.z);
-    choiceOut[tile] = float2(chosen, sure * saturate((36 - teeth) / 24) * saturate((2.5 - comb) / 1.8));
+    choiceOut[tile] = float4(chosen, sure * saturate((36 - teeth) / 24) * saturate((2.5 - comb) / 1.8), guessing, 0);
 }
 #endif
 
