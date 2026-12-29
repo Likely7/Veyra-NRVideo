@@ -321,17 +321,74 @@ float2 lineAt(int2 pixel, uint moment)
 // Lines laid into the wrong picture stick out like the teeth of a comb. Measures that
 // for every moment, per tile: teeth, roughness and comb lines. The last slice tells whether
 // A and B lean towards our line above or the one below (see leaning), and how far they differ.
+// The first slice also has the trust in the motion, the second one whether another motion
+// explains a pattern as well (see betterElsewhere and betterBeside).
 RWTexture2DArray<float4> statsOut : register(u0);
 static const int kInsideX = 32, kInsideY = 16, kThreadsY = kInsideY + 4;
 groupshared float3 laid[kInsideX * kThreadsY]; // the missing line for each moment
 groupshared float4 measures[kInsideX * kThreadsY];
+groupshared float inDoubt[16]; // roughness of the tiles whose lines stand out and are proven by the motion alone, else 0
+
+float ownAt(int2 pixel) { return 255 * C.Load(int3(clampField(pixel), 0)).x; }
+// Whether a motion that differs from the one found by this much (half pixels, lines) explains a tile as well:
+// A and B agree along it as far as both are in the picture, and where it lays smoother lines, much of the roughness is gone. That happens by chance,
+// too, so our own lines around the tile must be the same again twice as far away, but not at the distance itself.
+bool betterElsewhere(int2 corner, int2 further, float roughness)
+{
+    const int above = keptLines ? -1 : 0;
+    float apart = 0, rough = 0;
+    [loop] for (int y = 0; y < 4; ++y) {
+        [loop] for (int x = 0; x < 8; ++x) {
+            const int2 p = clampField(corner + int2(x, y)), v = vectors.Load(int3(p, 0));
+            float a = at(A, p, v + further), b = at(B, p, -v - further);
+            const int before = 2 * p.x - v.x - further.x, after = 2 * p.x + v.x + further.x;
+            if (before < 0 || before >= 2 * int(width)) a = b; // what enters or leaves at the rim is in one of them only
+            else if (after < 0 || after >= 2 * int(width)) b = a;
+            const float beside = ownAt(p + int2(0, above)) + ownAt(p + int2(0, above + 1));
+            apart += abs(a - b);
+            rough += min(abs(a + b - beside), abs(at(A, p, v) + at(B, p, -v) - beside));
+        }
+        if (apart > 32 * 8 || rough > 0.5 * roughness) return false; // mostly after the first line
+    }
+    float whole = 0, halfOfIt = 0;
+    [loop] for (int j = -1; j < 5; ++j) [loop] for (int i = -4; i < 12; i += 2) { // 48 samples
+        const int2 p = clampField(corner + int2(i, j));
+        const float own = ownAt(p);
+        whole += abs(own - ownAt(p + int2(further.x, 2 * further.y)));
+        halfOfIt += abs(own - ownAt(p + int2(further.x / 2, further.y)));
+    }
+    return whole < 0.35 * halfOfIt && halfOfIt > 48 * 4;
+}
+// Whether the motion found beside the tile lays much smoother lines in it than its own. At the border of a pattern too
+// little of it is seen to repeat, and what comes out from behind something there is in A or in B only. A flat ground
+// beside it says nothing: at the end of a word it would fit as well.
+bool betterBeside(int2 corner, int away, float roughness)
+{
+    const int2 middle = clampField(corner + int2(4, 2)), v = vectors.Load(int3(clampField(middle + int2(away, 0)), 0));
+    if (all(abs(v - vectors.Load(int3(middle, 0))) <= int2(2, 0))) return false;
+    const int above = keptLines ? -1 : 0;
+    float3 rough = 0; // of the lines from A, from B and from both
+    float here = 0, there = 0;
+    [loop] for (int y = 0; y < 4; ++y) {
+        [loop] for (int x = 0; x < 8; ++x) {
+            const int2 p = clampField(corner + int2(x, y));
+            const float a = at(A, p, v), b = at(B, p, -v), beside = ownAt(p + int2(0, above)) + ownAt(p + int2(0, above + 1));
+            rough += abs(float3(2 * a, 2 * b, a + b) - beside);
+            here += abs(ownAt(p + int2(0, above)) - ownAt(p + int2(0, above + 1)));
+            there += abs(ownAt(p + int2(away, above)) - ownAt(p + int2(away, above + 1)));
+        }
+        if (min(rough.x, min(rough.y, rough.z)) > 0.5 * roughness) return false;
+    }
+    return there > max(0.5 * here, 32 * 4);
+}
 
 [numthreads(kInsideX, kThreadsY, 1)]
 void main(uint3 group : SV_GroupID, uint3 local : SV_GroupThreadID, uint index : SV_GroupIndex)
 {
     const int2 place = int2(group.xy) * int2(kInsideX, kInsideY) + int2(local.xy) - int2(0, 2);
     const int2 pixel = clampField(place);
-    laid[index] = float3(lineAt(pixel, kHalfway).x, lineAt(pixel, kLikeA).x, lineAt(pixel, kLikeB).x);
+    const float2 halfway = lineAt(pixel, kHalfway);
+    laid[index] = float3(halfway.x, lineAt(pixel, kLikeA).x, lineAt(pixel, kLikeB).x);
 
     // Our own lines around the missing ones: own[i] lies above missing line i-2, own[i+1] below it.
     float own[6];
@@ -340,6 +397,8 @@ void main(uint3 group : SV_GroupID, uint3 local : SV_GroupThreadID, uint index :
     GroupMemoryBarrierWithGroupSync();
 
     const bool inside = local.y >= 2 && local.y < uint(2 + kInsideY);
+    const uint2 inTile = uint2(local.x & 7, (local.y - 2) & 3);
+    const uint slot = local.x / 8 + (local.y - 2) / 4 * 4;
     [loop] for (uint moment = 0; moment <= kLean; ++moment) {
         if (inside && moment == kLean) {
             const float a = laid[index][kLikeA], b = laid[index][kLikeB], up = own[2], down = own[3];
@@ -363,7 +422,20 @@ void main(uint3 group : SV_GroupID, uint3 local : SV_GroupThreadID, uint index :
             const float up2 = min(min(kept[1], kept[2]), min(kept[3], min(out_[2], out_[3])));
             const float down2 = max(max(kept[1], kept[2]), max(kept[3], max(out_[2], out_[3])));
             const float comb = 0.5 * (max(0, max(up1, -down1)) + max(0, max(up2, -down2)));
-            measures[index] = float4(teeth, abs(out_[2]), comb, 0);
+            float more = moment == kHalfway ? halfway.y : 0;
+            if (moment == kLikeA && inDoubt[slot] > 0) {
+                // Every pixel of the tile tries one or two distances along the lines, both ways: 3 to 24 pixels
+                // in halves. The first twelve also try one across them, 1 to 6 lines, and the next six the motion
+                // of a tile beside this one, up to three away.
+                const int n = int(inTile.x + 8 * inTile.y);
+                const int2 corner = place - int2(inTile);
+                const int along = n < 20 ? 6 + n : 26 + 2 * (n - 20);
+                const int2 other = n < 12 ? int2(0, n < 6 ? n + 1 : 5 - n) : int2(along - 1, 0);
+                more = betterElsewhere(corner, int2(along, 0), inDoubt[slot]) || betterElsewhere(corner, int2(-along, 0), inDoubt[slot]) ||
+                    ((n < 12 || n >= 20) && betterElsewhere(corner, other, inDoubt[slot])) || (n >= 20 && betterElsewhere(corner, -other, inDoubt[slot])) ||
+                    (n >= 12 && n < 18 && betterBeside(corner, 8 * (n < 15 ? n - 11 : 14 - n), inDoubt[slot]));
+            }
+            measures[index] = float4(teeth, abs(out_[2]), comb, more);
         }
         GroupMemoryBarrierWithGroupSync();
         if (inside && !(local.x & 7) && !((local.y - 2) & 3)) {
@@ -371,6 +443,7 @@ void main(uint3 group : SV_GroupID, uint3 local : SV_GroupThreadID, uint index :
             [loop] for (int y = 0; y < 4; ++y) [loop] for (int x = 0; x < 8; ++x) sum += measures[int(index) + y * kInsideX + x];
             const uint2 tile = uint2(place) / kTile;
             if (all(tile < (kFieldSize + kTile - 1) / kTile)) statsOut[uint3(tile, moment)] = sum / 32;
+            if (moment == kHalfway) inDoubt[slot] = (sum.x > 32 * 12 || sum.z > 32 * 0.7) && sum.w > 32 * 0.8 ? sum.y : 0;
         }
         GroupMemoryBarrierWithGroupSync();
     }
@@ -476,6 +549,14 @@ void main(uint3 id : SV_DispatchThreadID)
     uint cut = 0;
     [loop] for (int cy = -1; cy <= 1; ++cy) [loop] for (int cx = -1; cx <= 1; ++cx)
         cut |= flags.Load(int3(clamp(cell + int2(cx, cy), 0, cells - 1), 0)) & (kCutBefore | kCutAfter);
+    // Bright letters that scroll into an area change it as much as a cut does. But they are found again in A
+    // and B along their motion, and the lines laid by it fit better than those of either picture.
+    if (cut) {
+        float proven = 1;
+        [unroll] for (int ty = -1; ty <= 1; ++ty) [unroll] for (int tx = -1; tx <= 1; ++tx)
+            proven = min(proven, statAt(tile + int2(tx, ty), tiles, kHalfway).w);
+        if (proven > 0.9 && tileCost(tile, tiles, kHalfway) <= min(tileCost(tile, tiles, kLikeA), tileCost(tile, tiles, kLikeB))) cut = 0;
+    }
     const bool seen = hasPast && past.Load(int4(tile, kSeen, 0)) > 0.5;
     if (cut) {
         // Only the field on this side of the cut can help, and only if it shows the same
@@ -555,7 +636,20 @@ void main(uint3 id : SV_DispatchThreadID)
     [unroll] for (int cy = -1; cy <= 1; ++cy) [unroll] for (int cx = -1; cx <= 1; ++cx)
         close += statAt(tile + int2(cx, cy), tiles, chosen) * (cy ? 1 : 2) * (cx ? 1 : 2) / 16;
     const float teeth = max(here.x, close.x), comb = max(here.z, close.z);
-    choiceOut[tile] = float2(chosen, sure * saturate((36 - teeth) / 24) * saturate((2.5 - comb) / 1.8));
+    // Thin strokes stick out as teeth do. If all five fields show them along the motion, they are real. But a pattern
+    // that repeats is found again half a period off as well. Then the laid lines stand out far more than our own
+    // lines differ from one to the next, which real strokes do not.
+    float real = chosen == kHalfway ? saturate((min(here.w, close.w) - 0.85) * 10) : 0;
+    if (real > 0) [unroll] for (int ry = -1; ry <= 1; ++ry) [unroll] for (int rx = -1; rx <= 1; ++rx) {
+        const int2 one = tile + int2(rx, ry);
+        real = min(real, saturate((1 - statAt(one, tiles, kHalfway).z / (statAt(one, tiles, kLean).z + 1)) / 0.4));
+    }
+    // Slanted ones stand out less, but show by repeating. At the rim of a pattern only the tiles further in tell.
+    // Where one enters at the left or right rim of the picture, none may do so yet, so nothing counts as real there.
+    if (tile.x < 4 || tile.x >= int(width) / 8 - 4) real = 0;
+    if (real > 0) [loop] for (int wy = -2; wy <= 2; ++wy) [loop] for (int wx = -3; wx <= 3; ++wx)
+        if (statAt(tile + int2(wx, wy), tiles, kLikeA).w > 0) real = 0;
+    choiceOut[tile] = float2(chosen, sure * max(real, saturate((36 - teeth) / 24) * saturate((2.5 - comb) / 1.8)));
 }
 #endif
 
@@ -735,7 +829,8 @@ void main(uint3 group : SV_GroupID, uint3 local : SV_GroupThreadID, uint index :
         // the fields differ (fully from twice as much). Only where all of the tile is one moment. Equal shapes
         // that differ in nothing but colour can deceive this, if they move from one to the next.
         const bool same = choice.Load(int3(tile * 2 + int2(1, 0), 0)).x == first && choice.Load(int3(tile * 2 + int2(0, 1), 0)).x == first && choice.Load(int3(tile * 2 + 1, 0)).x == first;
-        const float shown = same ? saturate(sum.y / max(sum.z, 32) - 1) : 0;
+        // Where the fields hardly differ at all, a line laid from them can hardly be wrong either.
+        const float shown = same ? saturate(max(sum.y / max(sum.z, 32) - 1, 2 - sum.z / (32 * 5))) : 0;
         // The other picture's lines comb at least twice as much (fully from three times). But over a film
         // something may move that only the colour shows; then neither picture is right, and the chosen one
         // combs in other places than the other: right up to half of it in the whole group, wrong from three quarters.

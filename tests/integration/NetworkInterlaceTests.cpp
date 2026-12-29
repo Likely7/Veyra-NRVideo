@@ -15,6 +15,7 @@
 #include <string_view>
 #include <cmath>
 #include <array>
+#include <numbers>
 #include <d3d12sdklayers.h>
 extern "C" {
 #include <libavutil/hwcontext.h>
@@ -265,8 +266,14 @@ int gpuMotionFollows(){
     // least gain over BWDIF in dB; caption: the same for a caption that scrolls over the film,
     // by captionX, captionY per field. colourOnly: the brightness shows nothing
     // of the motion, so the colour may end up a little worse than BWDIF. bars: slanted edges;
-    // many tiles hold two moments there, and no proof counts for the colour (else -1). red:
-    // a strong colour in thin lines, as in a station's logo. From line to line it alternates almost
+    // many tiles hold two moments there, and no proof counts for the colour (else -1).
+    // sparse: a bright letter now and then on a dark ground, which looks like a cut where it scrolls in (else 4.5).
+    // railing: bars that repeat, so that a motion half a period off finds them again as well, between our
+    // lines (-10 to -18 if that counts as proof). slant: samples per line; slanted ones stand out less then.
+    // The wide one has a half period between two samples. Where it enters, little of it is seen: at the rim (0.2 if
+    // that goes wrong) or from behind the black side bars of a 4:3 programme (-3.4). side: their width. At the
+    // border of the last one the motion is found wrong, but right beside it (else 4.3).
+    // red: a strong colour in thin lines, as in a station's logo. From line to line it alternates almost
     // like a comb and must not be given up for that (red rings: 2.6 dB if it is, on film 1.3).
     // Half a sample: what A and B lose between two samples comes back from our own lines (else 0.6),
     // along the slant if there is one (else 3.3; along the opposite one, which fits as well, 1.1). Uneven step: the rims differ although they are in
@@ -274,7 +281,7 @@ int gpuMotionFollows(){
     // apart: the strokes move with every field, the brightness and the colour behind them only with
     // the film, so BWDIF is right (-1.2 and -2.1; without a look at where the lines comb -2.5 and -3.5).
     enum class Red { None,Rings,Slants,Weave,Strokes };
-    struct Case { const char* name;int hold;double dx,dy;double luma,chroma;int cut=pictures;std::string_view stream="IIIIIIIIIIIIII";double caption=0;bool still=false;int width=256;double captionX=0,captionY=0;bool colourOnly=false,bars=false;Red red=Red::None;double fine=1.35;bool apart=false; };
+    struct Case { const char* name;int hold;double dx,dy;double luma,chroma;int cut=pictures;std::string_view stream="IIIIIIIIIIIIII";double caption=0;bool still=false;int width=256;double captionX=0,captionY=0;bool colourOnly=false,bars=false;Red red=Red::None;double fine=1.35;bool apart=false,sparse=false;double railing=0,slant=0,side=0; };
     const Case cases[]{{"50 moments",1,3,0,4,1},{"25 moments",2,3,0,4,1},{"up and sideways",1,1,2,4,-.5},{"slanted bars sinking",1,1,1,1,-.5,pictures,"IIIIIIIIIIIIII",0,false,260,0,0,false,true},
                        {.name="red rings",.hold=1,.dx=2,.dy=0,.luma=4,.chroma=4,.red=Red::Rings},{.name="red rings on film",.hold=2,.dx=3,.dy=0,.luma=4,.chroma=1.45,.red=Red::Rings},
                        {.name="red rings, half a sample",.hold=1,.dx=1,.dy=0,.luma=4,.chroma=1.6,.red=Red::Rings,.fine=1},{.name="red rings, uneven step",.hold=1,.dx=2.5,.dy=0,.luma=4,.chroma=4.45,.red=Red::Rings,.fine=1.45},
@@ -283,6 +290,12 @@ int gpuMotionFollows(){
                        {"held for two",4,3,0,4,1},{"held for three",6,3,0,4,1},{"scene cut",1,3,0,4,1,8},
                        {"progressive between",2,3,0,4,1,pictures,"IIIIIPPIIIIIII"},{"caption over film",2,3,0,1.5,1,pictures,"IIIIIIIIIIIIII",2,false,256,4},
                        {"credits, one line",2,3,0,1,1,pictures,"IIIIIIIIIIIIII",-.5,false,256,0,-1},{"credits, two lines",2,3,0,1,1,pictures,"IIIIIIIIIIIIII",-.5,false,256,0,-2},
+                       {.name="letters far apart",.hold=1,.dx=-6,.dy=0,.luma=5.8,.chroma=-.5,.sparse=true},
+                       {.name="railing",.hold=1,.dx=4,.dy=0,.luma=6,.chroma=-.5,.railing=12},
+                       {.name="slanted railing",.hold=1,.dx=5,.dy=0,.luma=1.4,.chroma=-.5,.railing=16,.slant=1.5},
+                       {.name="wide slanted railing",.hold=1,.dx=8.5,.dy=0,.luma=.9,.chroma=-.5,.railing=29,.slant=3},
+                       {.name="railing behind side bars",.hold=1,.dx=8.5,.dy=0,.luma=.75,.chroma=-.5,.railing=29,.slant=3,.side=44},
+                       {.name="border of a railing",.hold=1,.dx=-10,.dy=0,.luma=5.1,.chroma=-.5,.railing=46,.slant=2.5},
                        {"colour alone",1,3,0,4,-3,pictures,"IIIIIIIIIIIIII",0,false,256,0,0,true},
                        {"still part",1,3,0,4,1,pictures,"IIIIIIIIIIIIII",0,true,720}};
     bool passed=true;
@@ -299,10 +312,18 @@ int gpuMotionFollows(){
                 const double letters=std::sin((at-test.captionX*moment)*.45)*std::sin((y-test.captionY*moment)*.9);
                 return component?top/2:int(std::lround(top*(.5+.4*std::clamp(3*letters,-1.0,1.0))));
             }
+            if(at<test.side||at>=width-test.side)return component?top/2:top/16;
             const bool frozen=test.colourOnly&&!component;
             const int shown=frozen||(test.still&&at<stillEnd)?0:moment-moment%test.hold;
             const double scene=moment/2<test.cut?0:2.1,row=y-test.dy*shown/(component?2:1);
             if(test.bars&&!component)return int(std::lround(top*(.5+.35*std::clamp(4*std::sin((at-test.dx*shown)*.09+row*.4),-1.0,1.0))));
+            if(test.railing&&!component&&std::fmod(at-test.dx*shown+960,192)<96)
+                return int(std::lround(top*(.5+.35*std::clamp(2*std::sin((at-test.dx*shown+test.slant*row)*2*std::numbers::pi/test.railing),-1.0,1.0))));
+            if(test.sparse){
+                const double along=at-test.dx*moment;
+                const bool ink=std::fmod(along,200)<12&&std::sin(y*.8+3*std::sin(along*.5))>-.5;
+                return component?top/2:int(std::lround(top*(ink?.92:.05)));
+            }
             if(test.red!=Red::None&&component){
                 const double along=at-test.dx*(test.apart?moment:shown)+960;
                 double line=.24*std::sin(std::hypot(std::fmod(along,96)-48,2*y-68)*test.fine);
