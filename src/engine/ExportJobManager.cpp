@@ -44,7 +44,8 @@ struct Shared {
     // 22: FSR SR provider version selection (fsrSrVersion) and Intel Arc FSR4 SR (kVideoSrFsr4 = 28).
     // 23: Unified VFG "性能优化版" toggle (vfgPerfOptimized) in EnhancementSettings / ChainGlobalSettings.
     // 24: the smart SR limit (smartSrLimit, live preview only) changes the settings layout.
-    static constexpr DWORD kVersion=24;
+    // 25: what smart SR takes a video file for (smartSrFile, live preview only) changes the settings layout.
+    static constexpr DWORD kVersion=25;
     DWORD signature=magic,version=kVersion,bytes=sizeof(Shared);
     EnhancementSettings settings;
     EffectChain chain;

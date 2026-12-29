@@ -177,10 +177,22 @@ QString QmlPlayerBridge::smartSrStatus() const {
         if (!smartSrRunsWith(a.videoSrQuality)) return tr("高码率和强锐化的智能超分需要 RTX Video SDK 1.8.3.0（与 1:1 AI 去模糊相同）");
         return s.sourceHdr ? tr("智能超分不支持当前片源：仅限 SDR，以及以 HDR 输出的 HDR10。") : QString();
     }
-    if (s.smartSrWidth && s.smartSrHeight)
+    using File = pipeline::SmartSrFileState;
+    if (s.smartSrWidth && s.smartSrHeight) {
+        if (s.smartSrOrigin == pipeline::SmartSrOrigin::Manual)
+            return (s.smartSrTwice ? tr("按指定的 %1p 还原到 %2x%3，再分两次超分") : tr("按指定的 %1p 还原到 %2x%3 后超分")).arg(s.smartSrFileHeight).arg(s.smartSrWidth).arg(s.smartSrHeight);
+        if (s.smartSrOrigin == pipeline::SmartSrOrigin::Estimated)
+            return (s.smartSrTwice ? tr("估计是从约 %1p 放大来的，还原到 %2x%3，再分两次超分") : tr("估计是从约 %1p 放大来的，还原到 %2x%3 后超分")).arg(s.smartSrFileHeight).arg(s.smartSrWidth).arg(s.smartSrHeight);
         return tr("检测到渲染分辨率 %1x%2，按此还原后超分").arg(s.smartSrWidth).arg(s.smartSrHeight);
-    if (!s.smartSrSettled) return tr("正在检测渲染分辨率…");
+    }
+    if (s.smartSrFileState == File::Off) return {};
+    if (s.smartSrFileState == File::Refused)
+        return tr("指定的 %1p 不适用：须明显低于片源的分辨率。").arg(s.applied.smartSrFile);
+    if (s.smartSrFileState == File::Measuring) return tr("正在估计放大前的分辨率…");
+    if (s.smartSrFileState != File::Native && !s.smartSrSettled) return tr("正在检测渲染分辨率…");
     if (s.smartSrAboveLimit) return tr("渲染分辨率 %1p 超过上限，按原画面处理").arg(s.smartSrAboveLimit);
+    if (s.smartSrFileState == File::Native) return tr("看不出是放大来的，按原画面处理；偏糊时可以手动指定。");
+    if (s.smartSrFileState == File::Small) return tr("画面太小，无法自动估计；可以手动指定放大前的分辨率。");
     return tr("没有检测到可还原的渲染分辨率，按原画面处理");
 }
 double QmlPlayerBridge::queuedFrames() const {

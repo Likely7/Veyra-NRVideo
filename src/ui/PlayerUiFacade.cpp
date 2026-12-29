@@ -70,6 +70,7 @@ bool sameSnapshot(const veyra::engine::PlayerSnapshot& a, const veyra::engine::P
         a.fgStepDownEffectiveVfgQuality == b.fgStepDownEffectiveVfgQuality &&
         a.smartSrActive == b.smartSrActive && a.smartSrSettled == b.smartSrSettled && a.smartSrBlocked == b.smartSrBlocked &&
         a.smartSrWidth == b.smartSrWidth && a.smartSrHeight == b.smartSrHeight && a.smartSrAboveLimit == b.smartSrAboveLimit &&
+        a.smartSrOrigin == b.smartSrOrigin && a.smartSrFileState == b.smartSrFileState && a.smartSrFileHeight == b.smartSrFileHeight && a.smartSrTwice == b.smartSrTwice &&
         a.volume == b.volume && a.muted == b.muted && a.selectedAudioTrack == b.selectedAudioTrack &&
         a.audioTracks.size() == b.audioTracks.size() && a.running == b.running &&
         a.captureAudio.inputChannels == b.captureAudio.inputChannels &&

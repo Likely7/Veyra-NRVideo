@@ -506,6 +506,7 @@ void QmlPlayerBridge::openDirectPath(const QString& path, bool startupFullscreen
         rememberSource(QStringLiteral("network"), summaryLabel, utf8Of(protectedAddr->storage()));
     }
     if (impl_->preOpen) impl_->preOpen();
+    if (impl_->selectSmartSrFile(network ? QString() : openTarget)) emit settingsChanged();
     auto options = impl_->options;
     options.softwareDecode = impl_->prefString("decode") == QLatin1String("software");
     options.hardwareDecodeOnly = impl_->prefString("decode") == QLatin1String("hardware");

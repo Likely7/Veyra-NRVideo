@@ -106,6 +106,11 @@ static int referenceTest(const std::filesystem::path& directory,const std::wstri
 // of the same graph's larger result. Readbacks are restricted to this test.
 namespace stage {
 using namespace veyra;
+// Creating the file named in VEYRA_TEST_STOP ends a long run between two frames, without killing a process that holds the GPU.
+bool stopRequested(){
+    static const std::filesystem::path file=[]{wchar_t name[1024]{};const DWORD n=GetEnvironmentVariableW(L"VEYRA_TEST_STOP",name,1024);return std::filesystem::path(n&&n<1024?name:L"");}();
+    return !file.empty()&&std::filesystem::exists(file);
+}
 // Copy a texture in a known state to the CPU and restore that state.
 bool read(gfx::D3D12DeviceContext& ctx,gfx::CommandSlotRing& ring,ID3D12Resource* tex,D3D12_RESOURCE_STATES state,unsigned bytesPerPixel,sink::RgbaImage& img){
     if(!tex)return false;
@@ -194,6 +199,7 @@ Run run(gfx::D3D12DeviceContext& ctx,gfx::CommandSlotRing& ring,const AVFrame* f
     if(!graph.initialize(desc)||!graph.createViews()){graph.shutdown();return r;}
     graph.recordGpuTimings();std::vector<double> ms;pipeline::EnhanceGraph::FrameOutputs out;bool ok=true;
     for(unsigned i=0;i<frames&&ok;++i){
+        if(stopRequested()){ok=false;break;}
         if(i==2&&liveSharpness){
             auto edited=settings;edited.fsrSrSharpness=liveSharpness;
             if(engine::requiresGraphRebuild(settings,edited)||!graph.applySettings(edited)){ok=false;break;}
@@ -731,8 +737,9 @@ int smart(const std::filesystem::path& directory,const std::vector<std::filesyst
     // source, a new one for every run unless given (EnhanceGraph's SmartSrMemory).
     unsigned runs=0;
     const auto process=[&](const std::vector<const AVFrame*>& frames,bool hdr,uint32_t limit,std::optional<uint32_t> laterLimit={},std::wstring name={}){
-        Result r;const unsigned W=unsigned(frames[0]->width),H=unsigned(frames[0]->height);++runs;auto settings=vsr(quality,pipeline::SrTarget::Uhd4K);settings.smartSr=true;settings.smartSrLimit=limit;
-        engine::StageRequest request;request.width=W;request.height=H;request.sr=true;request.uncompressedSource=true;
+        Result r;if(stopRequested())return r;
+        const unsigned W=unsigned(frames[0]->width),H=unsigned(frames[0]->height);++runs;auto settings=vsr(quality,pipeline::SrTarget::Uhd4K);settings.smartSr=true;settings.smartSrLimit=limit;
+        engine::StageRequest request;request.width=W;request.height=H;request.sr=true;request.uncompressedSource=true;request.liveSource=true;
         pipeline::EnhanceGraphDesc desc;engine::describeStages(request,settings,desc);
         desc.hdrInput=desc.hdrOutput=hdr;desc.rgbInput=!hdr&&!rawsHdr;desc.outputDitherStep=0;desc.runtimeAbsPath=runtime::localRuntimeDirectory().wstring();
         desc.sourceName=name.empty()?std::format(L"run {}",runs):name;
@@ -743,6 +750,7 @@ int smart(const std::filesystem::path& directory,const std::vector<std::filesyst
         // Several pictures: long enough to drop a height (kSmartSrOffStreak probes).
         // A probe every kSmartSrProbeInterval frames; each picture stays for one.
         for(unsigned i=0;i<(frames.size()>1||laterLimit?600u:raws.size()>1?300u:150u)&&ok;++i){
+            if(stopRequested()){ok=false;break;}
             if(i==300&&laterLimit){
                 r.above=graph.smartSrAboveLimit();settings.smartSrLimit=*laterLimit;
                 ok=ring.drainQueue()&&graph.applySettings(settings);r.atSwitch=graph.smartSrExtent();if(!ok)break;
@@ -1058,6 +1066,176 @@ int smart(const std::filesystem::path& directory,const std::vector<std::filesyst
     }else return 2;
     ring.shutdown();ctx.shutdown();std::cout<<"SMART_HDR_RESULT passed="<<ok<<std::endl;return ok?0:1;
 }
+// What the choice for video files does in a running graph, on drawn pictures: found by itself, left
+// alone, stated, and back; two passes; a live source; a film and a file no height fits.
+int smartFiles(const std::filesystem::path& directory){
+    std::filesystem::create_directories(directory);Logger::instance().openFile((directory/L"engine.log").wstring());
+    gfx::D3D12DeviceContext ctx;gfx::CommandSlotRing ring;Status status;
+    if(!ctx.initialize({},status)||!ring.initialize(ctx.device(),ctx.directQueue(),ctx.fence(),ctx.fenceEvent(),4,status))return 2;
+    using pipeline::Extent;using Origin=pipeline::SmartSrOrigin;using State=pipeline::SmartSrFileState;
+    constexpr uint32_t Auto=pipeline::kSmartSrFileAuto,Off=pipeline::kSmartSrFileOff;
+    bool ok=true;const auto check=[&](bool value,const std::string& name){std::cout<<(value?"PASS ":"FAIL ")<<name<<std::endl;ok=ok&&value;};
+    // The pattern drawn at one size and enlarged bilinearly; noise in codes, as a codec leaves it.
+    const auto drawn=[&](Extent from,Extent to,double noise){
+        const auto p=pattern(from.width,from.height);if(from==to)return p;
+        sink::RgbaImage img;img.width=to.width;img.height=to.height;img.pixels.assign(size_t(to.width)*to.height*4,255);uint32_t seed=7;
+        for(uint32_t y=0;y<to.height;++y){
+            int y0,y1;double v0,v1;pipeline::smartSrBilinear(y,to.height,from.height,y0,v0,y1,v1);
+            for(uint32_t x=0;x<to.width;++x){
+                int x0,x1;double u0,u1;pipeline::smartSrBilinear(x,to.width,from.width,x0,u0,x1,u1);
+                const auto at=[&](int i,int j){return p.pixels.data()+(size_t(j)*from.width+size_t(i))*4;};
+                seed=seed*1664525u+1013904223u;const double n=noise*(double(seed>>8)/double(1u<<24)*2-1);
+                for(size_t c=0;c<3;++c)img.pixels[(size_t(y)*to.width+x)*4+c]=uint8_t(std::clamp(v0*(u0*at(x0,y0)[c]+u1*at(x1,y0)[c])+v1*(u0*at(x0,y1)[c]+u1*at(x1,y1)[c])+n,0.0,255.0)+.5);
+            }
+        }
+        return img;
+    };
+    struct Seen{Extent extent{};Origin origin{};State state{};bool twice=false,settled=false;};
+    struct Step{Seen first,last;sink::RgbaImage image;};  // behind the first frame of a choice and behind the last one
+    unsigned runs=0;
+    const auto play=[&](const char* name,const sink::RgbaImage& picture,bool live,std::initializer_list<uint32_t> choices){
+        std::vector<Step> steps;const auto frame=sdrFrame(picture);if(!frame)return steps;
+        auto settings=vsr(4,pipeline::SrTarget::Uhd4K);settings.smartSr=true;settings.smartSrFile=*choices.begin();
+        engine::StageRequest request;request.width=picture.width;request.height=picture.height;request.sr=true;request.uncompressedSource=true;request.liveSource=live;
+        pipeline::EnhanceGraphDesc desc;engine::describeStages(request,settings,desc);
+        desc.rgbInput=true;desc.outputDitherStep=0;desc.runtimeAbsPath=runtime::localRuntimeDirectory().wstring();desc.sourceName=std::format(L"files {}",++runs);
+        pipeline::EnhanceGraph graph(ctx,ring);pipeline::EnhanceGraph::FrameOutputs out;bool good=graph.initialize(desc)&&graph.createViews();unsigned i=0;
+        const auto seen=[&]{return Seen{graph.smartSrExtent(),graph.smartSrOrigin(),graph.smartSrFileState(),graph.smartSrTwice(),graph.smartSrSettled()};};
+        for(const uint32_t choice:choices){
+            if(i){settings.smartSrFile=choice;good=good&&ring.drainQueue()&&graph.applySettings(settings);}
+            Step step;
+            for(unsigned n=0;n<130&&good;++n,++i){
+                if(stopRequested()){good=false;break;}
+                out={};good=graph.process(frame.get(),i*16.666667,i==0,out,i+1)&&ring.waitIdle();if(!n)step.first=seen();
+            }
+            step.last=seen();good=good&&read(ctx,ring,graph.videoFrameResource(out.videoSlot),D3D12_RESOURCE_STATE_COMMON,4,step.image);
+            std::cout<<"SMART_FILES "<<name<<" choice="<<choice;
+            for(const auto& s:{step.first,step.last})std::cout<<" | "<<s.extent.width<<'x'<<s.extent.height<<" origin="<<unsigned(s.origin)<<" state="<<unsigned(s.state)<<" twice="<<s.twice<<" settled="<<s.settled;
+            std::cout<<" ok="<<good<<std::endl;
+            if(!good){steps.clear();break;}
+            steps.push_back(std::move(step));
+        }
+        out={};ring.drainQueue();graph.shutdown();return steps;
+    };
+    const auto none=[](const Seen& s,State state){return !s.extent.valid()&&s.origin==Origin::None&&s.state==state&&!s.twice;};
+    const auto is=[](const Seen& s,Extent e,Origin origin,bool twice=false){return s.extent==e&&s.origin==origin&&s.twice==twice;};
+    constexpr Extent uhd{3840,2160},hd{1920,1080};
+    {
+        const auto picture=drawn(hd,uhd,0);const auto s=play("clean",picture,false,{Auto,Off,720,Auto});
+        check(s.size()==4&&is(s[0].last,hd,Origin::Exact),"a clean enlargement of 1080 lines is found");
+        int worst=0;if(s.size()==4)for(size_t i=0;i<picture.pixels.size();++i)if(i%4!=3)worst=std::max(worst,std::abs(int(s[1].image.pixels[i])-int(picture.pixels[i])));
+        check(s.size()==4&&none(s[1].first,State::Off)&&none(s[1].last,State::Off)&&worst<=2,"left alone: at once, for good, and the picture is the file's own (worst "+std::to_string(worst)+" of 255)");
+        check(s.size()==4&&is(s[2].first,{1280,720},Origin::Manual)&&is(s[2].last,{1280,720},Origin::Manual),"a stated height applies at once and stays");
+        check(s.size()==4&&is(s[3].last,hd,Origin::Exact),"back to automatic it is found again");
+        const auto live=play("live",picture,true,{720});
+        check(live.size()==1&&live[0].last.origin==Origin::Exact&&live[0].last.extent==hd&&live[0].last.state==State::None,"a live source ignores the stated height");
+    }
+    {
+        // Up to noise 5 or so the enlargement still shows (knee x6.6 at 3, x1.8 at 8; it takes x3).
+        const auto light=play("light noise",drawn({1280,720},uhd,3),false,{Auto});
+        check(light.size()==1&&is(light[0].last,{1280,720},Origin::Exact),"with light noise 720 lines are still found");
+        const auto s=play("noisy",drawn({1280,720},uhd,8),false,{Auto,Off,Auto});
+        check(s.size()==3&&s[0].last.origin==Origin::Estimated&&s[0].last.extent.height>=720&&s[0].last.extent.height<=1080,"a noisy enlargement of 720 lines is estimated");
+        check(s.size()==3&&none(s[1].first,State::Off)&&none(s[1].last,State::Off)&&s[2].first.extent==s[0].last.extent&&s[2].first.origin==Origin::Estimated,"left alone and back: the estimate is still known");
+        const auto real=play("real",drawn(uhd,uhd,0),false,{Auto});
+        check(real.size()==1&&none(real[0].last,State::Native),"a picture drawn in 4K stays as it is");
+    }
+    {
+        const auto s=play("360 lines",drawn({640,360},hd,2),false,{360,Off,540});
+        check(s.size()==3&&is(s[0].first,{640,360},Origin::Manual,true)&&is(s[0].last,{640,360},Origin::Manual,true),"360 lines go to 4K in two passes");
+        check(s.size()==3&&none(s[1].last,State::Off)&&is(s[2].last,{960,540},Origin::Manual),"and 540 lines in one");
+    }
+    {
+        const auto film=play("film",drawn({3840,1606},{3840,1606},0),false,{720,Auto});
+        check(film.size()==2&&film[0].last.origin==Origin::Manual&&film[1].first.settled&&film[1].last.settled,"a film no height fits exactly does not wait for one after a stated height");
+        const auto close=play("1088 lines",drawn({1920,1088},{1920,1088},0),false,{1080});
+        check(close.size()==1&&none(close[0].last,State::Refused),"a height next to the file's own is refused");
+    }
+    ring.shutdown();ctx.shutdown();std::cout<<"SMART_FILES_RESULT passed="<<ok<<std::endl;return ok?0:1;
+}
+// Smart SR on video files (SmartSrFile.h): <dir> smart-file <list.txt> <modes> [save|savemotion|film]
+// list: one file per line; modes, separated by commas: whole (plain 1:1 SR), off (left alone), auto,
+// a height, or live; @1440 or @2880 behind one shows it in
+// 2K or 5K instead of 4K, and a second @ names the SR quality (4). The first 30 frames go round until frame 164; one line per run. save: its last frame.
+// savemotion: also the luma of the middle of fourteen frames in a row, for what flickers.
+// film: every frame of the file once, with a line for each change of the height.
+int smartFile(const std::filesystem::path& directory,const std::filesystem::path& listFile,const std::wstring& modes,bool save,bool film,bool motion){
+    std::filesystem::create_directories(directory);Logger::instance().openFile((directory/L"engine.log").wstring());
+    gfx::D3D12DeviceContext ctx;gfx::CommandSlotRing ring;Status status;
+    if(!ctx.initialize({},status)||!ring.initialize(ctx.device(),ctx.directQueue(),ctx.fence(),ctx.fenceEvent(),4,status))return 2;
+    std::ifstream list(listFile);bool ok=true;
+    for(std::string line;!stopRequested()&&std::getline(list,line);){
+        while(!line.empty()&&(line.back()=='\r'||line.back()==' '))line.pop_back();
+        if(line.empty())continue;
+        const std::filesystem::path path(std::u8string(line.begin(),line.end()));
+        source::MediaFileSource media;source::SourceOpenDesc open;open.path=path.wstring();open.preferHardwareDecode=false;
+        std::vector<Frame> frames;pipeline::ColorDescription color{};
+        if(media.open(open)){
+            pipeline::FramePacket packet;const AVFrame* natural=nullptr;
+            while(frames.size()<30&&media.read(packet,&natural)==source::SourceReadStatus::Frame&&natural){frames.emplace_back(av_frame_clone(natural));color=packet.colorInfo;}
+        }
+        if(frames.empty()){std::cout<<"SMART_FILE "<<path.filename().string()<<" unreadable"<<std::endl;ok=false;continue;}
+        const bool hdr=color.isHdrPath();const unsigned W=unsigned(frames[0]->width),H=unsigned(frames[0]->height);
+        std::wstringstream each(modes);
+        for(std::wstring asked;!stopRequested()&&std::getline(each,asked,L',');){
+            std::wstringstream parts(asked);std::wstring mode,to,quality;
+            std::getline(parts,mode,L'@');std::getline(parts,to,L'@');std::getline(parts,quality);
+            auto settings=vsr(quality.empty()?4u:unsigned(std::stoul(quality)),to==L"1440"?pipeline::SrTarget::Qhd:to==L"2880"?pipeline::SrTarget::Uhd5K:pipeline::SrTarget::Uhd4K);settings.smartSr=true;
+            settings.smartSrFile=mode==L"auto"||mode==L"live"?pipeline::kSmartSrFileAuto:mode==L"off"||mode==L"whole"?pipeline::kSmartSrFileOff:uint32_t(std::stoul(mode));
+            engine::StageRequest request;request.width=W;request.height=H;request.sr=true;request.liveSource=mode==L"live";
+            pipeline::EnhanceGraphDesc desc;engine::describeStages(request,settings,desc);
+            if(mode==L"whole")desc.smartSrNativeCopy=false;
+            desc.hdrInput=desc.hdrOutput=hdr;desc.outputDitherStep=0;desc.runtimeAbsPath=runtime::localRuntimeDirectory().wstring();
+            desc.sourceName=path.wstring()+L"|"+asked;
+            pipeline::EnhanceGraph graph(ctx,ring);pipeline::EnhanceGraph::FrameOutputs out;std::vector<double> ms;
+            bool good=graph.initialize(desc)&&graph.createViews();graph.recordGpuTimings();unsigned found=0,changes=0;
+            if(film){media.close();good=good&&media.open(open);}
+            const auto next=[&](unsigned i)->const AVFrame*{
+                if(!film)return i<165?frames[i%frames.size()].get():nullptr;
+                pipeline::FramePacket packet;const AVFrame* natural=nullptr;
+                return media.read(packet,&natural)==source::SourceReadStatus::Frame?natural:nullptr;
+            };
+            unsigned shown=0;
+            std::ofstream moving;if(motion)moving.open(directory/(path.stem().string()+"_"+std::filesystem::path(asked).string()+".y8"),std::ios::binary);
+            for(unsigned i=0;good;++i){
+                if(stopRequested()){good=false;break;}
+                const AVFrame* frame=next(i);if(!frame)break;
+                shown=i+1;
+                out={};const auto before=graph.smartSrExtent();
+                good=graph.process(frame,i*1000.0/24,i==0,out,i+1,&color)&&ring.waitIdle();
+                if(motion&&good&&i>120&&i<=134){
+                    sink::RgbaImage image;good=read(ctx,ring,graph.videoFrameResource(out.videoSlot),D3D12_RESOURCE_STATE_COMMON,4,image);
+                    std::vector<char> y;if(good)for(unsigned r=image.height/4;r<image.height/4*3;++r)for(unsigned c=image.width/4;c<image.width/4*3;++c){
+                        const auto* p=image.pixels.data()+(size_t(r)*image.width+c)*4;y.push_back(char(uint8_t(.2126f*p[0]+.7152f*p[1]+.0722f*p[2]+.5f)));}
+                    moving.write(y.data(),std::streamsize(y.size()));
+                }
+                if(!(graph.smartSrExtent()==before)){
+                    ++changes;if(!found)found=i+1;
+                    if(film)std::cout<<"SMART_FILM "<<path.stem().string()<<" frame="<<i+1<<" extent="<<graph.smartSrExtent().width<<'x'<<graph.smartSrExtent().height
+                                     <<" origin="<<unsigned(graph.smartSrOrigin())<<std::endl;
+                }
+                for(const auto& t:graph.takeGpuTimings()){const auto& v=t.gpu[size_t(diagnostics::GpuStage::Sr)];if(v.milliseconds&&t.identity.sourceFrameId>100)ms.push_back(*v.milliseconds);}
+            }
+            const auto e=graph.smartSrExtent();const auto& d=graph.smartSrFileDetail();std::sort(ms.begin(),ms.end());
+            std::string name=path.stem().string()+"_"+std::filesystem::path(asked).string();
+            std::cout<<"SMART_FILE "<<name<<" extent="<<e.width<<'x'<<e.height<<" twice="<<graph.smartSrTwice()<<" origin="<<unsigned(graph.smartSrOrigin())<<" state="<<unsigned(graph.smartSrFileState())
+                     <<" height="<<graph.smartSrFileHeight()<<" at="<<found<<" changes="<<changes<<" srMs="<<(ms.empty()?-1:ms[ms.size()/2])<<" srMax="<<(ms.empty()?-1:ms.back())
+                     <<" fit="<<graph.smartSrVerdict().fit<<" knee="<<graph.smartSrVerdict().knee<<" notch="<<graph.smartSrVerdict().notch<<" edges="<<d.edges<<" share=";
+            for(const double v:d.share)std::cout<<v<<',';
+            std::cout<<" frames="<<shown<<" ok="<<good<<std::endl;
+            if(good&&save){
+                sink::RgbaImage image;auto* tex=graph.videoFrameResource(out.videoSlot);
+                good=tex&&read(ctx,ring,tex,D3D12_RESOURCE_STATE_COMMON,hdr?8:4,image);
+                std::error_code ec;std::filesystem::remove(directory/(name+".png"),ec);
+                if(good&&hdr){std::ofstream o(directory/(name+".f16"),std::ios::binary);o.write(reinterpret_cast<const char*>(image.pixels.data()),std::streamsize(image.pixels.size()));}
+                else good=good&&sink::saveImage((directory/(name+".png")).wstring(),image,false);
+            }
+            ok=ok&&good;out={};ring.drainQueue();graph.shutdown();
+        }
+        media.close();
+    }
+    ring.shutdown();ctx.shutdown();std::cout<<"SMART_FILE_RESULT passed="<<ok<<std::endl;return ok?0:1;
+}
 pipeline::SrPrescale reduceArg(std::wstring_view v){
     if(v==L"720")return pipeline::SrPrescale::P720;if(v==L"900")return pipeline::SrPrescale::P900;
     if(v==L"1080")return pipeline::SrPrescale::P1080;if(v==L"1440")return pipeline::SrPrescale::P1440;
@@ -1196,6 +1374,10 @@ int wmain(int argc,wchar_t** argv){
         }
         const int result=stage::smart(argv[1],raws,argc>=5?unsigned(std::stoul(argv[4])):4u,
             argc==6?uint32_t(std::stoul(argv[5])):pipeline::kDefaultSmartSrLimit,std::wstring_view(argv[2])==L"smart-hdr");CoUninitialize();return result;
+    }
+    if(argc==3&&std::wstring_view(argv[2])==L"smart-files"){const int result=stage::smartFiles(argv[1]);CoUninitialize();return result;}
+    if((argc==5||argc==6)&&std::wstring_view(argv[2])==L"smart-file"){
+        const int result=stage::smartFile(argv[1],argv[3],argv[4],argc==6&&std::wstring_view(argv[5]).starts_with(L"save"),argc==6&&std::wstring_view(argv[5])==L"film",argc==6&&std::wstring_view(argv[5]).ends_with(L"motion"));CoUninitialize();return result;
     }
     if(argc==3&&std::wstring_view(argv[2])==L"supersample"){const int result=stage::supersample(argv[1]);CoUninitialize();return result;}
     if(argc>=11&&std::wstring_view(argv[2])==L"sr-image"){

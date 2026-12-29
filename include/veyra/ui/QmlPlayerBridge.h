@@ -529,6 +529,11 @@ class QmlPlayerBridge : public QObject {
     Q_PROPERTY(bool smartSr READ smartSr WRITE setSmartSr NOTIFY settingsChanged)
     // The highest render height it takes: 1080, 1440, 1760 or 0 (any).
     Q_PROPERTY(int smartSrLimit READ smartSrLimit WRITE setSmartSrLimit NOTIFY settingsChanged)
+    // What it takes a video file for: 0 estimates, 1 leaves files alone, a height is the real
+    // resolution of the file that is open and is remembered for it.
+    Q_PROPERTY(int smartSrFile READ smartSrFile WRITE setSmartSrFile NOTIFY settingsChanged)
+    // The heights that can be stated for the file that is open, all of them without one.
+    Q_PROPERTY(QVariantList smartSrFileHeights READ smartSrFileHeights NOTIFY mediaStateChanged)
     Q_PROPERTY(bool protectionEnabled READ protectionEnabled WRITE setProtectionEnabled NOTIFY settingsChanged)
     Q_PROPERTY(QVariantMap protectionState READ protectionState NOTIFY protectionChanged)
     Q_PROPERTY(bool exclusionOverlayVisible READ exclusionOverlayVisible WRITE setExclusionOverlayVisible NOTIFY protectionChanged)
@@ -1366,6 +1371,9 @@ public:
     void setSmartSr(bool enabled);
     int smartSrLimit() const;
     void setSmartSrLimit(int height);
+    int smartSrFile() const;
+    QVariantList smartSrFileHeights() const;
+    void setSmartSrFile(int value);
     Q_INVOKABLE void enableSmartSrOneClick();
     Q_INVOKABLE void enableDeblurSrOneClick();
     bool protectionEnabled() const;

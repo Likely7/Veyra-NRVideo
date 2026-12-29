@@ -1658,7 +1658,8 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                     graphBytes=adopted?graphBytes+newBytes:newBytes;
                     {std::lock_guard lock(mutex_);snapshot_.nrAutoStatus=nrAutoStatus;snapshot_.nrAutoActive=false;
                      snapshot_.nrAutoPercent=snapshot_.nrAutoWidth=snapshot_.nrAutoHeight=0;
-                     snapshot_.smartSrActive=snapshot_.smartSrSettled=snapshot_.smartSrBlocked=false;snapshot_.smartSrWidth=snapshot_.smartSrHeight=snapshot_.smartSrAboveLimit=0;}
+                     snapshot_.smartSrActive=snapshot_.smartSrSettled=snapshot_.smartSrBlocked=snapshot_.smartSrTwice=false;snapshot_.smartSrWidth=snapshot_.smartSrHeight=snapshot_.smartSrAboveLimit=snapshot_.smartSrFileHeight=0;
+                     snapshot_.smartSrOrigin=pipeline::SmartSrOrigin::None;snapshot_.smartSrFileState=pipeline::SmartSrFileState::None;}
                     return true;
                 }
                 if (graph->nrModelLabFailed() && !preserveWorkingNr && SUCCEEDED(ctx.device()->GetDeviceRemovedReason())) {
@@ -4070,7 +4071,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                     // A stored-only edit must not call it, even while paused.
                     if(!videoChanged||graph->applySettings(requested)){
                         options=PlayerOptions::from(requested,requestedOrder,&options);
-                        gd.smartSrLimit=requested.smartSrLimit;  // a graph built again from gd (memory recovery, rollback) keeps it
+                        gd.smartSrLimit=requested.smartSrLimit;gd.smartSrFile=requested.smartSrFile;  // a graph built again from gd (memory recovery, rollback) keeps them
                         {std::lock_guard lock(mutex_);snapshot_.applied=options.snapshot();snapshot_.applying=desired_!=snapshot_.applied;}
                         veyra::log::info("settings",std::format("{} revision={} colourEnabled={} exposure={:.2f} contrast={:.2f} temperature={:.2f}",videoChanged?"live parameter update":"stored inactive/non-video parameters; GPU untouched",requested.revision,requested.color.enabled?1:0,requested.color.exposure,requested.color.contrast,requested.color.temperature));
                         // Colour lives inside the ingest dispatch, so a paused
@@ -4160,10 +4161,11 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                                 // Custom: the still frame is re-presented below, so
                                 // keep its Dolby Vision level 1 alongside it.
                                 presenter->setFrameDovi(cachedPacket.dovi);
-                                // No frame is presented here that would publish what a new smart SR limit did.
+                                // No frame is presented here that would publish what a new smart SR limit or file resolution did.
                                 const auto smartExtent=graph->smartSrExtent();
                                 {std::lock_guard lock(mutex_);++snapshot_.pausedFrameRefreshes;snapshot_.smartSrSettled=graph->smartSrSettled();
-                                    snapshot_.smartSrWidth=smartExtent.width;snapshot_.smartSrHeight=smartExtent.height;snapshot_.smartSrAboveLimit=graph->smartSrAboveLimit();}
+                                    snapshot_.smartSrWidth=smartExtent.width;snapshot_.smartSrHeight=smartExtent.height;snapshot_.smartSrAboveLimit=graph->smartSrAboveLimit();
+                                    snapshot_.smartSrOrigin=graph->smartSrOrigin();snapshot_.smartSrFileState=graph->smartSrFileState();snapshot_.smartSrFileHeight=graph->smartSrFileHeight();snapshot_.smartSrTwice=graph->smartSrTwice();}
                                 veyra::log::info("settings",std::format("paused frame re-rendered with the new parameters ptsMs={:.3f}",refreshPtsMs));
                             }else{
                                 veyra::log::warn("settings","paused frame re-render failed; keeping the previous output");
@@ -7224,6 +7226,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                     snapshot_.nrAutoWidth=autoExtent.width;snapshot_.nrAutoHeight=autoExtent.height;
                     snapshot_.smartSrActive=graph->smartSrDetecting();snapshot_.smartSrSettled=graph->smartSrSettled();
                     snapshot_.smartSrWidth=smartExtent.width;snapshot_.smartSrHeight=smartExtent.height;snapshot_.smartSrAboveLimit=graph->smartSrAboveLimit();snapshot_.smartSrBlocked=graph->smartSrBlocked();
+                    snapshot_.smartSrOrigin=graph->smartSrOrigin();snapshot_.smartSrFileState=graph->smartSrFileState();snapshot_.smartSrFileHeight=graph->smartSrFileHeight();snapshot_.smartSrTwice=graph->smartSrTwice();
                     snapshot_.nrAutoStatus=nrAutoStatus;
                     snapshot_.nrReuseActive=graph->nrReuseActive();snapshot_.nrReuseAutomatic=graph->nrReuseAutomatic();
                     snapshot_.nrReuseLevel=graph->nrReuseActive()?graph->nrReuseLevel():0;

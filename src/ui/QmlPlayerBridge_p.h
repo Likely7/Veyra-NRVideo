@@ -1326,6 +1326,44 @@ struct QmlPlayerBridge::Impl {
         return QmlPlayerBridge::tr(rifeHdrReasonSource);
     }
 
+    // What smart SR takes a video file for: the resolution the user stated for it, else the
+    // general choice (EnhancementSettings::smartSrFile). A stated one never goes on to the next
+    // file, where it would take detail away.
+    uint32_t smartSrFileFor(const QString& file) const {
+        if (!file.isEmpty()) {
+            const int height = prefs.value(QStringLiteral("smartSrFiles")).toMap().value(file).toMap().value(QStringLiteral("height")).toInt();
+            if (height > 0 && pipeline::smartSrFileManual(uint32_t(height))) return uint32_t(height);
+        }
+        return prefInt("smartSrFile", int(pipeline::kSmartSrFileAuto)) == int(pipeline::kSmartSrFileOff) ? pipeline::kSmartSrFileOff : pipeline::kSmartSrFileAuto;
+    }
+    // A stated resolution belongs to its file, for the last 40 as with the playback positions. A
+    // stream has no lasting name (empty): it keeps its own until another page or address is opened.
+    void rememberSmartSrFile(const QString& file, uint32_t value, qint64 now) {
+        auto files = prefs.value(QStringLiteral("smartSrFiles")).toMap();
+        if (!pipeline::smartSrFileManual(value)) {
+            files.remove(file);
+            prefs[QStringLiteral("smartSrFile")] = int(value);
+        } else if (!file.isEmpty()) {
+            files[file] = QVariantMap{{"height", int(value)}, {"t", now}};
+            while (files.size() > 40) {
+                auto oldest = files.begin();
+                for (auto it = files.begin(); it != files.end(); ++it)
+                    if (it.value().toMap().value("t").toLongLong() < oldest.value().toMap().value("t").toLongLong()) oldest = it;
+                files.erase(oldest);
+            }
+        }
+        prefs[QStringLiteral("smartSrFiles")] = files;
+    }
+    // Before a source is opened with `options`; the one still playing is not touched.
+    bool selectSmartSrFile(const QString& file) {
+        auto settings = facade.pendingSettings();
+        const uint32_t want = smartSrFileFor(file);
+        if (settings.smartSrFile == want) return false;
+        settings.smartSrFile = want;
+        facade.setPending(settings);
+        options = engine::PlayerOptions::from(settings, engine::runtimeOrder(activeRuntime()), &options);
+        return true;
+    }
     // The chain is the source of truth for the stage settings; every commit
     // writes it back over the struct so the two can never disagree.
     bool commit(engine::EnhancementSettings settings) {

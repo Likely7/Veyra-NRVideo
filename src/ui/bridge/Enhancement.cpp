@@ -192,6 +192,29 @@ void QmlPlayerBridge::setSmartSrLimit(int height) {
     if (impl_->prefsSaveTimer) impl_->prefsSaveTimer->start(); else (void)impl_->savePrefs();
     emit settingsChanged();
 }
+int QmlPlayerBridge::smartSrFile() const { return int(settings().smartSrFile); }
+QVariantList QmlPlayerBridge::smartSrFileHeights() const {
+    const auto& s = impl_->snapshot;
+    const pipeline::Extent source{s.sourceWidth, s.sourceHeight};
+    QVariantList heights;
+    for (const uint32_t h : pipeline::kSmartSrFileHeights)
+        if (!s.running || s.capture || s.image || !source.valid() || pipeline::smartSrFileBelow(source, h)) heights << int(h);
+    return heights;
+}
+void QmlPlayerBridge::setSmartSrFile(int value) {
+    if (value < 0 || !pipeline::validSmartSrFile(uint32_t(value))) return;
+    const auto& snap = impl_->snapshot;
+    const bool stated = pipeline::smartSrFileManual(uint32_t(value));
+    if (stated && (!snap.running || snap.capture || snap.image)) { emit notice(tr("请先打开视频文件，再指定它放大前的分辨率。"), true); emit settingsChanged(); return; }
+    auto s = settings();
+    if (s.smartSrFile == uint32_t(value)) return;
+    s.smartSrFile = uint32_t(value);
+    if (!impl_->commit(s)) return;
+    const QString file = snap.running && !snap.capture && !snap.image && impl_->liveKind.isEmpty() ? QString::fromStdWString(impl_->sourceLabel) : QString();
+    impl_->rememberSmartSrFile(file, uint32_t(value), QDateTime::currentSecsSinceEpoch());
+    if (impl_->prefsSaveTimer) impl_->prefsSaveTimer->start(); else (void)impl_->savePrefs();
+    emit settingsChanged();
+}
 void QmlPlayerBridge::enableSmartSrOneClick() {
     auto s = settings();
     // Keeps a family smart SR runs with (standard; high bitrate and streaming on native

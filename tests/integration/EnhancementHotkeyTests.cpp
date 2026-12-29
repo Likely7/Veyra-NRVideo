@@ -81,6 +81,36 @@ struct EnhancementHotkeyBridgeTest {
               restarted.vfgPerfOptimized(), "the cycled VFG settings survive a restart without a default preset");
     }
 
+    // What is stated for a file belongs to that file (names stand for paths, nothing is opened).
+    static void smartSrFiles(QmlPlayerBridge& b) {
+        auto& i = state(b);
+        i.rememberSmartSrFile("a.mkv", 720, 1);
+        check(i.smartSrFileFor("a.mkv") == 720 && i.smartSrFileFor("b.mkv") == 0 && i.smartSrFileFor({}) == 0,
+              "smart SR file: a stated resolution belongs to one file");
+        check(i.selectSmartSrFile("a.mkv") && b.smartSrFile() == 720 && i.options.settings.smartSrFile == 720 && !i.selectSmartSrFile("a.mkv"),
+              "smart SR file: opening the file takes it");
+        check(i.selectSmartSrFile("b.mkv") && b.smartSrFile() == 0 && i.options.settings.smartSrFile == 0,
+              "smart SR file: the next file does not");
+        check(i.selectSmartSrFile("a.mkv") && b.smartSrFile() == 720 && i.selectSmartSrFile({}) && b.smartSrFile() == 0,
+              "smart SR file: the first file gets it back, a stream does not");
+        i.rememberSmartSrFile({}, 1080, 2);
+        check(i.smartSrFileFor({}) == 0, "smart SR file: what is stated for a stream is not kept");
+        i.rememberSmartSrFile("b.mkv", 1, 3);
+        check(i.smartSrFileFor("a.mkv") == 720 && i.smartSrFileFor("b.mkv") == 1 && i.smartSrFileFor("c.mkv") == 1,
+              "smart SR file: leaving files alone is general, a stated file keeps its own");
+        i.rememberSmartSrFile("a.mkv", 0, 4);
+        check(i.smartSrFileFor("a.mkv") == 0 && i.smartSrFileFor("c.mkv") == 0, "smart SR file: back to the estimate forgets the file");
+        for (int n = 0; n < 41; ++n) i.rememberSmartSrFile(QString("film %1").arg(n), 540, 10 + n);
+        check(i.smartSrFileFor("film 0") == 0 && i.smartSrFileFor("film 1") == 540 && i.smartSrFileFor("film 40") == 540 &&
+              i.prefs.value("smartSrFiles").toMap().size() == 40, "smart SR file: the last 40 files are remembered");
+        check(b.smartSrFileHeights().size() == qsizetype(pipeline::kSmartSrFileHeights.size()), "smart SR file: every height is offered without a file");
+        const auto idle = i.snapshot;
+        i.snapshot.running = true; i.snapshot.capture = i.snapshot.image = false; i.snapshot.sourceWidth = 1920; i.snapshot.sourceHeight = 800;
+        check(b.smartSrFileHeights() == QVariantList({360, 480, 540, 720, 900}), "smart SR file: only heights below the file's own are offered");
+        i.snapshot = idle;
+        (void)i.savePrefs();
+    }
+
     static void preferenceRestart(engine::EngineController& controller, const QString& folder) {
         const std::filesystem::path dir(folder.toStdWString());
         QDir().mkpath(folder);
@@ -105,6 +135,11 @@ struct EnhancementHotkeyBridgeTest {
             change(b);
             b.setSmartSrLimit(1440); b.setSmartSrLimit(1500);
             check(b.smartSrLimit() == 1440, "smart SR limit: only the offered heights are taken");
+            check(b.smartSrFile() == 0, "smart SR file: estimates by default");
+            b.setSmartSrFile(1080);
+            check(b.smartSrFile() == 0, "smart SR file: no resolution is stated without an open file");
+            b.setSmartSrFile(1); b.setSmartSrFile(1000);
+            check(b.smartSrFile() == 1, "smart SR file: only the offered values are taken");
             b.setExportContainer(1); b.setExportHevc(true); b.setExportRateControl(0);
             b.setExportSrTargetIndex(0); b.setExportBitrateMbps(29);
         }
@@ -118,6 +153,9 @@ struct EnhancementHotkeyBridgeTest {
             check(b.applyPresetIndex(0) && matches(b), "manual preset restores rendering, flow, FG and audio");
             check(b.smartSrLimit() == 1440, "smart SR limit: survives a restart and presets leave it alone");
             b.setSmartSrLimit(0);
+            check(b.smartSrFile() == 1, "smart SR file: the general choice survives a restart and presets leave it alone");
+            b.setSmartSrFile(0);
+            smartSrFiles(b);
         }
         {
             QmlPlayerBridge b(controller, dir);
@@ -129,6 +167,8 @@ struct EnhancementHotkeyBridgeTest {
             QmlPlayerBridge b(controller, dir);
             check(matches(b), "default preset wins over conflicting shell preferences");
             check(b.smartSrLimit() == 0, "smart SR limit: no limit is kept too, also with a startup preset");
+            check(b.smartSrFile() == 0 && state(b).smartSrFileFor("film 3") == 540 && state(b).smartSrFileFor("film 0") == 0,
+                  "smart SR file: the resolutions stated for files survive a restart");
             check(b.setDefaultPreset(-1), "clear startup preset before testing a detached node");
             b.setNodeMode(1);
             b.setVsrStrength(13); b.setNisSharpness(39);

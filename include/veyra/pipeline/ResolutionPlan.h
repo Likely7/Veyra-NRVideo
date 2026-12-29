@@ -1,5 +1,6 @@
 #pragma once
 #include <algorithm>
+#include <array>
 #include <cstdint>
 #include <stdexcept>
 namespace veyra::pipeline {
@@ -29,6 +30,13 @@ enum class SrTarget : uint32_t { Qhd, Uhd4K, Uhd8K, Uhd5K, Uhd6K, Uhd7K };
 // costs more the larger the render is and gains less, so above it the source is passed through.
 inline constexpr uint32_t kDefaultSmartSrLimit=1760;
 constexpr bool validSmartSrLimit(uint32_t limit){return limit==1080||limit==1440||limit==kDefaultSmartSrLimit||limit==0;}
+// What smart SR takes a video file for (EnhancementSettings::smartSrFile, pipeline/SmartSrFile.h):
+// Auto estimates how much detail a file really holds, Off leaves files as they are (plain RTX
+// Video SR), a height is the real resolution as the user stated it.
+inline constexpr uint32_t kSmartSrFileAuto=0,kSmartSrFileOff=1;
+inline constexpr std::array<uint32_t,7> kSmartSrFileHeights{360,480,540,720,900,1080,1440};
+constexpr bool smartSrFileManual(uint32_t file){for(const uint32_t h:kSmartSrFileHeights)if(file==h)return true;return false;}
+constexpr bool validSmartSrFile(uint32_t file){return file==kSmartSrFileAuto||file==kSmartSrFileOff||smartSrFileManual(file);}
 constexpr bool validSrTarget(SrTarget target) { return target<=SrTarget::Uhd7K; }
 constexpr Extent srTargetExtent(SrTarget target) {
     switch(target) {

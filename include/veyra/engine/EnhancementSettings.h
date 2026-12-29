@@ -558,6 +558,9 @@ struct EnhancementSettings {
     // The highest render height it takes (1080, 1440, 1760; 0: any). What a card keeps
     // up with, so it is a shell preference and not part of presets.
     uint32_t smartSrLimit=pipeline::kDefaultSmartSrLimit;
+    // Video files only: estimate the real resolution (0), leave them alone (1), or the height the
+    // user stated. A shell preference like the limit; a stated height belongs to one file.
+    uint32_t smartSrFile=pipeline::kSmartSrFileAuto;
     bool dualSrEnabled=false;
     pipeline::SrTarget dualSrTarget=pipeline::SrTarget::Uhd4K;
     uint32_t dualSrQuality=kDefaultVideoSrQuality; // upscaling backend and tier, independent of the base
@@ -747,7 +750,7 @@ struct EnhancementSettings {
         // Smart SR runs with one standard, high bitrate or streaming RTX Video SR pass and no
         // supersample shrink.
         if(!sr||!smartSrVideoSr(videoSrQuality)||dualSrEnabled||active.srOutput!=pipeline::SrOutput::Target)active.smartSr=defaults.smartSr;
-        if(!active.smartSr)active.smartSrLimit=defaults.smartSrLimit;
+        if(!active.smartSr){active.smartSrLimit=defaults.smartSrLimit;active.smartSrFile=defaults.smartSrFile;}
         if(multiplier<=1){
             active.frameGenerationBackend=defaults.frameGenerationBackend;active.vfgQuality=defaults.vfgQuality;
             active.vfgFlowResolution=defaults.vfgFlowResolution;active.vfgHighFlowResolution=defaults.vfgHighFlowResolution;
@@ -885,6 +888,7 @@ struct EnhancementSettings {
         video.vsrStrength=target.vsrStrength;
         video.nisSharpness=target.nisSharpness;
         video.smartSrLimit=target.smartSrLimit;
+        video.smartSrFile=target.smartSrFile;
         if((video.nrHoldStrength>0.0f)==(target.nrHoldStrength>0.0f)){
             video.nrHoldStrength=target.nrHoldStrength;
             video.nrHoldTolerance=target.nrHoldTolerance;
@@ -1002,6 +1006,7 @@ struct EnhancementSettings {
         if(vsrStrength>100)return "invalid VSR strength";
         if(nisSharpness>100)return "invalid NIS sharpness";
         if(!pipeline::validSmartSrLimit(smartSrLimit))return "invalid smart SR limit";
+        if(!pipeline::validSmartSrFile(smartSrFile))return "invalid smart SR file resolution";
         if(!pipeline::validSrTarget(srTarget))return "invalid SR target";
         if(!pipeline::validSrPrescale(srPrescale))return "invalid SR prescale";
         if(!pipeline::validSrOutput(srOutput))return "invalid SR output";

@@ -426,7 +426,9 @@ bool QmlPlayerBridge::setPreference(const QString& key, const QVariant& value) {
         {"danmakuOpacity", {20, 100}},
         {"danmakuArea", {25, 100}},
         {"danmakuSpeed", {70, 150}},
-        {"smartSrLimit", {0, 2160}}};
+        {"smartSrLimit", {0, 2160}},
+        // 0 estimates the real resolution of a file, 1 does not; a stated one belongs to its file.
+        {"smartSrFile", {0, 1}}};
     static const QStringList flags{"gameSubEnabled", "recordHevc", "recordCfr", "recordAudio", "recordGameSubHud", "recordingTimerVisible", "virtualCameraSubtitles", "recordMic", "recordMicTrack", "replayEnabled", "subtitleEnabled", "subtitleBackground", "subtitleFit",
                                    "subtitleSecondLanguage", "danmakuEnabled", "audioForceStereo", "captureAudioMonitor", "captureHdmiPassthrough", "holdCompare",
                                    "magewellLowLatency", "blackmagicNativeCapture", "captureShowAllFrameRates", "cinePillHidden", "exportStopsPlayback", "obsGameCapture", "autoResume", "startFullscreen", "fullscreenMemoryProtection", "prewarmEnhancement", "prewarmNgxCore", "processAtDisplaySize", "hdrFgCompatibility", "computeOnMonitorGpu", "deinterlace", "networkAutoReconnect",

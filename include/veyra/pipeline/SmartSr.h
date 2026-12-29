@@ -173,9 +173,9 @@ inline SmartSrAxis smartSrLanczosInverseAxis(uint32_t high,uint32_t low){
     }
     return axis;
 }
-inline SmartSrAxis smartSrInverseAxis(uint32_t high,uint32_t low,SmartSrScaler scaler=SmartSrScaler::Bilinear){
+inline SmartSrAxis smartSrInverseAxis(uint32_t high,uint32_t low,SmartSrScaler scaler=SmartSrScaler::Bilinear,uint32_t most=kSmartSrProbePhases){
     SmartSrAxis axis;
-    if(!low||low>=high||smartSrPhases(high,low)>kSmartSrProbePhases)return axis;
+    if(!low||low>=high||smartSrPhases(high,low)>most)return axis;
     if(scaler==SmartSrScaler::Aligned2x)return high==2*low?smartSrAlignedInverseAxis(high):axis;
     if(scaler==SmartSrScaler::Lanczos2)return smartSrLanczosInverseAxis(high,low);
     const uint32_t g=std::gcd(high,low);
@@ -190,7 +190,8 @@ inline SmartSrAxis smartSrInverseAxis(uint32_t high,uint32_t low,SmartSrScaler s
     std::vector<double> c(low),d(low),z(low);
     for(uint32_t phase=0;phase<axis.q;++phase){
         // An interior render sample of this phase, away from edge effects.
-        const uint32_t row=(low/2/axis.q)*axis.q+phase;
+        uint32_t row=(low/2/axis.q)*axis.q+phase;
+        if(row>=axis.q&&row+kSmartSrReach>low)row-=axis.q;  // only two periods long (files, SmartSrFile.h)
         // Row of the pseudo-inverse: solve (U^T U) z = e_row (Thomas), then U z.
         for(uint32_t i=0;i<low;++i){
             const double b=diag[i]-(i?off[i-1]*c[i-1]:0.0);

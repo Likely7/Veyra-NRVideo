@@ -134,7 +134,7 @@ ColumnLayout {
         label: qsTr("智能超分")
         hint: !editor.smartSrSupported ? qsTr("智能超分仅支持 RTX 视频超分（标准、高码率、强锐化）")
             : veyra.dualSrEnabled || veyra.srOutput !== 0 ? qsTr("双重超分或超分后缩回开启时不使用。")
-            : qsTr("自动识别游戏机放大前的渲染分辨率，还原后再超分。")
+            : qsTr("自动识别游戏机画面或视频文件放大前的分辨率，还原后再超分。")
         enabled: editor.smartSrSupported && !veyra.dualSrEnabled && veyra.srOutput === 0
         opacity: enabled ? 1 : 0.4
         VSwitch { objectName: editor.namePrefix+"-smart-sr-toggle"; checked: veyra.smartSr; onToggled: checked => veyra.smartSr=checked }
@@ -150,6 +150,22 @@ ColumnLayout {
             options: [{id:"1080",label:"1080p"},{id:"1440",label:"1440p"},{id:"1760",label:"1760p"},{id:"0",label:qsTr("不限制")}]
             value: options.find(o=>o.id===String(veyra.smartSrLimit))?.label||"1760p"
             onPicked: id => veyra.smartSrLimit=Number(id)
+        }
+    }
+    VRow {
+        visible: !editor.deblur && veyra.smartSr
+        label: qsTr("视频放大前的分辨率")
+        hint: veyra.isCapture ? qsTr("只用于视频文件；当前是采集画面。")
+            : qsTr("有些视频是把低分辨率硬放大来的，例如 360p 放大成 1080p。先还原再超分会更清楚。手动指定只用于当前文件。")
+        enabled: editor.smartSrSupported && !veyra.isCapture && !veyra.dualSrEnabled && veyra.srOutput === 0
+        opacity: enabled ? 1 : 0.4
+        VSelect {
+            // As text: the list is read again with every media state, the choices change with the file only.
+            readonly property string heights: (veyra.smartSrFileHeights||[]).join()
+            objectName: editor.namePrefix+"-smart-sr-file"
+            options: [{id:"0",label:qsTr("自动估计")},...heights.split(",").filter(h=>h).map(h=>({id:h,label:h+"p"})),{id:"1",label:qsTr("不处理")}]
+            value: veyra.smartSrFile>1?veyra.smartSrFile+"p":veyra.smartSrFile===1?qsTr("不处理"):qsTr("自动估计")
+            onPicked: id => veyra.smartSrFile=Number(id)
         }
     }
     Text { text: veyra.smartSrStatus; visible: text.length>0 && !editor.deblur && veyra.smartSr; color: Theme.t2; font.pixelSize: 11; wrapMode: Text.WordWrap; Layout.fillWidth: true }

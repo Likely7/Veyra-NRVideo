@@ -13,6 +13,7 @@
 #include "veyra/pipeline/NrInstance.h"
 #include "veyra/pipeline/ResolutionPlan.h"
 #include "veyra/pipeline/SmartSr.h"
+#include "veyra/pipeline/SmartSrFile.h"
 #include "veyra/pipeline/NrTemporalPass.h"
 #include "veyra/pipeline/NrHoldPass.h"
 #include "veyra/pipeline/NrReuse.h"
@@ -106,6 +107,7 @@ struct EnhanceGraphDesc {
     float fsrSrSharpness=0.0f;   // The optional SDK RCAS pass on the final FSR SR stage.
     float vsrStrength=1.0f;      // [0..1] VSR.ModelStrength for nvngx_vsr 1.8.3.0.
     uint32_t smartSrLimit=kDefaultSmartSrLimit; // Highest render height smart SR takes, 0: any.
+    uint32_t smartSrFile=kSmartSrFileOff;       // EnhancementSettings::smartSrFile; no effect on a live source.
     float nisSharpness=0.25f;    // [0..1] NVIDIA NIS sharpness.
     bool enableSr = false;       // upscale source -> work extent (1:1 bypass otherwise)
     bool enableNr = true;
@@ -878,7 +880,13 @@ public:
     Extent smartSrExtent() const { return {smartSrW_,smartSrH_}; }
     SmartSrScaler smartSrScaler() const { return smartSrScaler_; }  // of that extent
     // The render height found above the limit, passed through (0: none).
-    uint32_t smartSrAboveLimit() const { return smartSrAbove_; }
+    uint32_t smartSrAboveLimit() const { return smartSrW_?0:smartSrAbove_?smartSrAbove_:smartSrFileAbove_; }
+    // Where that extent comes from, and what is known of a file (SmartSrFile.h).
+    SmartSrOrigin smartSrOrigin() const { return smartSrOrigin_; }
+    SmartSrFileState smartSrFileState() const;
+    uint32_t smartSrFileHeight() const { return smartSrOrigin_==SmartSrOrigin::Manual?desc_.smartSrFile:smartSrFileVotes_.height; }
+    bool smartSrTwice() const { return smartSrTwice_; }  // two SR passes, by way of smartSrFileFirst
+    const SmartSrDetail& smartSrFileDetail() const { return smartSrFileDetail_; }  // of the last probe
     const SmartSrVerdict& smartSrVerdict() const { return smartSrVerdict_; }
     bool nrEnabled() const { return nrEnabled_ && !nrPreparing_; }
     bool nrPreparing() const { return nrPreparing_; }
@@ -1174,6 +1182,23 @@ private:
     SmartSrKnots smartSrKnots_{};                 // of the last probe
     bool smartSrLimited_ = false;                 // SmartSrTarget::limited of the extent in use
     bool smartSrKnotsReady_ = false;              // SmartSrKnots.dxil is there
+    // A video file (SmartSrFile.h): the height the user states or the one its detail reaches up to
+    // takes over where the exact detection has none. The probe is recorded with the others.
+    SmartSrOrigin smartSrOrigin_ = SmartSrOrigin::None;  // of smartSrW_ x smartSrH_
+    bool smartSrFileSource_ = false, smartSrDetailReady_ = false;
+    bool smartSrTwice_ = false;                   // smartSrW_ x smartSrH_ is more than 4x below the work size
+    ComPtr<ID3D12Resource> smartSrFirst_;         // what the first of the two passes made, in SR's own codes
+    SmartSrFileVotes smartSrFileVotes_{};
+    SmartSrDetail smartSrFileDetail_{};
+    uint32_t smartSrFileAbove_ = 0;               // estimate above desc_.smartSrLimit
+    uint32_t smartSrDetailShift_ = 0;             // of the next probe
+    bool smartSrDetailPending_ = false;           // the pending probe holds one
+    bool smartSrStated() const;                   // the user's height applies: nothing to detect
+    bool smartSrLeftAlone() const;                // a file, and the user wants it as it is
+    bool smartSrEstimates() const;
+    void applySmartSrFile();
+    void judgeSmartSrFile(const float* bands);
+    uint64_t smartSrProbeBytes() const;
     void collectSmartSrProbe();
     bool applySmartSrTarget(SmartSrTarget target);
     ComPtr<ID3D12Resource> firstSrInput_,firstSrOutput_,firstSrLinear_;
@@ -1263,6 +1288,7 @@ private:
     ComputePass smartSrRestorePass_;            // SmartSrRestore: SR's change on the render
     ComputePass smartSrProbeReducePass_, smartSrProbeResidualPass_;
     ComputePass smartSrKnotsPass_;              // SmartSrKnots: render heights that are no candidate
+    ComputePass smartSrDetailPass_;             // SmartSrDetail: how fine a file's detail is
     ComputePass smartSrWhitePass_;              // SmartSrWhite: brightness bins behind the probe statistics
     ComputePass firstSrRestorePass_;
     ComputePass downsamplePass_,downsampleEncodePass_,downsampleEncode2xPass_,downsampleEncode3To2Pass_,residualPass_,stackProtectionPass_,flowAdaptPass_;

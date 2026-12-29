@@ -3,6 +3,7 @@
 #include "veyra/engine/EffectChain.h"
 #include "veyra/engine/GraphDescription.h"
 #include "veyra/engine/BackendRecovery.h"
+#include "veyra/pipeline/SmartSrFile.h"
 #include <type_traits>
 #include <algorithm>
 #include <random>
@@ -1750,6 +1751,179 @@ static void testSupersampleSr(){
     }
 }
 
+// Smart SR on video files: the stated resolution, and the one the detail reaches up to.
+static void testSmartSrFile(){
+    using namespace veyra;using pipeline::Extent;using pipeline::smartSrFileExtent;using pipeline::smartSrFileClass;
+    check(smartSrFileExtent({3840,2160},1080)==Extent{1920,1080}&&smartSrFileExtent({3840,2160},720)==Extent{1280,720}&&smartSrFileExtent({3840,2160},900)==Extent{1600,900},
+          "smart SR file: a 16:9 file at the stated height");
+    check(smartSrFileClass({3840,1608})==2160&&smartSrFileExtent({3840,1608},1080)==Extent{1920,804}&&smartSrFileExtent({2880,2160},1080)==Extent{1440,1080}&&
+          smartSrFileExtent({2160,3840},720)==Extent{720,1280}&&smartSrFileExtent({1920,800},720)==Extent{1280,528},
+          "smart SR file: 1080p is what people call it, for a wide film, 4:3 and an upright video too");
+    check(smartSrFileClass({1920,720})==1080&&smartSrFileClass({3840,1440})==2160&&smartSrFileClass({1280,480})==720&&smartSrFileClass({1920,1200})==1200&&smartSrFileClass({1920,1088})==1088&&
+          smartSrFileClass({2560,1080})==1080&&smartSrFileClass({3440,1440})==1440&&smartSrFileClass({3840,1080})==1080&&smartSrFileClass({4096,2160})==2160&&smartSrFileClass({854,480})==480,
+          "smart SR file: a very wide film is still a 1080 or 2160 one, a wide screen goes by its lines");
+    {
+        // One dispatch per phase: shapes without a size of few phases may not cost hundreds.
+        uint32_t most=0;
+        for(const Extent s:{Extent{4096,2160},{4096,1716},{3840,1600},{3840,1606},{3840,1608},{3440,1440},{2560,1080},{2048,858},{2048,1080},{1920,800},{1920,804},{1920,816},{1920,1088},{1280,528},{1280,534},{1440,1080},{1080,1920}})
+            for(const uint32_t h:pipeline::kSmartSrFileHeights)if(const Extent e=smartSrFileExtent(s,h);e.valid())
+                most=std::max(most,pipeline::smartSrPhases(s.width,e.width)+pipeline::smartSrPhases(s.height,e.height));
+        std::printf("  smart SR file: at most %u dispatches for the usual shapes\n",most);
+        check(most<=100,"smart SR file: usual shapes take less than a hundred dispatches");
+    }
+    {
+        bool inverse=true,close=true;double worst=0,worst8k=0;
+        for(const Extent s:{Extent{3840,2160},{4096,2160},{3840,1600},{3840,1604},{3840,1606},{3840,1608},{3840,1634},{3840,1920},{3840,2076},{2880,2160},{2160,3840},{4096,1716},{3996,2160},{7680,4320}})
+            for(const uint32_t h:{540u,720u,900u,1080u,1440u}){
+                const Extent e=smartSrFileExtent(s,h);const double k=double(h)/smartSrFileClass(s);
+                close=close&&!(e.width&1)&&!(e.height&1)&&std::abs(e.width/(s.width*k)-1)<=.0175&&std::abs(e.height/(s.height*k)-1)<=.0175;
+                for(const auto& [from,to]:{std::pair{s.width,e.width},std::pair{s.height,e.height}}){
+                    const auto axis=pipeline::smartSrInverseAxis(from,to,pipeline::SmartSrScaler::Bilinear,to);
+                    inverse=inverse&&axis.q&&axis.taps.size()==axis.q&&axis.q<=to;
+                    // Taking a bilinear upscale back gives the line line again, in every phase.
+                    std::vector<double> line(to),drawn(from);
+                    for(uint32_t i=0;i<to;++i)line[i]=.5+.4*std::sin(i*1.7)*std::cos(i*.31);
+                    for(uint32_t j=0;j<from;++j){int i0,i1;double w0,w1;pipeline::smartSrBilinear(j,from,to,i0,w0,i1,w1);drawn[j]=w0*line[size_t(i0)]+w1*line[size_t(i1)];}
+                    for(uint32_t i=to/4;i<to*3/4;++i){
+                        double v=0;const int base=int(pipeline::smartSrCentre(i,axis.p,axis.q))-pipeline::kSmartSrTapOrigin;
+                        for(uint32_t t=0;t<pipeline::kSmartSrTaps;++t)v+=axis.taps[i%axis.q][t]*drawn[size_t(std::clamp(base+int(t),0,int(from)-1))];
+                        double& most=s.width>4096?worst8k:worst;most=std::max(most,std::abs(v-line[i]));
+                    }
+                }
+            }
+        std::printf("  smart SR file: largest error of the inverse %.4f, from 8K %.4f\n",worst,worst8k);
+        check(close,"smart SR file: the size used is within 1.75 % of the stated one, rounding included");
+        check(inverse&&worst<.005&&worst8k<.04,  // 28 taps reach less far at 1:8
+              "smart SR file: every usual shape and height is taken back by the inverse");
+    }
+    check(!smartSrFileExtent({3840,2160},2160).valid()&&!smartSrFileExtent({1920,1080},1080).valid()&&!smartSrFileExtent({1920,1080},1440).valid()&&!smartSrFileExtent({3840,2160},0).valid(),
+          "smart SR file: only a reduction");
+    {
+        bool refused=true,taken=true;
+        for(const auto& [s,h]:{std::pair{Extent{1920,1088},1080u},{Extent{720,576},540u},{Extent{1024,576},540u},{Extent{2048,858},1080u},{Extent{1920,1200},1080u},{Extent{2560,1600},1440u},{Extent{1280,800},720u}})
+            refused=refused&&!pipeline::smartSrFileBelow(s,h)&&!smartSrFileExtent(s,h).valid()&&!smartSrFileExtent(s,h,{3840,2160}).valid();
+        for(const auto& [s,h]:{std::pair{Extent{1920,1080},900u},{Extent{720,576},480u},{Extent{1920,1200},900u},{Extent{2560,1440},1080u},{Extent{1920,720},720u}})
+            taken=taken&&pipeline::smartSrFileBelow(s,h)&&smartSrFileExtent(s,h).valid()&&smartSrFileExtent(s,h,{3840,2160}).valid();
+        check(refused&&taken&&!pipeline::smartSrFileBelow({},360)&&!pipeline::smartSrFileBelow({1920,1080},0),"smart SR file: no height closer than 5/6 of the file's own");
+        bool all=pipeline::smartSrFileManual(pipeline::kSmartSrFileHeights.back());
+        for(const uint32_t h:pipeline::kSmartSrFileHeights)all=all&&pipeline::smartSrFileManual(h)&&pipeline::validSmartSrFile(h);
+        check(all&&!pipeline::smartSrFileManual(pipeline::kSmartSrFileAuto)&&!pipeline::smartSrFileManual(pipeline::kSmartSrFileOff)&&pipeline::validSmartSrFile(pipeline::kSmartSrFileOff),"smart SR file: the heights that can be stated");
+    }
+    {
+        using pipeline::SmartSrScaler;
+        const auto scaler=[](double knee,pipeline::SmartSrTarget inUse={},SmartSrScaler s=SmartSrScaler::Lanczos2,bool spatial=true){
+            pipeline::SmartSrVerdict v;v.height=v.fit=720;v.knee=knee;v.notch=2;v.spatial=spatial;v.scaler=s;const auto r=pipeline::smartSrFileVerdict(v,inUse);
+            return r.height==720&&r.knee==knee&&r.spatial==spatial?r.scaler:SmartSrScaler::Aligned2x;};
+        check(scaler(4.1)==SmartSrScaler::Bilinear&&scaler(12)==SmartSrScaler::Lanczos2&&scaler(4.1,{},SmartSrScaler::Bilinear)==SmartSrScaler::Bilinear&&
+              scaler(4.1,{},SmartSrScaler::Lanczos2,false)==SmartSrScaler::Lanczos2,
+              "smart SR file: a weak fit of the sharp scaler is taken for the bilinear one");
+        check(scaler(5,{720,SmartSrScaler::Lanczos2})==SmartSrScaler::Lanczos2&&scaler(7,{720,SmartSrScaler::Bilinear})==SmartSrScaler::Bilinear&&
+              scaler(9,{720,SmartSrScaler::Bilinear})==SmartSrScaler::Lanczos2&&scaler(5,{1080,SmartSrScaler::Lanczos2})==SmartSrScaler::Bilinear,
+              "smart SR file: the scaler in use does not change back and forth");
+    }
+    check(pipeline::smartSrFileReaches({1280,720},{3840,2160})&&pipeline::smartSrFileReaches({960,540},{3840,2160})&&!pipeline::smartSrFileReaches({1280,720},{7680,4320}),
+          "smart SR file: RTX Video SR enlarges up to 4x");
+    check(smartSrFileExtent({1920,1080},360,{1920,1080})==Extent{640,360}&&smartSrFileExtent({1920,1080},360,{2560,1440})==Extent{640,360}&&
+          smartSrFileExtent({1920,1080},360,{3840,2160})==Extent{640,360}&&smartSrFileExtent({1920,1080},360,{5120,2880})==Extent{640,360}&&
+          smartSrFileExtent({1280,720},240,{3840,2160})==Extent{480,270}&&smartSrFileExtent({1280,720},240,{5120,2880})==Extent{480,270}&&
+          smartSrFileExtent({1920,1080},360,{7680,4320})==Extent{640,360}&&!smartSrFileExtent({426,240},200,{7680,4320}).valid()&&
+          !smartSrFileExtent({1920,1080},1080,{3840,2160}).valid(),
+          "smart SR file: where two passes fall short of the target the lowest height that reaches it is used, none close to the file's own");
+    check(!pipeline::smartSrFileTwice({960,540},{3840,2160})&&pipeline::smartSrFileTwice({640,360},{3840,2160})&&pipeline::smartSrFileTwice({960,540},{5120,2880})&&
+          !pipeline::smartSrFileTwice({640,360},{1920,1080})&&!pipeline::smartSrFileTwice({},{3840,2160})&&pipeline::smartSrFileFirst({3840,2160})==Extent{1920,1080}&&
+          pipeline::smartSrFileFirst({5120,2144})==Extent{1920,804}&&pipeline::smartSrFileFirst({1620,2880})==Extent{810,1440}&&
+          pipeline::smartSrFileFirst({7680,4320})==Extent{1920,1080}&&pipeline::smartSrFileFirst({2560,1440})==Extent{1280,720},
+          "smart SR file: two passes only where one falls short");
+    {
+        bool reaches=true;
+        for(const Extent s:{Extent{1920,1080},{1920,800},{1920,804},{1440,1080},{1080,1920},{1280,720},{1280,534},{854,480},{720,576},{2560,1440},{3840,1608},{3840,2160}})
+            for(const uint32_t to:{1440u,2160u,2880u,3456u,4320u})for(const uint32_t h:{360u,480u,540u,720u,900u}){
+                const double k=std::min(to*16.0/9/s.width,double(to)/s.height);const Extent work{uint32_t(s.width*k)&~1u,uint32_t(s.height*k)&~1u},e=smartSrFileExtent(s,h,work);
+                reaches=reaches&&(!e.valid()||(pipeline::smartSrFileReaches(e,pipeline::smartSrFileFirst(work))&&pipeline::smartSrFileReaches(pipeline::smartSrFileFirst(work),work)&&e.width<s.width&&e.height<s.height&&!(e.width&1)&&!(e.height&1)));
+            }
+        check(reaches,"smart SR file: and it does reach it for every usual shape");
+    }
+    check(pipeline::smartSrFileEstimates({3840,2160})&&pipeline::smartSrFileEstimates({3840,1608})&&pipeline::smartSrFileEstimates({2560,1440})&&pipeline::smartSrFileEstimates({1920,1080})&&
+          pipeline::smartSrFileEstimates({1920,800})&&pipeline::smartSrFileEstimates({1280,720})&&pipeline::smartSrFileEstimates({854,480})&&!pipeline::smartSrFileEstimates({426,240}),
+          "smart SR file: files of every size are estimated, tiny ones have too little to go by");
+    {
+        EnhancementSettings s;s.nr=false;s.sr=true;s.multiplier=1;s.videoSrQuality=4;s.srTarget=pipeline::SrTarget::Uhd4K;s.smartSr=true;
+        auto stated=s;stated.smartSrFile=1080;auto wrong=s;wrong.smartSrFile=1000;auto off=stated;off.smartSr=false;auto plain=s;plain.smartSr=false;
+        check(s.smartSrFile==pipeline::kSmartSrFileAuto&&stated.validate().empty()&&!wrong.validate().empty()&&!requiresGraphRebuild(s,stated)&&s.sameVideoConfiguration(stated)&&
+              !(s==stated)&&stated.activeVideoSettings().smartSrFile==1080&&off.activeVideoSettings()==plain.activeVideoSettings(),
+              "smart SR file: estimates by default, changes in the running graph and means nothing without smart SR");
+        StageRequest r;r.sr=true;r.width=3840;r.height=2160;r.nvidiaAdapter=true;auto d=std::make_unique<pipeline::EnhanceGraphDesc>();
+        check(d->smartSrFile==pipeline::kSmartSrFileOff,"smart SR file: a graph nobody described leaves files alone");
+        describeStages(r,stated,*d);check(d->smartSr&&d->smartSrNativeCopy&&d->smartSrFile==1080&&!d->liveSource,"smart SR file: the graph gets the stated height");
+        r.liveSource=true;describeStages(r,stated,*d);check(d->smartSr&&d->liveSource,"smart SR file: a live source is marked, the graph ignores the height there");
+        r.liveSource=false;r.exportJob=true;describeStages(r,stated,*d);check(!d->smartSr,"smart SR file: not in an export");
+        r.exportJob=false;r.stillImage=true;describeStages(r,stated,*d);check(!d->smartSr,"smart SR file: not on a picture");
+    }
+    {
+        // Probe lines stay in the picture and move with every probe, below 480 lines (one line in three is
+        // read) at the latest with the second; windows never leave the line.
+        bool inside=true,moves=true;
+        for(const Extent s:{Extent{3840,2160},Extent{4096,2160},Extent{3840,1606},Extent{7680,4320},Extent{1920,1080},Extent{1280,720},Extent{854,480},Extent{640,322}})for(uint32_t shift=0;shift<200;shift+=5){
+            for(const uint32_t across:{s.width,s.height})for(uint32_t l=0;l<pipeline::kSmartSrDetailLines;++l){
+                const uint32_t at=pipeline::smartSrDetailLine(l,across,shift);inside=inside&&at>=across/20&&at<across-across/20;}
+            for(const uint32_t along:{s.width,s.height}){const uint32_t n=pipeline::smartSrDetailWindows(along);
+                inside=inside&&pipeline::smartSrDetailStart(n-1,along,shift)+pipeline::kSmartSrDetailSamples<along;}
+            const uint32_t first=pipeline::smartSrDetailLine(0,s.height,shift);
+            moves=moves&&(first!=pipeline::smartSrDetailLine(0,s.height,shift+5)||(s.height<480&&first!=pipeline::smartSrDetailLine(0,s.height,shift+10)));
+        }
+        check(inside&&moves&&pipeline::smartSrDetailGroups({3840,2160})==96*(59+33)&&pipeline::smartSrDetailGroups({16384,16384})<65536,"smart SR file: probed lines and windows");
+    }
+    {
+        // A picture of edges: drawn at its own size, and smoothed as one from 720 lines would be; both with the noise a codec leaves.
+        using pipeline::SmartSrDetail;constexpr Extent uhd{3840,2160};
+        const auto measure=[&](double blur,double noise,bool bars,bool caption){
+            const uint32_t rows=pipeline::smartSrDetailWindows(uhd.width),columns=pipeline::smartSrDetailWindows(uhd.height);
+            std::vector<float> all;all.reserve(size_t(pipeline::smartSrDetailGroups(uhd))*pipeline::kSmartSrDetailValues);uint32_t seed=1;
+            const auto random=[&]{seed=seed*1664525u+1013904223u;return double(seed>>8)/double(1u<<24)-.5;};
+            for(const uint32_t per:{rows,columns})for(uint32_t l=0;l<pipeline::kSmartSrDetailLines;++l)for(uint32_t w=0;w<per;++w){
+                std::array<float,pipeline::kSmartSrDetailSamples+2*pipeline::kSmartSrDetailMargin> line{};
+                const bool bar=bars&&per==columns&&(w<4||w>=per-4),edgeOfBar=bars&&per==columns&&(w==4||w==per-5),sharp=caption&&w%2;
+                const double at=40+random()*30,step=.2+.4*(random()+.5),width=sharp||edgeOfBar?.01:blur;
+                for(size_t x=0;x<line.size();++x)
+                    line[x]=float(bar?0.0:.2+step*(.5+.5*std::erf((double(x)-at)/(width*1.4142)))+noise*random());
+                const auto v=pipeline::smartSrDetailWindow(line.data());all.insert(all.end(),v.begin(),v.end());
+            }
+            return pipeline::smartSrDetailOf(all.data(),uhd);
+        };
+        const auto real=measure(.3,.02,false,false),low=measure(3.0,.02,false,false),noisy=measure(3.0,.035,false,false),wide=measure(3.0,.02,true,false),title=measure(3.0,.02,false,true);
+        const auto judge=[&](const SmartSrDetail& d){return pipeline::smartSrFileJudge(d,uhd);};
+        check(real.edges>pipeline::kSmartSrDetailLeast&&real.share[0]>.3&&judge(real).evidence&&!judge(real).height,"smart SR file: a picture with 4K edges stays as it is");
+        check(judge(low).evidence&&judge(low).height==720&&judge(noisy).height==720,"smart SR file: smoothed edges have nothing above 720 lines, noise does not count as detail");
+        check(judge(wide).height==720,"smart SR file: the hard edges of black bars do not count");
+        check(judge(title).evidence&&!judge(title).height,"smart SR file: a caption drawn in 4K leaves the file as it is");
+        check(!judge({}).evidence&&!pipeline::smartSrFileJudge(low,{426,240}).evidence&&pipeline::smartSrFileJudge(low,{1920,1080}).height==360&&pipeline::smartSrFileJudge(low,{7680,4320}).height==1440,"smart SR file: flat pictures and tiny files give no answer, every size counts in its own lines");
+        auto edge=low;edge.share={.017,.02,.017,.01};
+        check(!judge(edge).height&&pipeline::smartSrFileJudge(edge,uhd,720).height==720&&!pipeline::smartSrFileJudge(real,uhd,720).height,"smart SR file: the height in use has wider limits");
+    }
+    {
+        using pipeline::SmartSrFileVotes;using V=pipeline::SmartSrFileVerdict;
+        SmartSrFileVotes v;bool early=false;
+        for(uint32_t i=0;i+1<pipeline::kSmartSrFileStart;++i)early=early||v.add({true,i%2?720u:1080u});
+        check(!early&&!v.height&&v.add({true,720})&&v.height==1080,"smart SR file: starts after equal evidence, at the highest height seen");
+        for(int i=0;i<200;++i)v.add({true,720});
+        check(v.height==1080,"smart SR file: a softer scene does not lower it");
+        for(int i=0;i<200;++i)v.add({});
+        check(v.height==1080,"smart SR file: dark, flat and blurred frames change nothing");
+        v.add({true,0});for(int i=0;i<3;++i){v.add({true,1080});v.add({true,0});}
+        check(v.height==1080,"smart SR file: one frame with finer detail changes nothing");
+        check(v.add({true,0})&&!v.height&&v.returns==1,"smart SR file: finer detail twice in a row lets the file through as it is");
+        uint32_t needed=0;while(!v.height&&needed<100){v.add({true,1080});++needed;}
+        check(v.height==1080&&needed==2*pipeline::kSmartSrFileStart,"smart SR file: and it takes twice the evidence to come back");
+        v.add({true,1440});check(v.add({true,1440})&&v.height==1440&&v.returns==1,"smart SR file: goes up to a higher height");
+        SmartSrFileVotes n;n.add({true,0});check(!n.settled,"smart SR file: one frame is no answer");
+        n.add({true,0});check(n.settled&&!n.height,"smart SR file: a sharp file is settled as it is");
+        for(int i=0;i<3;++i){for(uint32_t k=0;k+1<2*pipeline::kSmartSrFileStart;++k)n.add({true,1080});n.add({true,0});n.add({true,0});}
+        check(!n.height&&n.returns==1,"smart SR file: a few soft shots in a sharp film are no enlargement");
+        for(uint32_t k=0;k<2*pipeline::kSmartSrFileStart;++k)n.add({true,1080});
+        check(n.height==1080,"smart SR file: an enlarged film behind a sharp title still gets there");
+        V none{};check(!none.evidence&&!none.height,"smart SR file: no evidence by default");
+    }
+}
 // Smart SR (2026-11-22): render extent math, the detection verdict, settings
 // normalization and the graph description.
 // Smart SR reads the source's own scaled picture: what may run ahead of SR.
@@ -2620,6 +2794,7 @@ int main() {
     testThreeStepSr();
     testSupersampleSr();
     testSmartSr();
+    testSmartSrFile();
     testSmartSrStages();
     {
         using namespace veyra;using pipeline::SrTarget;using pipeline::SrPrescale;using pipeline::SrOutput;

@@ -216,6 +216,8 @@ QtObject {
     property int srOutput: 0
     property bool smartSr: false
     property int smartSrLimit: 1760
+    property int smartSrFile: 0
+    property var smartSrFileHeights: [360, 480, 540, 720, 900, 1080, 1440]
     property string smartSrStatus: ""
     property int srPrescale: 3
     property int dualSrTargetIndex: 2

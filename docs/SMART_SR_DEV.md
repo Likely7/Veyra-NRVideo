@@ -1042,6 +1042,228 @@ inverse. Measured on the 1080p input itself: exact inverse 7.71 / box 5.17.
   fps; GPU ready P95 ~12.6 ms, measured while the user's own Veyra 2.1.0 was
   also open, so it may include GPU contention. Probe cost not isolated.
 
+## Video files (2026-12-27)
+
+A file that was enlarged (720 lines to 4K, 360 to 1080) before or after a compression no longer
+fits a scaler: on labelled clips the knee of `smartSrDecide` is lost from x264 crf 18 / x265 crf 20
+on, except for captures at a high bitrate. Smart SR then copied the file unchanged. For files (`liveSource`
+false) there are now two more ways to a height (`SmartSrFile.h`, setting `smartSrFile`):
+
+- **Stated**: 360, 480, 540, 720, 900, 1080 or 1440 lines, as far as they are below the file's own.
+  It belongs to this file (remembered for the last 40) and never goes on to the next one, where it
+  would take detail away. The control is greyed out for a live source.
+- **Left alone**: plain RTX Video SR, or the file as it is where it has the size of the output. Neither
+  estimated nor compared with the scalers of a console.
+- **Estimated** (default): `SmartSrDetail.hlsl` and `smartSrFileJudge`, for files of every size from
+  321 lines up; below that there are too few windows to measure in. The heights it knows are fractions
+  of the picture: 1/3, 5/12 and 1/2, so 720, 900, 1080 of 2160 and 360, 450, 540 of 1080.
+
+Order: stated height, exact scaler fit, estimate, unchanged. The limit applies to the fit and the
+estimate, not to a stated height. RTX Video SR enlarges four times at most in a pass: below a quarter of
+the output a file takes two ("Two passes"), and a height those do not reach either is raised to the
+lowest one they do (240 of a 720-line file: 270). Nothing above 5/6 of the file's own height is
+reduced, and the page offers no such height for the file that is open. Live sources take none of it:
+`smartSrFileSource_` is false, no extra buffer, no extra pass. HDR10 files are treated like HDR10 captures (PQ codes); HLG and
+tone-mapped files stay as they were. Heights are of a 16:9 picture: other shapes keep their own
+and are reduced by the same factor.
+
+### What tells the height
+
+Tried on 1843 labelled clips of 15 frames (29 public 4K excerpts, 1080-line game and broadcast
+excerpts, two HDR10 captures, stills; enlarged with bilinear, bicubic or Lanczos from 480 to 1440
+lines, most of the moving ones compressed at the low size first; x264 crf 18-33, x265 crf 8-35,
+163 of them HDR10):
+
+- The power above a height does not tell: compression noise and grain reach the finest
+  frequencies in every file, and many real 4K shots are optically soft.
+- The rhythm of the enlargement (`SmartSrKnots.hlsl`) is within 1-3 sigma after compression.
+- What does: whether the fine part belongs to the edges. For each height the line is low-passed
+  there, its edges are sharpened by pulling both sides to their extremes, and the share of the
+  part above the height that the picture really has is measured by correlation. Noise is
+  unrelated to it and drops out. Real detail gives 0.04-0.16 (hard edges up to 0.6), an enlargement 0-0.03.
+
+A height counts when the share stays under 0.015 / 0.0175 / 0.015 / 0.015 above 720 / 900 / 1080 /
+1440 lines, in rows and in columns. 1440 is never used as an estimate: too close to a real 4K
+picture. Bars are left out. Four verdicts in a row for a lower height start it (the highest of them is
+taken), two with finer detail end it, a file that
+began with real detail and each return double what a new start needs, and it never goes down: a soft
+scene changes nothing.
+
+| clips | left as they are | reduced | no evidence |
+|---|---|---|---|
+| moving, real 4K | 225 | 23 | 2 |
+| stills, real 4K (also softened, with grain) | 310 | 1 | 69 |
+| moving, 480-1080 lines | 286 | 301 | 31 |
+| stills, 480-1080 lines | 89 | 175 | 114 |
+| moving, 1440 lines | 82 | 39 | 4 |
+
+The 23 come from seven masters whose own detail ends lower (soft lens, shallow focus). What the
+reduction costs them is under "Picture". The limits were chosen on the SDR clips of this set, the
+HDR10 clips and most stills were not used for it. They lean to doing nothing: half of the enlarged
+clips are left alone. A miss leaves the file as it was before, and the height can be stated by hand.
+
+The table is for 4K files. A picture made for fewer lines uses them up to the last one more often: over
+half its height real 1080p clips have a median share of 0.070, clips enlarged from 360, 480 and 540 lines
+0.012, 0.013 and 0.021. So the limits widen to 0.015 / 0.020 / 0.025 / 0.025 at 1080 lines and below, in
+between for the sizes between (`smartSrDetailLimit`). 777 moving clips of 15 frames, SDR, made like the ones above:
+
+| file | clips | left as they are | reduced | no evidence |
+|---|---|---|---|---|
+| 1080, real | 165 | 157 | 8 | 0 |
+| 1080, from 360 / 480 / 540 | 66 / 66 / 66 | 7 / 9 / 23 | 58 / 57 / 42 | 1 / 0 / 1 |
+| 1080, from 720 | 66 | 43 | 23 | 0 |
+| 1440, real | 75 | 65 | 10 | 0 |
+| 1440, from 480 / 720 / 1080 | 25 / 25 / 25 | 5 / 9 / 17 | 19 / 16 / 8 | 1 / 0 / 0 |
+| 720, real | 99 | 95 | 4 | 0 |
+| 720, from 240 / 360 / 480 | 33 / 33 / 33 | 3 / 14 / 25 | 29 / 19 / 8 | 1 / 0 / 0 |
+
+"Real" includes 33, 25 and 33 clips softened on purpose. The 22 real ones that are reduced come from six
+masters with a soft lens or a shallow focus; reduced and enlarged again without SR, six of them lie more than 3 % further from
+the master at the edges than the file does, 24 % at most. 720 in 1080 is mostly missed: too close.
+
+Over cuts, three films of 20 shots of 2 s each, 960 frames: real 4K, never touched; drawn at 720 lines
+and compressed once at 4K (x264 crf 20), 900 after 61 frames, 1080 from frame 451 on and then to the
+end, no way back; the same at 5 Mbit/s, never reduced, a miss. The status line therefore does not
+call an untouched file real 4K, it points to the stated height.
+
+The shader and the C++ form of the measure agree on the software device (8832 windows, share
+equal to five digits).
+
+### Reduction
+
+The inverse of a bilinear upscale (`smartSrInverseAxis`), whatever scaler was really used, then the
+RTX Video SR. First tried was `recordLanczos2Reduce`: compared at
+the small size it is within 0.2 dB of the inverse, but a smooth filter softens the edges once more,
+and enlarged again the result was worse than the untouched file (VMAF -0.1 to -4.4 on 12 clips; the
+inverse +3 to +14 on the same clips, without SR). The inverse also stayed ahead of the untouched file
+at a wrong height (a 720-line clip taken for 540, 900 or 1080, or 3 % off).
+
+- An estimated height keeps the result within the samples around it (flag 8 of `SmartSrReduce.hlsl`),
+  which limits the edges when the estimate is wrong. A stated height is not limited.
+- Compression moves the exact fit of a bilinear upscale towards Lanczos-2: of eight 720-line
+  recordings (x264 crf 12 and 16) three were taken for sharp, with a knee of 2.7-4.1 (a real one: 12).
+  For files a sharp fit below 6 counts as bilinear (`smartSrFileVerdict`); live sources keep the verdict as it is.
+- Sizes are the nearest within 1 % that need at most 16 phases; without one, the size within 1.5 % that
+  needs the fewest: 1920x792 for a 3840x1606 film at 1080, 2752x1440 for 4096x2160 at 1440. One dispatch
+  per phase, below 90 a frame for the usual shapes; a side with no useful divisor (1366x768) still takes
+  a few hundred.
+
+### Two passes
+
+360 lines shown in 4K or 5K are more than 4x away. One pass from 540 or 720 lines, as before, left most of
+the gain behind. Now `finalVideoSr` runs RTX Video SR twice where the height is below a quarter of the
+output (`smartSrFileTwice`): to 1080 lines (`smartSrFileFirst`: half of 4K, 3/8 of 5K, a quarter of 8K)
+and from there to the output, both at the chosen quality and strength, the second one straight from the
+codes the first one wrote. Exact fits and live sources keep to one pass.
+
+The eight 360-line clips at 4K, change against plain RTX Video SR of the whole file (VMAF / NEG):
+
+| stated 360 | 4K |
+|---|---|
+| one pass from 540 lines, with the console's restore | +2.7 / +2.9 |
+| two passes, with the restore | +7.9 / +8.5 |
+| two passes, without | +11.3 / +11.6 |
+| the same by way of 1440 lines | +12.0 / +12.3 |
+
+- For 5K the way over 1080 lines gave +11.0 / +11.4, over half the output +11.9 / +12.2 (six clips), at quality 19
+  +9.5 / +10.1 and +9.5 / +10.0 (four clips), in half the time: 7.3 against 14.5 ms.
+- One feature runs both passes. One of its own for the first took the same time.
+- At 540 and 720 lines, where one pass reaches 4K, a second one gave +0.7 / +0.2 and +0.9 / +0.6 more, for 3.7 ms
+  and more flicker. Those stay with one.
+
+**No console restore on compressed files.** `SmartSrRestore.hlsl` keeps the strokes of a clean capture as
+heavy as the console drew them and SR within the render pixels around. On compressed SDR files that costs detail.
+Without it, all of one pass: 540 in 1080 +7.4 / +7.2 (with it +4.7 / +4.8), 720 in 1080 +5.5 / +5.6 (+3.2 / +3.5), 4K
+files from 540 / 720 / 1080 lines +10.1 / +5.3 / +5.4 (+7.4 / +3.5 / +3.8), better on every one of 31 clips; drawn
+pictures, game screens and text too. HDR10 needs it for its proxy and keeps it, exact fits keep it as well.
+
+**In motion.** Fourteen frames in a row at 4K, the middle quarter, the mean step from frame to frame where the master
+hardly moves (levels of 255): plain SR 1.91, two passes 2.18, with the restore 1.78 (four 360-line clips); one pass
+from 540 lines 0.98 / 1.16 / 0.97, from 720 lines 1.15 / 1.15 / 0.68 (two clips each). A little more grain moves, by a
+quarter of a level.
+
+**An estimate stays limited** to the samples around it before two passes too. Without the limit it was 1.9 VMAF
+better on the 360-line clips, but where the estimate is too high (540 for a heavily compressed 360) false
+hairlines showed on skin and hair. Some remain with it; the stated height has the cleanest picture.
+
+### Picture
+
+VMAF (4K model / its NEG form, which gives nothing for mere sharpening) of one frame against the
+picture before the first compression, change against the file shown as it is. All clips are compressed
+after the enlargement, some at the low size as well.
+
+| clips | number | plain 1:1 SR | estimated | stated |
+|---|---|---|---|---|
+| 480 lines (stated 540) | 10 | - | +1.6 / +1.7 | +5.5 / +5.4 |
+| 540 lines | 10 | +0.7 / +0.6 | +1.2 / +1.3 | +8.2 / +7.8 |
+| 720 lines | 10 | +1.1 / +1.3 | +2.8 / +3.3 | +5.5 / +6.2 |
+| 1080 lines | 10 | +0.7 / +0.9 | +0.9 / +0.9 | +3.9 / +4.1 |
+| 720-line game recordings | 8 | - | +10.1 / +12.4 | +8.8 / +10.8 (6) |
+| real 4K that is reduced | 14 | +0.5 / +0.6 | +0.9 / +0.3 | - |
+
+"estimated" is the default setting: the exact fit where there is one, otherwise the estimate, and
+about half of the clips unchanged. A stated height was better than the file on all of the clips. Real 4K:
+none worse by VMAF, by NEG from -0.8 to +1.7.
+
+Files below 4K, the same measure in one frame per clip, change against plain RTX Video SR of the whole
+file; "estimated" counts the clips it leaves alone as 0:
+
+| clips | output | number | estimated | stated |
+|---|---|---|---|---|
+| 360 in 1080 | 4K | 8 | +8.5 / +9.1 | +11.3 / +11.6 |
+| 480 in 1080 | 4K | 8 | - | +7.8 / +7.3 |
+| 540 in 1080 | 4K | 8 | +2.5 / +2.7 | +7.4 / +7.2 |
+| 720 in 1080 | 4K | 8 | +1.3 / +1.1 | +5.5 / +5.6 |
+| 360 in 1080 | 5K, quality 19 | 4 | - | +9.5 / +10.1 |
+| real 1080 and 720 taken for less | 5K | 6 | +4.8 / +3.5 | - |
+
+No clip came out worse, the real ones included (lowest +2.4 / +0.0). The table before this one was measured with the
+console's restore; without it the stated heights of 4K files gain 1.6 to 2.7 more ("Two passes").
+
+The exact fit is wrong now and then on compressed files below 4K (a 1080-line one from 540 taken for 900,
+three 720-line ones for 648). It comes before the estimate, which then has no effect.
+
+HDR10, two captures, PSNR of the PQ codes: +0.4 dB for 540 lines stated as 720; a sharp 720-line
+enlargement stated as 720 gives -0.7 dB, its edges come out steeper than in the source.
+
+### Time
+
+RTX 5070 Ti, median GPU time per frame of the SR stage, 3840x2160 to 3840x2160, one program on the
+card, two runs within 0.05 ms:
+
+| setting | ms |
+|---|---|
+| stated 720 | 3.2 |
+| stated 1080 | 5.2 |
+| estimated 1080, probes included | 5.4 |
+| left as it is, probes included | 0.2-0.3, peak 1.1 |
+| plain 1:1 RTX Video SR | 14.7-15.5 |
+
+These are with the console's restore, about 1 ms of it at 4K.
+
+| a 1080-line file | plain RTX Video SR | 540 lines | 360 lines |
+|---|---|---|---|
+| to 4K | 3.8 | 1.4 | 4.6-4.9, two passes |
+| to 5K | 4.2 | 6.0, two passes | 5.1, two passes |
+| to 5K at quality 19 | 6.1 | 8.0-8.6, two passes | 7.3-7.5, two passes |
+
+4K output, other shapes, at 720 / 900 / 1080 / 1440: 3840x1606 1.8 / 3.1 / 3.7 / 5.5 ms, 4096x2160
+2.7 / 3.9 / 5.0 / 9.5 ms. At 540: 4.2 ms (two passes) and 1.6 ms.
+
+### At the real size (2026-12-28)
+
+VMAF overstates what the eye gets. Looked at 1:1 on a 4K output and in a window:
+
+- Heavily compressed film, 360 lines enlarged to 1080: file, plain SR and the restored picture look
+  nearly the same, in spite of +8 to +11 VMAF.
+- Drawn film at an ordinary bitrate, 360 lines enlarged to 1080: outlines are thinner and cleaner, painted
+  backgrounds crisper. Stated 360 lines shows more than the estimate. In dark, heavily compressed
+  areas stated 360 also draws fine dark strokes hardly present in the file.
+- Estimates for six drawn clips of 165 frames, all truly 360: 540, 540, 450, 450, 450, and one undecided.
+
+Not checked: two passes to 8K; HDR10 in two passes only for running, not for its picture; real 4K game
+recordings (no openly licensed one at hand; rendered films stand in), interlaced 4K, HLG files.
+
 ## Open points
 
 - Dynamic-resolution games change their render height from scene to scene; the

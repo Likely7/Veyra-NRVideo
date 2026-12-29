@@ -12167,6 +12167,21 @@
    "pl": "Nie obejmuje czasu generowania klatek wewnątrz XeSS SDK"
   },
   {
+   "zh": "不处理",
+   "src": "qml/SrStageEditor.qml",
+   "zh-TW": "不處理",
+   "en": "Leave as is",
+   "ja": "処理しない",
+   "ko": "처리 안 함",
+   "es": "Sin cambios",
+   "fr": "Ne pas traiter",
+   "de": "Unverändert lassen",
+   "pt-BR": "Não processar",
+   "ru": "Не обрабатывать",
+   "tr": "Olduğu gibi bırak",
+   "pl": "Bez zmian"
+  },
+  {
    "zh": "不撕裂，也不等待垂直同步（延迟最低）",
    "src": "src/engine/VideoPresenter.cpp",
    "zh-TW": "不撕裂，也不等待垂直同步（延遲最低）",
@@ -15075,6 +15090,36 @@
    "ru": "Транспортный движок",
    "tr": "Aktarım motoru",
    "pl": "Silnik transportu"
+  },
+  {
+   "zh": "估计是从约 %1p 放大来的，还原到 %2x%3 后超分",
+   "src": "src/ui/bridge/Status.cpp",
+   "zh-TW": "估計是從約 %1p 放大來的，還原到 %2x%3 後超解析",
+   "en": "Looks upscaled from about %1p; reduced to %2x%3 before SR",
+   "ja": "約 %1p から拡大された映像と推定。%2x%3 に戻してから超解像します",
+   "ko": "약 %1p에서 확대된 것으로 추정했습니다. %2x%3로 되돌린 뒤 초해상도를 적용합니다",
+   "es": "Parece ampliado desde unos %1p; se reduce a %2x%3 antes de la SR",
+   "fr": "Semble agrandi depuis environ %1p ; réduit à %2x%3 avant la SR",
+   "de": "Vermutlich aus etwa %1p vergrößert; vor der SR auf %2x%3 verkleinert",
+   "pt-BR": "Parece ampliado de cerca de %1p; reduzido a %2x%3 antes da SR",
+   "ru": "Похоже, увеличено примерно из %1p; перед SR уменьшается до %2x%3",
+   "tr": "Yaklaşık %1p'den büyütülmüş görünüyor; SR'den önce %2x%3 boyutuna indirilir",
+   "pl": "Wygląda na powiększony z ok. %1p; przed SR zmniejszono do %2x%3"
+  },
+  {
+   "zh": "估计是从约 %1p 放大来的，还原到 %2x%3，再分两次超分",
+   "src": "src/ui/bridge/Status.cpp",
+   "zh-TW": "估計是從約 %1p 放大來的，還原到 %2x%3，再分兩次超解析",
+   "en": "Looks upscaled from about %1p; reduced to %2x%3, then SR in two passes",
+   "ja": "約 %1p から拡大された映像と推定。%2x%3 に戻し、2 回に分けて超解像します",
+   "ko": "약 %1p에서 확대된 것으로 추정했습니다. %2x%3로 되돌린 뒤 초해상도를 두 번에 나눠 적용합니다",
+   "es": "Parece ampliado desde unos %1p; se reduce a %2x%3 y la SR se aplica en dos pasadas",
+   "fr": "Semble agrandi depuis environ %1p ; réduit à %2x%3, puis SR en deux passes",
+   "de": "Vermutlich aus etwa %1p vergrößert; auf %2x%3 verkleinert, dann SR in zwei Durchgängen",
+   "pt-BR": "Parece ampliado de cerca de %1p; reduzido a %2x%3, depois SR em duas passagens",
+   "ru": "Похоже, увеличено примерно из %1p; уменьшается до %2x%3, затем SR в два прохода",
+   "tr": "Yaklaşık %1p'den büyütülmüş görünüyor; %2x%3 boyutuna indirilir, sonra SR iki geçişte uygulanır",
+   "pl": "Wygląda na powiększony z ok. %1p; zmniejszono do %2x%3, potem SR w dwóch przebiegach"
   },
   {
    "zh": "位流优先",
@@ -22142,6 +22187,21 @@
    "ru": "Очистите этот список; файл не удаляется.",
    "tr": "Yalnızca bu listeyi temizler; hiçbir dosya silinmez.",
    "pl": "Czyści tylko tę listę; żaden plik nie zostanie usunięty."
+  },
+  {
+   "zh": "只用于视频文件；当前是采集画面。",
+   "src": "qml/SrStageEditor.qml",
+   "zh-TW": "只用於影片檔案；目前是擷取畫面。",
+   "en": "For video files only; the current source is a capture.",
+   "ja": "動画ファイル専用です。現在のソースはキャプチャ映像です。",
+   "ko": "동영상 파일에만 사용됩니다. 현재 소스는 캡처 화면입니다.",
+   "es": "Solo para archivos de vídeo; la fuente actual es una captura.",
+   "fr": "Uniquement pour les fichiers vidéo ; la source actuelle est une capture.",
+   "de": "Nur für Videodateien; die aktuelle Quelle ist eine Aufnahme.",
+   "pt-BR": "Somente para arquivos de vídeo; a fonte atual é uma captura.",
+   "ru": "Только для видеофайлов; сейчас источник — захват.",
+   "tr": "Yalnızca video dosyaları için; geçerli kaynak bir yakalama.",
+   "pl": "Tylko dla plików wideo; bieżące źródło to przechwytywanie."
   },
   {
    "zh": "只用软件内补帧（VFG / DLSS / XeSS）时：请到 NVIDIA App 关闭 Smooth Motion，避免双重插帧卡顿。",
@@ -38390,6 +38450,21 @@
    "pl": "Kontynuowano obniżanie: ten komputer nie może uruchomić tej konfiguracji w pełni; zakończono wcześniej"
   },
   {
+   "zh": "指定的 %1p 不适用：须明显低于片源的分辨率。",
+   "src": "src/ui/bridge/Status.cpp",
+   "zh-TW": "指定的 %1p 不適用：須明顯低於片源的解析度。",
+   "en": "%1p does not apply: it must be clearly below the resolution of the source.",
+   "ja": "指定した %1p は使えません。ソースの解像度より明らかに低い必要があります。",
+   "ko": "지정한 %1p는 적용할 수 없습니다. 소스 해상도보다 확실히 낮아야 합니다.",
+   "es": "%1p no es aplicable: debe ser claramente menor que la resolución de la fuente.",
+   "fr": "%1p ne convient pas : la valeur doit être nettement inférieure à la résolution de la source.",
+   "de": "%1p ist nicht anwendbar: Der Wert muss deutlich unter der Auflösung der Quelle liegen.",
+   "pt-BR": "%1p não se aplica: precisa ser claramente menor que a resolução da fonte.",
+   "ru": "%1p не подходит: значение должно быть заметно ниже разрешения источника.",
+   "tr": "%1p uygulanamaz: kaynağın çözünürlüğünden belirgin şekilde düşük olmalıdır.",
+   "pl": "%1p nie pasuje: wartość musi być wyraźnie niższa niż rozdzielczość źródła."
+  },
+  {
    "zh": "指定路径…",
    "src": "qml/SettingsPage.qml",
    "zh-TW": "指定路徑…",
@@ -38613,6 +38688,36 @@
    "ru": "Следуйте инструкции, чтобы получить Account ID через официальный вход Sony, затем введите его в окне трансляции PS5 для сопряжения. Никогда не передавайте NPSSO сторонним сайтам.",
    "tr": "Hesap Kimliğinizi Sony'nin kendi oturum açma sayfası üzerinden almak için kılavuzu izleyin, sonra eşleştirmek için PS5 yayın penceresine girin. NPSSO'nuzu asla üçüncü taraf bir siteye vermeyin.",
    "pl": "Postępuj zgodnie z przewodnikiem, aby uzyskać identyfikator konta przez logowanie Sony, a następnie wpisz go w oknie transmisji PS5, aby sparować. Nigdy nie podawaj swojego NPSSO na stronach firm trzecich."
+  },
+  {
+   "zh": "按指定的 %1p 还原到 %2x%3 后超分",
+   "src": "src/ui/bridge/Status.cpp",
+   "zh-TW": "依指定的 %1p 還原到 %2x%3 後超解析",
+   "en": "Set to %1p: reduced to %2x%3 before SR",
+   "ja": "指定した %1p に合わせ、%2x%3 に戻してから超解像します",
+   "ko": "지정한 %1p에 맞춰 %2x%3로 되돌린 뒤 초해상도를 적용합니다",
+   "es": "Fijado en %1p: se reduce a %2x%3 antes de la SR",
+   "fr": "Réglé sur %1p : réduit à %2x%3 avant la SR",
+   "de": "Auf %1p festgelegt: vor der SR auf %2x%3 verkleinert",
+   "pt-BR": "Definido como %1p: reduzido a %2x%3 antes da SR",
+   "ru": "Задано %1p: перед SR уменьшается до %2x%3",
+   "tr": "%1p olarak ayarlandı: SR'den önce %2x%3 boyutuna indirilir",
+   "pl": "Ustawiono %1p: przed SR zmniejszono do %2x%3"
+  },
+  {
+   "zh": "按指定的 %1p 还原到 %2x%3，再分两次超分",
+   "src": "src/ui/bridge/Status.cpp",
+   "zh-TW": "依指定的 %1p 還原到 %2x%3，再分兩次超解析",
+   "en": "Set to %1p: reduced to %2x%3, then SR in two passes",
+   "ja": "指定した %1p に合わせて %2x%3 に戻し、2 回に分けて超解像します",
+   "ko": "지정한 %1p에 맞춰 %2x%3로 되돌린 뒤 초해상도를 두 번에 나눠 적용합니다",
+   "es": "Fijado en %1p: se reduce a %2x%3 y la SR se aplica en dos pasadas",
+   "fr": "Réglé sur %1p : réduit à %2x%3, puis SR en deux passes",
+   "de": "Auf %1p festgelegt: auf %2x%3 verkleinert, dann SR in zwei Durchgängen",
+   "pt-BR": "Definido como %1p: reduzido a %2x%3, depois SR em duas passagens",
+   "ru": "Задано %1p: уменьшается до %2x%3, затем SR в два прохода",
+   "tr": "%1p olarak ayarlandı: %2x%3 boyutuna indirilir, sonra SR iki geçişte uygulanır",
+   "pl": "Ustawiono %1p: zmniejszono do %2x%3, potem SR w dwóch przebiegach"
   },
   {
    "zh": "按显示设备记忆",
@@ -44286,6 +44391,21 @@
    "pl": "Limit inteligentnego SR"
   },
   {
+   "zh": "智能超分不支持当前片源：仅限 SDR，以及以 HDR 输出的 HDR10。",
+   "src": "src/ui/bridge/Status.cpp",
+   "zh-TW": "智慧超解析不支援目前片源：僅限 SDR，以及以 HDR 輸出的 HDR10。",
+   "en": "Smart SR does not support this source: only SDR, and HDR10 shown as HDR.",
+   "ja": "スマート超解像はこのソースに対応していません。対応は SDR と、HDR のまま出力する HDR10 のみです。",
+   "ko": "스마트 초해상도는 현재 소스를 지원하지 않습니다. SDR과 HDR로 출력하는 HDR10만 지원합니다.",
+   "es": "La SR inteligente no admite esta fuente: solo SDR y HDR10 mostrado en HDR.",
+   "fr": "La SR intelligente ne prend pas en charge cette source : uniquement SDR, et HDR10 affiché en HDR.",
+   "de": "Die intelligente SR unterstützt diese Quelle nicht: nur SDR sowie HDR10 bei HDR-Ausgabe.",
+   "pt-BR": "A SR inteligente não é compatível com esta fonte: apenas SDR e HDR10 exibido em HDR.",
+   "ru": "Умное SR не поддерживает этот источник: только SDR и HDR10 с выводом в HDR.",
+   "tr": "Akıllı SR bu kaynağı desteklemiyor: yalnızca SDR ve HDR olarak gösterilen HDR10.",
+   "pl": "Inteligentne SR nie obsługuje tego źródła: tylko SDR oraz HDR10 wyświetlane jako HDR."
+  },
+  {
    "zh": "智能超分仅支持 RTX 视频超分（标准、高码率、强锐化）",
    "src": "qml/SrStageEditor.qml",
    "zh-TW": "智慧超解析僅支援 RTX 影片超解析（標準、高位元率、強銳化）",
@@ -45304,6 +45424,21 @@
    "ru": "Некоторые 4K IPTV-каналы передают HLG без указания в потоке. «Вкл.» обрабатывает необъявленные потоки от 10 бит как HLG (если SDR-источник потемнеет — отключите); «Расширенный» также принимает 8-битные перекодировки операторов (с белёсым изображением), но в тенях возможны полосы. После изменения откройте источник заново.",
    "tr": "Bazı 4K IPTV kanalları akışta bildirmeden HLG taşır. \"Açık\", bildirilmemiş 10 bit ve üzeri akışları HLG olarak işler (SDR kaynak koyulaşırsa kapatın); \"Genişletilmiş\" ayrıca operatörlerin 8 bit kod çevrimlerini (soluk görünenler) kabul eder, ancak gölgelerde hafif bantlaşma olabilir. Değişiklikten sonra kaynağı yeniden açın.",
    "pl": "Niektóre kanały IPTV w 4K przesyłają HLG bez jego deklarowania. „Wł.” traktuje niezadeklarowane strumienie 10-bit+ jako HLG (jeśli źródło SDR ciemnieje, wyłącz); „Rozszerzone” akceptuje także 8-bitowe transkodowania nośnika (te wyblakłe), choć cienie mogą lekko ulegać bandingowi. Po zmianie otwórz źródło ponownie."
+  },
+  {
+   "zh": "有些视频是把低分辨率硬放大来的，例如 360p 放大成 1080p。先还原再超分会更清楚。手动指定只用于当前文件。",
+   "src": "qml/SrStageEditor.qml",
+   "zh-TW": "有些影片是把低解析度硬放大來的，例如 360p 放大成 1080p。先還原再超解析會更清楚。手動指定只用於目前檔案。",
+   "en": "Some videos were enlarged from a lower resolution, such as 360p to 1080p. Reducing them back before SR gives a clearer picture. A resolution set by hand applies to the current file only.",
+   "ja": "360p を 1080p に引き伸ばしたような動画があります。元の解像度に戻してから超解像すると鮮明になります。手動の指定は現在のファイルだけに適用されます。",
+   "ko": "360p를 1080p로 늘린 것처럼 낮은 해상도에서 확대된 동영상이 있습니다. 되돌린 뒤 초해상도를 적용하면 더 선명합니다. 직접 지정한 값은 현재 파일에만 적용됩니다.",
+   "es": "Algunos vídeos se ampliaron desde una resolución menor, por ejemplo de 360p a 1080p. Reducirlos de nuevo antes de la SR da una imagen más nítida. La resolución elegida a mano solo vale para el archivo actual.",
+   "fr": "Certaines vidéos ont été agrandies depuis une résolution plus basse, par exemple de 360p à 1080p. Les ramener à cette taille avant la SR donne une image plus nette. Une résolution choisie à la main ne vaut que pour le fichier en cours.",
+   "de": "Manche Videos wurden aus einer niedrigeren Auflösung vergrößert, etwa von 360p auf 1080p. Vor der SR zurückverkleinert werden sie schärfer. Eine von Hand gewählte Auflösung gilt nur für die aktuelle Datei.",
+   "pt-BR": "Alguns vídeos foram ampliados de uma resolução menor, por exemplo de 360p para 1080p. Reduzi-los de volta antes da SR deixa a imagem mais nítida. A resolução escolhida à mão vale só para o arquivo atual.",
+   "ru": "Некоторые видео увеличены из более низкого разрешения, например из 360p в 1080p. Если вернуть его перед SR, картинка чётче. Заданное вручную разрешение действует только для текущего файла.",
+   "tr": "Bazı videolar daha düşük bir çözünürlükten büyütülmüştür, örneğin 360p'den 1080p'ye. SR'den önce geri indirmek daha net görüntü verir. Elle seçilen çözünürlük yalnızca geçerli dosya için kullanılır.",
+   "pl": "Niektóre filmy powiększono z niższej rozdzielczości, np. z 360p do 1080p. Przywrócenie jej przed SR daje wyraźniejszy obraz. Rozdzielczość wybrana ręcznie dotyczy tylko bieżącego pliku."
   },
   {
    "zh": "有可用更新",
@@ -48606,6 +48741,21 @@
    "pl": "Pobieranie modelu i środowiska…"
   },
   {
+   "zh": "正在估计放大前的分辨率…",
+   "src": "src/ui/bridge/Status.cpp",
+   "zh-TW": "正在估計放大前的解析度…",
+   "en": "Estimating the resolution before upscaling…",
+   "ja": "拡大前の解像度を推定しています…",
+   "ko": "확대 전 해상도를 추정하는 중…",
+   "es": "Estimando la resolución antes de ampliar…",
+   "fr": "Estimation de la résolution avant agrandissement…",
+   "de": "Auflösung vor der Vergrößerung wird geschätzt…",
+   "pt-BR": "Estimando a resolução antes da ampliação…",
+   "ru": "Оценка разрешения до увеличения…",
+   "tr": "Büyütmeden önceki çözünürlük tahmin ediliyor…",
+   "pl": "Szacowanie rozdzielczości przed powiększeniem…"
+  },
+  {
    "zh": "正在保存正式文件",
    "src": "src/engine/VideoExportJob.cpp",
    "zh-TW": "正在儲存正式檔案",
@@ -51079,6 +51229,21 @@
    "ru": "Никаких видеоданных получено не было. Обычно брандмауэр или переадресация портов не допускают UDP 47998-48010.",
    "tr": "Video verisi alınmadı. Genellikle güvenlik duvarı ya da bağlantı noktası yönlendirme UDP 47998–48010'a izin vermiyordur.",
    "pl": "Nie odebrano danych wideo. Zwykle zapora sieciowa lub przekierowanie portów nie zezwala na UDP 47998–48010."
+  },
+  {
+   "zh": "没有检测到可还原的渲染分辨率，按原画面处理",
+   "src": "src/ui/bridge/Status.cpp",
+   "zh-TW": "沒有偵測到可還原的渲染解析度，依原畫面處理",
+   "en": "No render resolution found that Smart SR can restore; processed as it is",
+   "ja": "復元できる描画解像度が検出されないため、そのまま処理します",
+   "ko": "복원할 수 있는 렌더링 해상도를 찾지 못해 그대로 처리합니다.",
+   "es": "No se detectó una resolución de render que se pueda restaurar; se procesa tal cual",
+   "fr": "Aucune résolution de rendu restaurable détectée ; l'image est traitée telle quelle",
+   "de": "Keine wiederherstellbare Renderauflösung erkannt; das Bild wird unverändert verarbeitet",
+   "pt-BR": "Nenhuma resolução de renderização restaurável detectada; a imagem é processada como está",
+   "ru": "Не найдено разрешение рендера, которое можно восстановить; обрабатывается как есть",
+   "tr": "Geri yüklenebilecek bir render çözünürlüğü bulunamadı; görüntü olduğu gibi işlenir",
+   "pl": "Nie wykryto rozdzielczości renderowania, którą można odtworzyć; obraz przetwarzany bez zmian"
   },
   {
    "zh": "没有检测到足够的镜头转动。确认手柄已连接、角色能转动视角，也可以手动测死区。",
@@ -53856,21 +54021,6 @@
    "pl": "Aktualnie odczytywane: %1"
   },
   {
-   "zh": "没有检测到可还原的渲染分辨率，按原画面处理",
-   "src": "src/ui/bridge/Status.cpp",
-   "zh-TW": "沒有偵測到可還原的渲染解析度，依原畫面處理",
-   "en": "No render resolution found that Smart SR can restore; processed as it is",
-   "ja": "復元できる描画解像度が検出されないため、そのまま処理します",
-   "ko": "복원할 수 있는 렌더링 해상도를 찾지 못해 그대로 처리합니다.",
-   "es": "No se detectó una resolución de render que se pueda restaurar; se procesa tal cual",
-   "fr": "Aucune résolution de rendu restaurable détectée ; l'image est traitée telle quelle",
-   "de": "Keine wiederherstellbare Renderauflösung erkannt; das Bild wird unverändert verarbeitet",
-   "pt-BR": "Nenhuma resolução de renderização restaurável detectada; a imagem é processada como está",
-   "ru": "Не найдено разрешение рендера, которое можно восстановить; обрабатывается как есть",
-   "tr": "Geri yüklenebilecek bir render çözünürlüğü bulunamadı; görüntü olduğu gibi işlenir",
-   "pl": "Nie wykryto rozdzielczości renderowania, którą można odtworzyć; obraz przetwarzany bez zmian"
-  },
-  {
    "zh": "画面中断，正在请求关键帧恢复…",
    "src": "src/source/RemotePlaySessionSource.cpp",
    "zh-TW": "畫面中斷，正在請求關鍵幀恢復…",
@@ -54004,6 +54154,21 @@
    "ru": "Пресет характера картинки",
    "tr": "Görsel Ton Ön Ayarı",
    "pl": "Preset tonu wizualnego"
+  },
+  {
+   "zh": "画面太小，无法自动估计；可以手动指定放大前的分辨率。",
+   "src": "src/ui/bridge/Status.cpp",
+   "zh-TW": "畫面太小，無法自動估計；可以手動指定放大前的解析度。",
+   "en": "The picture is too small to estimate; the resolution before upscaling can be set by hand.",
+   "ja": "映像が小さすぎて自動推定できません。拡大前の解像度を手動で指定できます。",
+   "ko": "화면이 너무 작아 자동으로 추정할 수 없습니다. 확대 전 해상도를 직접 지정할 수 있습니다.",
+   "es": "La imagen es demasiado pequeña para estimarla; la resolución antes de ampliar se puede indicar a mano.",
+   "fr": "L'image est trop petite pour être estimée ; la résolution avant agrandissement peut être indiquée à la main.",
+   "de": "Das Bild ist zu klein für eine Schätzung; die Auflösung vor der Vergrößerung lässt sich von Hand wählen.",
+   "pt-BR": "A imagem é pequena demais para estimar; a resolução antes da ampliação pode ser indicada à mão.",
+   "ru": "Картинка слишком мала для оценки; разрешение до увеличения можно задать вручную.",
+   "tr": "Görüntü tahmin için çok küçük; büyütmeden önceki çözünürlük elle belirtilebilir.",
+   "pl": "Obraz jest za mały, by go oszacować; rozdzielczość przed powiększeniem można ustawić ręcznie."
   },
   {
    "zh": "画面对比 · 补帧暂停",
@@ -55354,6 +55519,21 @@
    "ru": "Ищите 4K60 NV12, 1440p60 HDR или 4K30 HDR. Примеры из поста",
    "tr": "4K60 NV12, 1440p60 HDR ya da 4K30 HDR arayın. Gönderiden örnekler",
    "pl": "Szukaj 4K60 NV12, 1440p60 HDR lub 4K30 HDR. Przykłady z wpisu"
+  },
+  {
+   "zh": "看不出是放大来的，按原画面处理；偏糊时可以手动指定。",
+   "src": "src/ui/bridge/Status.cpp",
+   "zh-TW": "看不出是放大來的，依原畫面處理；偏糊時可以手動指定。",
+   "en": "No sign of upscaling found, so it is processed as it is. If it looks soft, set the resolution by hand.",
+   "ja": "拡大された映像とは判断できないため、そのまま処理します。ぼやけて見える場合は手動で指定できます。",
+   "ko": "확대된 영상으로 볼 수 없어 그대로 처리합니다. 흐릿하면 직접 지정할 수 있습니다.",
+   "es": "No se aprecia que esté ampliado; se procesa tal cual. Si se ve borroso, indica la resolución a mano.",
+   "fr": "Aucun signe d'agrandissement ; l'image est traitée telle quelle. Si elle paraît floue, indiquez la résolution à la main.",
+   "de": "Keine Vergrößerung erkennbar; das Bild wird unverändert verarbeitet. Wirkt es weich, die Auflösung von Hand angeben.",
+   "pt-BR": "Nenhum sinal de ampliação; processado como está. Se parecer borrado, indique a resolução à mão.",
+   "ru": "Признаков увеличения не найдено; обрабатывается как есть. Если картинка мутная, укажите разрешение вручную.",
+   "tr": "Büyütme izi görülmüyor; görüntü olduğu gibi işlenir. Bulanıksa çözünürlüğü elle belirtin.",
+   "pl": "Nie widać śladów powiększenia; obraz przetwarzany bez zmian. Jeśli jest nieostry, podaj rozdzielczość ręcznie."
   },
   {
    "zh": "真实上屏 1% low 偏低",
@@ -59376,6 +59556,21 @@
    "pl": "Automatyczne oszacowanie: dotyczy wejścia na żywo z karty przechwytującej / PS5"
   },
   {
+   "zh": "自动估计",
+   "src": "qml/SrStageEditor.qml",
+   "zh-TW": "自動估計",
+   "en": "Estimate",
+   "ja": "自動推定",
+   "ko": "자동 추정",
+   "es": "Estimar automáticamente",
+   "fr": "Estimation automatique",
+   "de": "Automatisch schätzen",
+   "pt-BR": "Estimar automaticamente",
+   "ru": "Оценивать автоматически",
+   "tr": "Otomatik tahmin",
+   "pl": "Szacuj automatycznie"
+  },
+  {
    "zh": "自动去除",
    "src": "src/ui/bridge/Chain.cpp",
    "zh-TW": "自動去除",
@@ -59646,19 +59841,19 @@
    "pl": "Automatyczne wykrywanie liczby klatek"
   },
   {
-   "zh": "自动识别游戏机放大前的渲染分辨率，还原后再超分。",
+   "zh": "自动识别游戏机画面或视频文件放大前的分辨率，还原后再超分。",
    "src": "qml/SrStageEditor.qml",
-   "zh-TW": "自動辨識遊戲機放大前的渲染解析度，還原後再超解析。",
-   "en": "Finds the resolution the console rendered at before upscaling, restores it, then applies SR.",
-   "ja": "ゲーム機が拡大する前のレンダリング解像度を自動で検出し、元に戻してから超解像します。",
-   "ko": "게임기가 확대하기 전의 렌더링 해상도를 자동으로 감지해 되돌린 뒤 초해상도를 적용합니다.",
-   "es": "Detecta la resolución a la que renderizó la consola antes de ampliar, la restaura y luego aplica la SR.",
-   "fr": "Détecte la résolution de rendu de la console avant agrandissement, la restitue, puis applique la SR.",
-   "de": "Erkennt die Renderauflösung der Konsole vor dem Hochskalieren, stellt sie wieder her und wendet dann SR an.",
-   "pt-BR": "Detecta a resolução em que o console renderizou antes de ampliar, restaura-a e depois aplica a SR.",
-   "ru": "Определяет разрешение рендеринга консоли до масштабирования, восстанавливает его и затем применяет SR.",
-   "tr": "Konsolun ölçeklemeden önceki işleme çözünürlüğünü algılar, geri yükler ve ardından SR uygular.",
-   "pl": "Wykrywa rozdzielczość, w której konsola renderowała obraz przed skalowaniem, przywraca ją, a następnie stosuje SR."
+   "zh-TW": "自動辨識遊戲機畫面或影片檔放大前的解析度，還原後再超解析。",
+   "en": "Finds the resolution a console picture or a video file had before it was upscaled, restores it, then applies SR.",
+   "ja": "ゲーム機の映像や動画ファイルの拡大前の解像度を自動で検出し、元に戻してから超解像します。",
+   "ko": "게임기 화면이나 비디오 파일이 확대되기 전의 해상도를 자동으로 감지해 되돌린 뒤 초해상도를 적용합니다.",
+   "es": "Detecta la resolución que tenía la imagen de la consola o el archivo de vídeo antes de ampliarse, la restaura y luego aplica la SR.",
+   "fr": "Détecte la résolution qu'avait l'image de la console ou le fichier vidéo avant agrandissement, la restitue, puis applique la SR.",
+   "de": "Erkennt die Auflösung, die das Konsolenbild oder die Videodatei vor dem Hochskalieren hatte, stellt sie wieder her und wendet dann SR an.",
+   "pt-BR": "Detecta a resolução que a imagem do console ou o arquivo de vídeo tinha antes de ser ampliado, restaura-a e depois aplica a SR.",
+   "ru": "Определяет разрешение, которое изображение консоли или видеофайл имели до увеличения, восстанавливает его и затем применяет SR.",
+   "tr": "Konsol görüntüsünün veya video dosyasının büyütülmeden önceki çözünürlüğünü algılar, geri yükler ve ardından SR uygular.",
+   "pl": "Wykrywa rozdzielczość, jaką obraz z konsoli lub plik wideo miał przed powiększeniem, przywraca ją, a następnie stosuje SR."
   },
   {
    "zh": "自动识别画面中持续静止的文字和边缘。",
@@ -62631,6 +62826,21 @@
    "pl": "Wznów pozycję wideo lub ponownie otwórz ostatnie urządzenie przechwytujące i ustawienia"
   },
   {
+   "zh": "视频放大前的分辨率",
+   "src": "qml/SrStageEditor.qml",
+   "zh-TW": "影片放大前的解析度",
+   "en": "Resolution before upscaling",
+   "ja": "拡大前の解像度",
+   "ko": "확대 전 해상도",
+   "es": "Resolución antes de ampliar",
+   "fr": "Résolution avant agrandissement",
+   "de": "Auflösung vor der Vergrößerung",
+   "pt-BR": "Resolução antes da ampliação",
+   "ru": "Разрешение до увеличения",
+   "tr": "Büyütmeden önceki çözünürlük",
+   "pl": "Rozdzielczość przed powiększeniem"
+  },
+  {
    "zh": "视频文件 (*.mp4 *.mkv *.mov *.avi *.webm *.ts *.m2ts);;所有文件 (*)",
    "src": "src/ui/bridge/Chain.cpp",
    "zh-TW": "影片檔案 (*.mp4 *.mkv *.mov *.avi *.webm *.ts *.m2ts);;所有檔案 (*)",
@@ -64686,6 +64896,21 @@
    "pl": "Najpierw dokończ parowanie i wpisz prawidłowy adres hosta."
   },
   {
+   "zh": "请先打开视频文件，再指定它放大前的分辨率。",
+   "src": "src/ui/bridge/Enhancement.cpp",
+   "zh-TW": "請先開啟影片檔案，再指定它放大前的解析度。",
+   "en": "Open a video file first, then set its resolution before upscaling.",
+   "ja": "先に動画ファイルを開いてから、拡大前の解像度を指定してください。",
+   "ko": "먼저 동영상 파일을 연 다음 확대 전 해상도를 지정하세요.",
+   "es": "Abre primero un archivo de vídeo y luego indica su resolución antes de ampliar.",
+   "fr": "Ouvrez d'abord un fichier vidéo, puis indiquez sa résolution avant agrandissement.",
+   "de": "Öffnen Sie zuerst eine Videodatei und wählen Sie dann ihre Auflösung vor der Vergrößerung.",
+   "pt-BR": "Abra primeiro um arquivo de vídeo e depois indique a resolução antes da ampliação.",
+   "ru": "Сначала откройте видеофайл, затем укажите его разрешение до увеличения.",
+   "tr": "Önce bir video dosyası açın, sonra büyütmeden önceki çözünürlüğünü belirtin.",
+   "pl": "Najpierw otwórz plik wideo, a potem podaj jego rozdzielczość przed powiększeniem."
+  },
+  {
    "zh": "请先打开视频，再在画面上绘制保护区域",
    "src": "src/ui/bridge/View.cpp",
    "zh-TW": "請先開啟影片，再在畫面上繪制保護區域",
@@ -66349,21 +66574,6 @@
    "ru": "Перед SR стоит NR, шумоподавление, сглаживание или ретушь, поэтому умное SR не работает. Отключите это или переместите после SR.",
    "tr": "SR'den önce NR, gürültü azaltma, kenar yumuşatma ya da güzelleştirme var, bu yüzden Akıllı SR çalışmıyor. Kapatın ya da SR'den sonraya taşıyın.",
    "pl": "Przed SR działa NR, odszumianie, antyaliasing lub upiększanie, więc inteligentne SR nie działa. Wyłącz ten etap lub przenieś go za SR."
-  },
-  {
-   "zh": "智能超分不支持当前片源：仅限 SDR，以及以 HDR 输出的 HDR10。",
-   "src": "src/ui/bridge/Status.cpp",
-   "zh-TW": "智慧超解析不支援目前片源：僅限 SDR，以及以 HDR 輸出的 HDR10。",
-   "en": "Smart SR does not support this source: only SDR, and HDR10 shown as HDR.",
-   "ja": "スマート超解像はこのソースに対応していません。対応は SDR と、HDR のまま出力する HDR10 のみです。",
-   "ko": "스마트 초해상도는 현재 소스를 지원하지 않습니다. SDR과 HDR로 출력하는 HDR10만 지원합니다.",
-   "es": "La SR inteligente no admite esta fuente: solo SDR y HDR10 mostrado en HDR.",
-   "fr": "La SR intelligente ne prend pas en charge cette source : uniquement SDR, et HDR10 affiché en HDR.",
-   "de": "Die intelligente SR unterstützt diese Quelle nicht: nur SDR sowie HDR10 bei HDR-Ausgabe.",
-   "pt-BR": "A SR inteligente não é compatível com esta fonte: apenas SDR e HDR10 exibido em HDR.",
-   "ru": "Умное SR не поддерживает этот источник: только SDR и HDR10 с выводом в HDR.",
-   "tr": "Akıllı SR bu kaynağı desteklemiyor: yalnızca SDR ve HDR olarak gösterilen HDR10.",
-   "pl": "Inteligentne SR nie obsługuje tego źródła: tylko SDR oraz HDR10 wyświetlane jako HDR."
   },
   {
    "zh": "超分后缩回未生效：超分须先放大画面，且缩回尺寸要小于超分结果。",

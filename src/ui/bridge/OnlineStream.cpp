@@ -1352,6 +1352,8 @@ bool QmlPlayerBridge::openResolvedOnlineStream(
 
     i.openingSource = true;
     i.openingSessionId = 0;
+    // Another quality of the same page, or a retry, keeps the resolution stated for it.
+    const bool samePage = i.liveKind == QLatin1String("url") && i.sourceLabel == wideOf(canonicalPage);
     // Keep canonical source page URL (never ephemeral signed CDN URL) for Recent history & Replay!
     i.sourceLabel = wideOf(canonicalPage);
     i.liveKind = QStringLiteral("url");
@@ -1365,6 +1367,7 @@ bool QmlPlayerBridge::openResolvedOnlineStream(
         emit navigate(QStringLiteral("pro"));
     if (i.preOpen) i.preOpen();
 
+    if (!samePage && i.selectSmartSrFile({})) emit settingsChanged();
     auto options = i.options;
     options.softwareDecode = i.prefString("decode") == QLatin1String("software");
     options.hardwareDecodeOnly = i.prefString("decode") == QLatin1String("hardware");

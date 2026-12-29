@@ -1,5 +1,6 @@
 #pragma once
 #include "veyra/pipeline/FramePacket.h"
+#include "veyra/pipeline/SmartSrFile.h"
 #include "veyra/engine/PresentTearingDetector.h"
 #include <windows.h>
 #include <atomic>
@@ -117,6 +118,12 @@ struct PlayerSnapshot {
     bool smartSrActive=false,smartSrSettled=false,smartSrBlocked=false;
     uint32_t smartSrWidth=0,smartSrHeight=0;
     uint32_t smartSrAboveLimit=0;  // the render height found above EnhancementSettings::smartSrLimit
+    // Where that extent comes from; for a video file what its detail told and the named height
+    // that was stated or estimated (pipeline/SmartSrFile.h).
+    pipeline::SmartSrOrigin smartSrOrigin=pipeline::SmartSrOrigin::None;
+    pipeline::SmartSrFileState smartSrFileState=pipeline::SmartSrFileState::None;
+    uint32_t smartSrFileHeight=0;
+    bool smartSrTwice=false;  // enlarged in two passes
     std::wstring nrAutoStatus;
     // NR inference reuse: whether the preview graph runs it, whether Auto
     // chooses the level, the level (0 infers every frame, 1/2/3 reuse one
