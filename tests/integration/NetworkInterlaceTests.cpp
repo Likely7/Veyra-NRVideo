@@ -459,6 +459,104 @@ int gpuMotionFollows(){
     av_buffer_unref(&hardware);
     return passed?0:1;
 }
+// Broadcasts whose colour lines sit higher than usual, because every second one was dropped: found out from
+// the picture, and the colour ends up where it belongs. With the usual lines nothing may change, not even
+// where all of the colour is one picture line too low, which looks much alike.
+int gpuChromaRowsFound(){
+    gfx::D3D12DeviceContext device;gfx::CommandSlotRing readback;AVBufferRef* hardware=nullptr;
+    if(!openGpu(device,readback,hardware))return 3;
+    const auto release=[](AVFrame* f){av_frame_free(&f);};
+    using Frame=std::unique_ptr<AVFrame,decltype(release)>;
+    constexpr int width=256,height=136,pictures=10,settled=8;   // fields until the evidence counts
+    enum class Rows { Usual,HalfLow,Low,Dropped };
+    bool passed=true;
+    for(const bool tenBit:{false,true})for(const bool topFirst:{true,false})for(const Rows rows:{Rows::Usual,Rows::HalfLow,Rows::Low,Rows::Dropped})for(const int step:{0,2})
+            for(const auto method:{media::GpuDeinterlace::Bwdif,media::GpuDeinterlace::Motion}){
+        const int bytes=tenBit?2:1,top=tenBit?1023:255;
+        // Wavy stripes that move sideways, at any height of the picture.
+        const auto sample=[&](int moment,int component,int x,double row){
+            const double wave=std::sin(row*(rows==Rows::HalfLow?.8:.35)+2*std::sin(((component?2*x:x)-step*moment)*.06));
+            return top*(.5+(component==0?.3:component==1?.2:-.15)*wave);
+        };
+        const auto usualRow=[](int component,int y){return component?2*y+.5:double(y);};
+        const bool dropped=rows==Rows::Dropped;
+        const auto sourceRow=[&](int component,int y){return !component||rows==Rows::Usual?usualRow(component,y):dropped?double(2*y-(y&1)):rows==Rows::Low?2*y-.5:2.*y;};
+        AVBufferRef* pool=av_hwframe_ctx_alloc(hardware);
+        auto* poolContext=pool?reinterpret_cast<AVHWFramesContext*>(pool->data):nullptr;
+        if(!poolContext)return 3;
+        poolContext->format=AV_PIX_FMT_D3D12;poolContext->sw_format=tenBit?AV_PIX_FMT_P010:AV_PIX_FMT_NV12;
+        poolContext->width=width;poolContext->height=height;
+        bool ok=av_hwframe_ctx_init(pool)>=0;
+        std::vector<Frame> inputs,results;
+        // flat: brightness without any detail, which tells nothing about the colour lines.
+        const auto add=[&](int n,bool flat){
+            Frame packed(av_frame_alloc(),release),uploaded(av_frame_alloc(),release);
+            packed->format=poolContext->sw_format;packed->width=width;packed->height=height;
+            ok=av_frame_get_buffer(packed.get(),32)>=0;
+            for(int component=0;ok&&component<3;++component)for(int y=0;y<(component?height/2:height);++y)for(int x=0;x<(component?width/2:width);++x){
+                const int value=flat&&!component?top/2:int(std::lround(sample(2*n+((y&1)==(topFirst?1:0)),component,x,sourceRow(component,y))));
+                auto* to=component?packed->data[1]+ptrdiff_t(y)*packed->linesize[1]+(2*x+component-1)*bytes
+                                  :packed->data[0]+ptrdiff_t(y)*packed->linesize[0]+x*bytes;
+                if(bytes==2){to[0]=uint8_t(value<<6);to[1]=uint8_t(value>>2);}else *to=uint8_t(value);
+            }
+            ok=ok&&av_hwframe_get_buffer(pool,uploaded.get(),0)>=0&&av_hwframe_transfer_data(uploaded.get(),packed.get(),0)>=0;
+            uploaded->pts=3600*n;uploaded->duration=3600;
+            uploaded->flags=AV_FRAME_FLAG_INTERLACED|(topFirst?AV_FRAME_FLAG_TOP_FIELD_FIRST:0);
+            inputs.push_back(std::move(uploaded));
+        };
+        for(int n=0;ok&&n<pictures;++n)add(n,false);
+        Microsoft::WRL::ComPtr<ID3D12InfoQueue> messages;
+        if(SUCCEEDED(device.device()->QueryInterface(IID_PPV_ARGS(&messages))))messages->ClearStoredMessages();
+        media::FFmpegDeinterlacer filter;
+        ok=ok&&filter.open(inputs[0].get(),nullptr,1,90000,25,1,{},method)&&
+            filter.path()==(method==media::GpuDeinterlace::Motion?"d3d12-motion":"d3d12-bwdif");
+        const auto collect=[&]{const AVFrame* output=nullptr;while(filter.receive(&output)>=0)results.emplace_back(av_frame_clone(output),release);};
+        for(int n=0;ok&&n<=pictures;++n){ok=filter.push(n<pictures?inputs[n].get():nullptr)>=0;collect();}
+        ok=ok&&results.size()==2*pictures;
+        double error=0,filled=0,unmoved=0;unsigned samples=0,keptSamples=0,changedLines=0;   // error: of the kept lines
+        for(int moment=0;ok&&moment<2*pictures;++moment){
+            std::vector<uint8_t> pixels;
+            ok=readGpuPlane(device,readback,results[moment].get(),1,pixels);
+            for(int y=0;ok&&y<height/2;++y)for(int x=0;x<width/2;++x)for(int component=1;component<3;++component){
+                const auto* at=pixels.data()+(size_t(y)*width+size_t(2*x)+component-1)*bytes;
+                const int got=bytes==2?(at[0]|at[1]<<8)>>6:*at;
+                const double want=sample(moment,component,x,usualRow(1,y)),source=sample(moment,component,x,sourceRow(1,y));
+                const bool kept=(y&1)==((moment&1)==0?(topFirst?0:1):(topFirst?1:0));
+                if(!dropped&&kept)changedLines+=got!=int(std::lround(source));
+                if(kept&&rows!=Rows::Dropped)continue;
+                if(moment<settled||moment>=2*pictures-2||x<16||x>=width/2-16||y<4||y>=height/2-4)continue;
+                auto& sum=kept?error:filled;
+                sum+=std::pow((got-(dropped?want:source))*255/top,2);unmoved+=std::pow((source-want)*255/top,2);++(kept?keptSamples:samples);
+            }
+        }
+        error=std::sqrt(error/std::max(keptSamples,1u));filled=std::sqrt(filled/std::max(samples,1u));unmoved=std::sqrt(unmoved/std::max(samples+keptSamples,1u));
+        std::cout<<"GPU CHROMA ROWS "<<(tenBit?"P010":"NV12")<<(topFirst?" top":" bottom")<<" first, "<<(dropped?"dropped":rows==Rows::Low?"low":rows==Rows::HalfLow?"half low":"usual")<<", step "<<step<<", "<<filter.path()
+                 <<": outputs="<<results.size()<<" error="<<error<<" filled="<<filled<<" unmoved="<<unmoved<<" changedLines="<<changedLines<<" ok="<<ok<<'\n';
+        passed=passed&&ok&&!changedLines&&(!dropped||(error<.35*unmoved&&filled<.35*unmoved))&&!gpuValidationErrors(device.device());
+        // A seek keeps what was found, even if the picture shows nothing of it for now. Another stream starts anew.
+        if(dropped&&!step)for(const bool streamEnds:{false,true}){
+            results.clear();filter.close(streamEnds);inputs.clear();
+            for(int n=0;ok&&n<3;++n)add(n,true);
+            if(messages)messages->ClearStoredMessages();     // FFmpeg's upload has some of its own
+            ok=ok&&filter.open(inputs[0].get(),nullptr,1,90000,25,1,{},method);
+            for(int n=0;ok&&n<=3;++n){ok=filter.push(n<3?inputs[n].get():nullptr)>=0;collect();}
+            std::vector<uint8_t> pixels;
+            ok=ok&&results.size()==6&&readGpuPlane(device,readback,results[2].get(),1,pixels);
+            double toUsual=0,toSource=0;
+            for(int y=topFirst?4:5;ok&&y<height/2-4;y+=2)for(int x=16;x<width/2-16;++x){
+                const auto* at=pixels.data()+(size_t(y)*width+size_t(2*x))*bytes;
+                const int got=bytes==2?(at[0]|at[1]<<8)>>6:*at;
+                toUsual+=std::pow(got-sample(2,1,x,usualRow(1,y)),2);toSource+=std::pow(got-sample(2,1,x,sourceRow(1,y)),2);
+            }
+            std::cout<<"GPU CHROMA ROWS after "<<(streamEnds?"another stream":"a seek")<<": toUsual="<<toUsual<<" toSource="<<toSource<<" ok="<<ok<<'\n';
+            passed=passed&&ok&&(streamEnds?toSource<.05*toUsual:toUsual<.05*toSource)&&!gpuValidationErrors(device.device());
+        }
+        results.clear();filter.close();inputs.clear();
+        av_buffer_unref(&pool);
+    }
+    av_buffer_unref(&hardware);
+    return passed?0:1;
+}
 int enginePlayback(const wchar_t* path,const wchar_t* directory,const wchar_t* effects){
     CoInitializeEx(nullptr,COINIT_MULTITHREADED);
     const std::filesystem::path out=directory;std::filesystem::create_directories(out);
@@ -492,6 +590,7 @@ int enginePlayback(const wchar_t* path,const wchar_t* directory,const wchar_t* e
 int wmain(int argc,wchar_t** argv){
     if(argc==2&&std::wstring_view(argv[1])==L"--gpu-bwdif")return gpuBwdifMatchesSoftware();
     if(argc==2&&std::wstring_view(argv[1])==L"--gpu-motion")return gpuMotionFollows();
+    if(argc==2&&std::wstring_view(argv[1])==L"--gpu-chroma-rows")return gpuChromaRowsFound();
     if(argc==2&&std::wstring_view(argv[1])==L"--field-duration"){
         media::FFmpegDeinterlacer filter;
         AVFrame* input=av_frame_alloc();

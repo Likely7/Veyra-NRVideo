@@ -601,6 +601,13 @@ foreach(motion_name Split Change Scene Search Refine Spread Moments Decide Agree
   list(APPEND VEYRA_DEINTERLACE_MOTION_SHADERS veyra_shader_deinterlace_motion_${motion_pass})
   math(EXPR motion_pass "${motion_pass}+1")
 endforeach()
+set(VEYRA_DEINTERLACE_ROWS_SHADERS)
+set(rows_pass 0)
+foreach(rows_name Measure Decide Place)
+  veyra_add_compute_shader_variant(veyra_shader_deinterlace_rows_${rows_pass} DeinterlaceChromaRows DeinterlaceChromaRows${rows_name} ROWS_PASS=${rows_pass})
+  list(APPEND VEYRA_DEINTERLACE_ROWS_SHADERS veyra_shader_deinterlace_rows_${rows_pass})
+  math(EXPR rows_pass "${rows_pass}+1")
+endforeach()
 
 # ---------------------------------------------------------------------------
 # veyra_parity: RenoDX-equivalent codec reference (CPU golden + shaders later).
@@ -935,11 +942,12 @@ if(VEYRA_FFMPEG_ROOT AND EXISTS "${VEYRA_FFMPEG_ROOT}/include/libavformat/avform
     src/media/FFmpegVideoDecoder.cpp
     src/media/FFmpegDeinterlacer.cpp
     src/media/D3D12Bwdif.cpp
+    src/media/D3D12ChromaRows.cpp
     src/media/D3D12MotionDeinterlace.cpp
     src/media/FfmpegLog.cpp
   )
   veyra_apply_warnings(veyra_media)
-  add_dependencies(veyra_media veyra_shader_deinterlace_bwdif ${VEYRA_DEINTERLACE_MOTION_SHADERS})
+  add_dependencies(veyra_media veyra_shader_deinterlace_bwdif ${VEYRA_DEINTERLACE_MOTION_SHADERS} ${VEYRA_DEINTERLACE_ROWS_SHADERS})
   # FFmpeg headers are third-party; /WX stays off for this target
   # (Playbook 5.3: never let third-party headers block the build).
   target_compile_options(veyra_media PRIVATE /WX-)

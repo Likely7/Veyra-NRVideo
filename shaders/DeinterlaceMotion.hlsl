@@ -699,7 +699,10 @@ Texture2DArray<uint2> nextPicture : register(t2);
 Texture2D<int2> vectors : register(t3);
 Texture2D<float2> known : register(t4);
 Texture2D<float2> choice : register(t5);
+Texture2D<float> rows : register(t8); // the verdict of DeinterlaceChromaRows.hlsl
 
+// How far down the missing line sits, from our own line above to the one below.
+float down() { return rows.Load(int3(0, 0, 0)) > 0.5 ? (keptLines ? 0.75 : 0.25) : 0.5; }
 static const int2 kChromaField = int2(width / 2, height / 4);
 float2 scaled(uint2 raw) { return float2(raw >> sampleShift) * (255.0 / float(sampleMax)); }
 float2 fromField(bool after, int x, int row) // one line of A or B
@@ -754,7 +757,7 @@ float3 chromaLineAt(int2 pixel, uint moment)
                 detail[s] += (i == 3 ? 0.35 : i == 2 || i == 4 ? -0.215 : 0.04) * (u + d);
                 differ[s] += abs(u.x - d.x) + abs(u.y - d.y);
             }
-            const float2 gap = abs(0.5 * (above[4 - s] + below[2 + s]) - part * detail[s] - laid);
+            const float2 gap = abs(lerp(above[4 - s], below[2 + s], down()) - part * detail[s] - laid);
             off[s] = gap.x + gap.y;
         }
         // A slant only where the two lines agree far better along it. Detail that repeats can agree along a
@@ -764,7 +767,7 @@ float3 chromaLineAt(int2 pixel, uint moment)
     }
     // A thin line of a strong colour differs a lot at its rims even in the right place. It may differ
     // by as much as it stands out from our own lines.
-    const float2 stands = abs(laid - 0.5 * (ownLine(pixel) + ownLine(pixel + int2(0, 1))));
+    const float2 stands = abs(laid - lerp(ownLine(pixel), ownLine(pixel + int2(0, 1)), down()));
     const float2 agree = saturate((max(16, stands) - abs(a - b)) / 8);
     return float3(laid, known.Load(int3(luma, 0)).x * min(agree.x, agree.y));
 }
@@ -834,8 +837,9 @@ void main(uint3 group : SV_GroupID, uint3 local : SV_GroupThreadID, uint index :
     const bool inside = local.y >= 2 && local.y < uint(2 + kInsideY);
     if (inside) {
         const float4 l0 = laidLines[index - kInsideX], l1 = laidLines[index], l2 = laidLines[index + kInsideX];
-        const float4 o0 = 2 * l0 - (own[0] + own[1]).xyxy, o1 = 2 * l1 - (own[1] + own[2]).xyxy, o2 = 2 * l2 - (own[2] + own[3]).xyxy;
-        const float4 k0 = l0 + l1 - 2 * own[1].xyxy, k1 = l1 + l2 - 2 * own[2].xyxy;
+        const float d = down();
+        const float4 o0 = 2 * (l0 - lerp(own[0], own[1], d).xyxy), o1 = 2 * (l1 - lerp(own[1], own[2], d).xyxy), o2 = 2 * (l2 - lerp(own[2], own[3], d).xyxy);
+        const float4 k0 = 2 * (lerp(l0, l1, 1 - d) - own[1].xyxy), k1 = 2 * (lerp(l1, l2, 1 - d) - own[2].xyxy);
         const float4 low = min(min(o0, o1), min(o2, min(k0, k1))), high = max(max(o0, o1), max(o2, max(k0, k1)));
         const float4 comb = max(0, max(low, -high));
         const float2 v = moment == kHalfway ? float2(vectors.Load(int3(clampField(pixel * 2), 0))) * float2(0.25, 0.5) : 0, c = own[1 + int(keptLines)];

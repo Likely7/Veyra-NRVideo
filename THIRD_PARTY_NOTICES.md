@@ -1384,7 +1384,7 @@ Redistribution of this module must include `COPYING.LGPLv2.1`, the FFmpeg licens
 
 Source: https://github.com/FFmpeg/FFmpeg/tree/946fcce07b6dcd0331c8cc609192aeff5e1924f8 (`n9.0.2`), `libavfilter/bwdifdsp.c`, `libavfilter/vf_bwdif.c` and `libavfilter/yadif_common.c`. License: LGPL-2.1-or-later, full text in `licenses/virtual-camera/COPYING.LGPL-2.1.txt`. Copyright (C) 2016 Thomas Mundt, based on YADIF, Copyright (C) 2006-2011 Michael Niedermayer and 2010 James Darnley, with the Weston 3 Field Deinterlacing Filter, Copyright (C) 2012 British Broadcasting Corporation.
 
-Changes: `shaders/DeinterlaceBwdif.hlsl` is an HLSL port of the filter's integer arithmetic for one NV12/P010 plane. `src/media/D3D12Bwdif.cpp` is Veyra's own D3D12 code and follows the filter's picture order for `send_field` with `deint=interlaced`, except that an interlaced picture next to a progressive one with `repeat_pict` is still deinterlaced. No additional binary is shipped.
+Changes: `shaders/DeinterlaceBwdif.hlsl` is an HLSL port of the filter's integer arithmetic for one NV12/P010 plane. Veyra's addition (2026-12-29): where a broadcast is found to have dropped every second colour line, a missing colour line is interpolated a quarter instead of half of the way between two lines of its field (`quarterRows`, `atQuarter`). `src/media/D3D12Bwdif.cpp` is Veyra's own D3D12 code and follows the filter's picture order for `send_field` with `deint=interlaced`, except that an interlaced picture next to a progressive one with `repeat_pict` is still deinterlaced. No additional binary is shipped.
 
 ## NNEDI3 network for deinterlacing (2026-12-27)
 

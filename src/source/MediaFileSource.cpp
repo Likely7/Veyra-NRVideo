@@ -2286,7 +2286,7 @@ void MediaFileSource::close() noexcept
     decodeAheadSoftwareFallback_ = false;
     decodeAheadLogged_ = false;
     d3d11vaAtKeyframe_ = false;
-    deinterlacer_.close();filterDraining_=false;
+    deinterlacer_.close(true);filterDraining_=false;
     closeFieldParser();
     closeEnhancementLayer();       // Custom (P5): release the EL decoder and its frame
     closeEnhancementSplitter();    // Custom (P7): and the bitstream filter feeding it

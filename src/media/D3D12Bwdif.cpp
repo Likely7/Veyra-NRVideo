@@ -1,4 +1,5 @@
 #include "veyra/media/D3D12Bwdif.h"
+#include "veyra/media/D3D12ChromaRows.h"
 #include "veyra/media/D3D12MotionDeinterlace.h"
 #include "veyra/Log.h"
 #include "veyra/pipeline/GpuPassUtils.h"
@@ -28,7 +29,8 @@ const AVD3D12VAFrame* surfaceOf(const AVFrame* frame){return reinterpret_cast<co
 constexpr uint64_t kOldestInput=6;
 constexpr unsigned kJobs=4;
 constexpr unsigned kPlanes=2,kInputs=3,kFields=2;
-constexpr unsigned kSrvsPerJob=kPlanes*kInputs,kUavsPerJob=kPlanes*kFields;
+constexpr unsigned kSrvs=kInputs+1;   // and where the colour lines sit
+constexpr unsigned kSrvsPerJob=kPlanes*kSrvs,kUavsPerJob=kPlanes*kFields;
 constexpr unsigned kDescriptorsPerJob=kSrvsPerJob+kUavsPerJob;
 }
 struct D3D12Bwdif::Impl {
@@ -55,6 +57,7 @@ struct D3D12Bwdif::Impl {
     FramePtr previous,current,next;
     uint64_t previousId=0,currentId=0,nextId=0;   // the arrival each of them is
     std::unique_ptr<D3D12MotionDeinterlace> motion;
+    std::shared_ptr<D3D12ChromaRows> chromaRows;
     bool startOfStream=true,ended=false;
     std::deque<FramePtr> outputs;
 
@@ -136,15 +139,16 @@ struct D3D12Bwdif::Impl {
                 view.Texture2DArray.FirstArraySlice=UINT(surface->subresource_index);
                 view.Texture2DArray.ArraySize=1;
                 view.Texture2DArray.PlaneSlice=plane;
-                stager.stageSrv(surface->texture,&view,pass.heap.Get(),base+plane*kInputs+n);
+                stager.stageSrv(surface->texture,&view,pass.heap.Get(),base+plane*kSrvs+n);
             }
+            stager.stageSrv(chromaRows->verdict(),nullptr,pass.heap.Get(),base+plane*kSrvs+kInputs);
             for(unsigned field=0;field<kFields;++field){
                 D3D12_UNORDERED_ACCESS_VIEW_DESC view{};
                 view.Format=planeFormat(plane);
                 view.ViewDimension=D3D12_UAV_DIMENSION_TEXTURE2D;
-                auto* target=surfaceOf(fields[field].get())->texture;
+                // Colour takes one more step, to the usual rows.
+                auto* target=plane?chromaRows->laid():surfaceOf(fields[field].get())->texture;
                 if(follows(field))target=plane?motion->baseChroma():motion->baseLuma();
-                else view.Texture2D.PlaneSlice=plane;
                 device->CreateUnorderedAccessView(target,nullptr,&view,
                     {pass.heap->GetCPUDescriptorHandleForHeapStart().ptr+SIZE_T(base+kSrvsPerJob+field*kPlanes+plane)*pass.increment});
             }
@@ -159,18 +163,24 @@ struct D3D12Bwdif::Impl {
         job.list->ResourceBarrier(kFields,barriers.data());
         const bool topFirst=(current->flags&AV_FRAME_FLAG_TOP_FIELD_FIRST)!=0;
         for(unsigned field=0;field<kFields;++field){
+            const unsigned keptLines=(field==0)==topFirst?0u:1u;
+            const auto* shown=surfaceOf(current.get());
+            const unsigned slice=unsigned(shown->subresource_index);
+            chromaRows->measure(job.list.Get(),{shown->texture,slice,0},{shown->texture,slice,1},keptLines);
+            chromaRows->beginLaid(job.list.Get());
             if(follows(field))motion->beginBase(job.list.Get());
             for(unsigned plane=0;plane<kPlanes;++plane){
-                struct {uint32_t width,height,keptLines,secondField,spatialOnly,sampleShift,sampleMax,reserved;} constants{};
+                struct {uint32_t width,height,keptLines,secondField,spatialOnly,sampleShift,sampleMax,chroma;} constants{};
                 constants.width=uint32_t(plane?width/2:width);
                 constants.height=uint32_t(plane?height/2:height);
-                constants.keptLines=(field==0)==topFirst?0u:1u;
+                constants.keptLines=keptLines;
                 constants.secondField=field;
                 constants.spatialOnly=spatialOnly(field);
                 constants.sampleShift=format==DXGI_FORMAT_P010?6u:0u;
                 constants.sampleMax=format==DXGI_FORMAT_P010?1023u:255u;
+                constants.chroma=plane;
                 pass.bind(job.list.Get(),reinterpret_cast<const float*>(&constants),
-                    gpuHandle(base+plane*kInputs).ptr,gpuHandle(base+kSrvsPerJob+field*kPlanes+plane).ptr);
+                    gpuHandle(base+plane*kSrvs).ptr,gpuHandle(base+kSrvsPerJob+field*kPlanes+plane).ptr);
                 job.list->Dispatch((constants.width+7)/8,(constants.height+7)/8,1);
             }
             if(follows(field)){
@@ -179,8 +189,9 @@ struct D3D12Bwdif::Impl {
                     return D3D12MotionDeinterlace::Picture{surface->texture,surface->texture,unsigned(surface->subresource_index),1,id};
                 };
                 motion->record(job.list.Get(),{picture(previous.get(),previousId),picture(current.get(),currentId),picture(next.get(),nextId),
-                    (field==0)==topFirst?0u:1u,field!=0},picture(fields[field].get(),0));
+                    keptLines,field!=0},{surfaceOf(fields[field].get())->texture,chromaRows->laid()},chromaRows->verdict());
             }
+            chromaRows->place(job.list.Get(),{surfaceOf(fields[field].get())->texture,0,1});
         }
         for(auto& barrier:barriers)std::swap(barrier.Transition.StateBefore,barrier.Transition.StateAfter);
         job.list->ResourceBarrier(kFields,barriers.data());
@@ -221,7 +232,7 @@ struct D3D12Bwdif::Impl {
 };
 D3D12Bwdif::D3D12Bwdif()=default;
 D3D12Bwdif::~D3D12Bwdif()=default;
-bool D3D12Bwdif::open(const AVFrame* picture,bool followMotion){
+bool D3D12Bwdif::open(const AVFrame* picture,bool followMotion,std::shared_ptr<D3D12ChromaRows>* chromaRows){
     impl_.reset();
     if(!picture||picture->format!=AV_PIX_FMT_D3D12||!picture->hw_frames_ctx||!surfaceOf(picture)||!surfaceOf(picture)->texture)return false;
     auto impl=std::make_unique<Impl>();
@@ -248,7 +259,7 @@ bool D3D12Bwdif::open(const AVFrame* picture,bool followMotion){
             FAILED(i.device->CreateFence(0,D3D12_FENCE_FLAG_NONE,IID_PPV_ARGS(&i.fence)))||
             !(i.fenceEvent=CreateEventW(nullptr,FALSE,FALSE,nullptr))||
             !pipeline::loadShaderBytes("DeinterlaceBwdif.dxil",shader)||
-            !i.pass.create(i.device.Get(),shader,kJobs*kDescriptorsPerJob,kInputs,1)||
+            !i.pass.create(i.device.Get(),shader,kJobs*kDescriptorsPerJob,kSrvs,1)||
             !i.stager.initialize(i.device.Get(),kSrvsPerJob)||!i.createPool(picture)){
         log::error("deinterlace","D3D12 BWDIF setup failed");
         return false;
@@ -265,6 +276,12 @@ bool D3D12Bwdif::open(const AVFrame* picture,bool followMotion){
     if(!probe||av_hwframe_get_buffer(i.outputPool,probe.get(),0)<0){
         log::error("deinterlace",std::format("output texture failed format={}",int(i.format)));
         return false;
+    }
+    if(chromaRows)i.chromaRows=*chromaRows;
+    if(!i.chromaRows||!i.chromaRows->opened(i.device.Get(),unsigned(i.width),unsigned(i.height),i.format==DXGI_FORMAT_P010,kJobs*kFields)){
+        i.chromaRows=std::make_shared<D3D12ChromaRows>();
+        if(!i.chromaRows->open(i.device.Get(),unsigned(i.width),unsigned(i.height),i.format==DXGI_FORMAT_P010,kJobs*kFields))return false;
+        if(chromaRows)*chromaRows=i.chromaRows;
     }
     if(followMotion){
         i.motion=std::make_unique<D3D12MotionDeinterlace>();

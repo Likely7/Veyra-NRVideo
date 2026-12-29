@@ -14,7 +14,7 @@ using Microsoft::WRL::ComPtr;
 // In the order of the PASS_ numbers in DeinterlaceMotion.hlsl.
 enum Pass:unsigned{Split,Change,Scene,Search,Refine,Spread,Moments,Decide,Agree,ChromaCheck,BlendLuma,BlendChroma,kPasses};
 constexpr std::array<const char*,kPasses> kNames{"Split","Change","Scene","Search","Refine","Spread","Moments","Decide","Agree","ChromaCheck","BlendLuma","BlendChroma"};
-constexpr unsigned kSrvs=8,kUavs=2,kSlotsPerDispatch=kSrvs+kUavs;
+constexpr unsigned kSrvs=9,kUavs=2,kSlotsPerDispatch=kSrvs+kUavs;
 // A field needs five fields and four change maps around it; after a gap all of them are new.
 constexpr unsigned kFields=8,kChanges=4,kDispatches=5+3+(kPasses-2);
 constexpr unsigned kMoments=3;
@@ -178,7 +178,7 @@ void D3D12MotionDeinterlace::beginBase(ID3D12GraphicsCommandList* list){
 }
 ID3D12Resource* D3D12MotionDeinterlace::baseLuma()const{return impl_->baseLuma.resource.Get();}
 ID3D12Resource* D3D12MotionDeinterlace::baseChroma()const{return impl_->baseChroma.resource.Get();}
-void D3D12MotionDeinterlace::record(ID3D12GraphicsCommandList* list,const Field& field,const Picture& output){
+void D3D12MotionDeinterlace::record(ID3D12GraphicsCommandList* list,const Field& field,const Picture& output,ID3D12Resource* chromaRows){
     auto& i=*impl_;
     const unsigned kept=field.keptLines,missing=1-kept;
     const auto view=[](const Impl::Texture& texture){return Impl::view(texture);};
@@ -217,9 +217,10 @@ void D3D12MotionDeinterlace::record(ID3D12GraphicsCommandList* list,const Field&
     i.run(list,BlendLuma,values,{view(a.samples),view(c.samples),view(b.samples),view(i.vectors),view(i.known),view(i.choice),view(i.baseLuma)},
         {i.planeOf(output,false,true)},parts(i.width,8),parts(lines,8));
     const auto previous=i.planeOf(field.previous,true),current=i.planeOf(field.current,true),next=i.planeOf(field.next,true);
-    i.run(list,ChromaCheck,values,{previous,current,next,view(i.vectors),view(i.known),view(i.choice)},{view(i.chromaSafe)},
+    const Impl::View rows{chromaRows,DXGI_FORMAT_R32_FLOAT};
+    i.run(list,ChromaCheck,values,{previous,current,next,view(i.vectors),view(i.known),view(i.choice),{},{},rows},{view(i.chromaSafe)},
         parts(i.width/2,32),parts(i.height/4,16));
-    i.run(list,BlendChroma,values,{previous,current,next,view(i.vectors),view(i.known),view(i.choice),view(i.baseChroma),view(i.chromaSafe)},
+    i.run(list,BlendChroma,values,{previous,current,next,view(i.vectors),view(i.known),view(i.choice),view(i.baseChroma),view(i.chromaSafe),rows},
         {i.planeOf(output,true,true)},parts(i.width/2,8),parts(i.height/2,8));
 }
 }

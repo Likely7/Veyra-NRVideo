@@ -153,6 +153,7 @@ struct FFmpegDeinterlacer::Impl {
     AVFrame* lastInput=nullptr;
     bool discardWarmup=false, draining=false;
     std::unique_ptr<D3D12Bwdif> gpuBwdif;   // replaces the filter graph
+    std::shared_ptr<D3D12ChromaRows> chromaRows;   // outlives it: a seek does not change the stream
     AVFrame* input(const AVFrame* frame,const HardwareSurfaceView* surface,std::optional<bool> topFieldFirst){
         if(!frame)return nullptr;
         auto* copy=av_frame_clone(frame);
@@ -222,11 +223,11 @@ bool FFmpegDeinterlacer::open(const AVFrame* frame,const HardwareSurfaceView* su
         i.output=av_frame_alloc();
         i.gpuBwdif=std::make_unique<D3D12Bwdif>();
         bool motion=gpu==GpuDeinterlace::Motion;
-        bool ready=first&&i.output&&i.gpuBwdif->open(first,motion);
+        bool ready=first&&i.output&&i.gpuBwdif->open(first,motion,&i.chromaRows);
         if(!ready&&motion&&first&&i.output){
             log::warn("deinterlace","motion-following deinterlacing is not available for this video; using GPU BWDIF");
             motion=false;
-            ready=i.gpuBwdif->open(first);
+            ready=i.gpuBwdif->open(first,false,&i.chromaRows);
         }
         av_frame_free(&first);
         if(ready){
@@ -307,6 +308,7 @@ int FFmpegDeinterlacer::push(const AVFrame* frame,const HardwareSurfaceView* sur
         i.draining=true;
     }
     const int result=i.gpuBwdif?i.gpuBwdif->push(input):api().av_buffersrc_add_frame_flags(i.source,input,AV_BUFFERSRC_FLAG_KEEP_REF);
+    if(result<0)i.chromaRows.reset();   // its commands may not have run, so the next open must not go on with it
     if(result>=0&&input){
         i.clocks.push_back(clock);
         if(i.extendedHeight){
@@ -394,9 +396,10 @@ bool FFmpegDeinterlacer::usesExtendedEdge() const {
 #endif
 }
 const std::string& FFmpegDeinterlacer::path()const{return impl_->path;}
-void FFmpegDeinterlacer::close(){
+void FFmpegDeinterlacer::close(bool streamEnds){
 #ifdef VEYRA_HAS_AVFILTER_HEADERS
     auto& i=*impl_;av_frame_free(&i.output);i.gpuBwdif.reset();
+    if(streamEnds)i.chromaRows.reset();
     av_frame_free(&i.lastInput);i.discardWarmup=i.draining=false;
     if(i.graph)api().avfilter_graph_free(&i.graph);
     av_buffer_unref(&i.bridgeFrames);i.source=i.sink=nullptr;

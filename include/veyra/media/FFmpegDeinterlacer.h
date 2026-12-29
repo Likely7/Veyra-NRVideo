@@ -27,7 +27,8 @@ public:
     bool active()const;
     bool usesExtendedEdge() const;
     const std::string& path()const;
-    void close();
+    // streamEnds: also forget what was learned about the stream. A seek keeps it.
+    void close(bool streamEnds=false);
 private:
     struct Impl;std::unique_ptr<Impl> impl_;
 };

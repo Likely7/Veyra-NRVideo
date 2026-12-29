@@ -31,7 +31,8 @@ public:
     ID3D12Resource* baseChroma()const;
     // Reads the pictures (readable by shaders) and the base, writes output (writable by shaders).
     // A gap in the ids or fields starts afresh; after a seek the whole object is a new one.
-    void record(ID3D12GraphicsCommandList* list,const Field& field,const Picture& output);
+    // chromaRows: the verdict of D3D12ChromaRows, readable by shaders. The colour is left at its own rows.
+    void record(ID3D12GraphicsCommandList* list,const Field& field,const Picture& output,ID3D12Resource* chromaRows);
 private:
     struct Impl;std::unique_ptr<Impl> impl_;
 };
