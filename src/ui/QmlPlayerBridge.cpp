@@ -167,6 +167,10 @@ QmlPlayerBridge::QmlPlayerBridge(engine::EngineController& engine, std::filesyst
             ceiling=nextCeiling;text=nextText;emit fgChoicesChanged();
         });
     connect(this,&QmlPlayerBridge::settingsChanged,this,&QmlPlayerBridge::fgChoicesChanged);
+    connect(this,&QmlPlayerBridge::mediaStateChanged,this,&QmlPlayerBridge::fgAreasHintChanged);
+    connect(this,&QmlPlayerBridge::effectCapabilitiesChanged,this,&QmlPlayerBridge::fgAreasHintChanged);
+    connect(this,&QmlPlayerBridge::settingsChanged,this,&QmlPlayerBridge::fgAreasHintChanged);
+    connect(this,&QmlPlayerBridge::compareChanged,this,&QmlPlayerBridge::fgAreasHintChanged);
     const auto publishRifePreviewCapability = [this] {
         const bool blocked = impl_->rifeHdrPreview(impl_->options.settings);
         if (blocked == impl_->reportedRifeHdrRestriction) return;
@@ -349,6 +353,10 @@ QmlPlayerBridge::QmlPlayerBridge(engine::EngineController& engine, std::filesyst
             const bool on = saved.value().toBool();
             auto& target = s.*flag.field;
             if (target != on) { target = on; changed = true; }
+        }
+        if (p.contains(QStringLiteral("fgTargetFps"))) {
+            const int fps = p.value(QStringLiteral("fgTargetFps")).toInt();
+            if ((fps == 0 || (fps >= 48 && fps <= 360)) && int(s.fgTargetFps) != fps) { s.fgTargetFps = uint32_t(fps); changed = true; }
         }
         if(p.contains(QStringLiteral("hudProtect"))){
             const int mode=p.value(QStringLiteral("hudProtect"),-1).toInt();
@@ -819,6 +827,8 @@ QmlPlayerBridge::QmlPlayerBridge(engine::EngineController& engine, std::filesyst
                 prevSnap.captureHalfRate != s.captureHalfRate || prevSnap.captureHalfRateSuggested != s.captureHalfRateSuggested ||
                 prevSnap.captureSampledBlack != s.captureSampledBlack || prevSnap.captureDriverWaitMs != s.captureDriverWaitMs ||
                 prevSnap.vramFullscreenUnsafe != s.vramFullscreenUnsafe || prevSnap.fgBudgetLimited != s.fgBudgetLimited ||
+                prevSnap.fgAreaState != s.fgAreaState || prevSnap.fgAreaReduced != s.fgAreaReduced ||
+                std::abs(prevSnap.fgAreaOutputFps - s.fgAreaOutputFps) > 0.01 ||
                 prevSnap.smartSrWidth != s.smartSrWidth || prevSnap.smartSrHeight != s.smartSrHeight || prevSnap.smartSrSettled != s.smartSrSettled ||
                 prevSnap.network.active != s.network.active || prevSnap.network.state != s.network.state ||
                 prevSnap.network.timeshiftEnabled != s.network.timeshiftEnabled || prevSnap.network.live != s.network.live ||

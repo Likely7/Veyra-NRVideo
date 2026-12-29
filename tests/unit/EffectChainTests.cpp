@@ -2471,6 +2471,39 @@ int main() {
         describeStages(afReq,af1,afDesc);
         check(afDesc.fgAntiFlicker&&!afDesc.borderGuardOwnHalfFlow,"FgAntiFlicker: propagates into EnhanceGraphDesc without forcing optical flow");
     }
+    {   // Area frame generation: DLSS or VFG, on local files only.
+        EnhancementSettings areas;
+        areas.frameGenerationBackend=FrameGenerationBackend::Dlss;areas.multiplier=5;areas.fgAreas=true;areas.fgTargetFps=60;
+        check(areas.validate().empty()&&areas.activeVideoSettings().fgAreas&&areas.activeVideoSettings().fgTargetFps==60,"areas: active with DLSS");
+        auto other=areas;other.frameGenerationBackend=FrameGenerationBackend::Vfg;
+        check(other.activeVideoSettings().fgAreas&&other.activeVideoSettings().fgTargetFps==60,"areas: active with VFG");
+        for(const auto backend:{FrameGenerationBackend::XeSS,FrameGenerationBackend::Fsr,FrameGenerationBackend::Rife}){
+            other.frameGenerationBackend=backend;other.multiplier=2;
+            check(!other.activeVideoSettings().fgAreas&&!other.activeVideoSettings().fgTargetFps,"areas: not with another frame generation");
+        }
+        other=areas;other.multiplier=1;check(!other.activeVideoSettings().fgAreas,"areas: not without frame generation");
+        other=areas;other.fgAreas=false;check(!other.activeVideoSettings().fgTargetFps,"areas: the output rate belongs to them");
+        other=areas;other.fgTargetFps=30;check(!other.validate().empty(),"areas: an output rate below every film's is refused");
+        other=areas;other.fgTargetFps=120;check(requiresGraphRebuild(areas,other),"areas: another output rate rebuilds");
+        other=areas;other.fgAreas=false;check(requiresGraphRebuild(areas,other),"areas: switching them rebuilds");
+        auto off=other;off.fgTargetFps=120;check(!requiresGraphRebuild(other,off),"areas: the output rate alone changes nothing without them");
+        StageRequest file;file.width=1920;file.height=1080;file.fg=true;file.fgMultiplier=5;file.nvidiaAdapter=true;file.fileFps=24000.0/1001;
+        auto described=[&](const StageRequest& request,const EnhancementSettings& settings){veyra::pipeline::EnhanceGraphDesc d;describeStages(request,settings,d);return d;};
+        const auto d=described(file,areas);
+        check(d.fgAreas&&d.fgAreaRate().ratio().num==5&&d.fgAreaRate().ratio().den==2,"areas: 60 from a 23.976 film is five pictures for two");
+        auto byMultiplier=areas;byMultiplier.fgTargetFps=0;
+        check(described(file,byMultiplier).fgAreaRate().ratio().num==5&&described(file,byMultiplier).fgAreaRate().ratio().den==1,"areas: the multiplier without an output rate");
+        auto request=file;request.fileFps=59.94;check(!described(request,areas).fgAreas,"areas: not above 50 pictures a second");
+        request=file;request.fileFps=0;check(!described(request,areas).fgAreas,"areas: not without a known rate");
+        request=file;request.liveSource=true;check(!described(request,areas).fgAreas,"areas: not on live sources");
+        request=file;request.stillImage=true;check(!described(request,areas).fgAreas,"areas: not on still images");
+        request=file;request.nvidiaAdapter=false;check(!described(request,areas).fgAreas,"areas: DLSS not on another maker's card");
+        auto vfg=areas;vfg.frameGenerationBackend=FrameGenerationBackend::Vfg;check(described(file,vfg).fgAreas&&!described(request,vfg).fgAreas,"areas: with VFG where VFG runs");
+        request.amdAdapter=true;check(described(request,vfg).fgAreas&&!described(request,areas).fgAreas,"areas: on AMD cards with VFG only");
+        request=file;request.fileFps=50;check(described(request,areas).fgAreaRate().ratio().num==6,"areas: 60 from 50");
+        request=file;request.fileFps=50;auto near50=areas;near50.fgTargetFps=52;
+        check(described(request,near50).fgAreaTargetFps==0,"areas: an output rate the film nearly has leaves the multiplier");
+    }
     {
         EnhancementSettings s;
         s.nr=true;s.nrPolicy=veyra::pipeline::NrSizePolicy::Native;

@@ -193,9 +193,9 @@ QString QmlPlayerBridge::flowBackend() const {
     const auto& a = s.applied;
     const bool flowUsed = a.usesDlaa() || (a.nr && (engine::motionUsesFlow(a.nrMotion) || a.usesNrTemporal())) ||
         (a.sr && a.temporalSr() && engine::motionUsesFlow(a.srMotion)) ||
-        (a.multiplier > 1 && (engine::motionUsesFlow(a.fgMotion, a.frameGenerationBackend) ||
+        (a.multiplier > 1 && s.fgAreaState != 1 && (engine::motionUsesFlow(a.fgMotion, a.frameGenerationBackend) ||
             (a.fgBorderGuard && !engine::presentSinkFrameGeneration(a.frameGenerationBackend))));
-    if (!flowUsed && s.flowPerf == 0) return {};
+    if (!flowUsed && (s.flowPerf == 0 || s.fgAreaState == 1)) return {};
     switch (a.opticalFlowBackend) {
     case engine::OpticalFlowBackend::Nvidia: return tr("NVIDIA 光流");
     case engine::OpticalFlowBackend::AmdFidelityFx:
@@ -746,7 +746,7 @@ void QmlPlayerBridge::updateRunStatus() {
         else if (s.dynamicHudState == 3) options << tr("GTA6 动态 HUD 保护 · 当前补帧方式不支持");
     }
     if (s.running && !s.image && s.applied.multiplier > 1 && s.applied.fgAntiFlicker) {
-        if (engine::presentSinkFrameGeneration(s.applied.frameGenerationBackend))
+        if (engine::presentSinkFrameGeneration(s.applied.frameGenerationBackend) || s.fgAreaState == 1)
             options << tr("补帧防闪烁 · 当前补帧方式不支持");
         else
             options << tr("补帧防闪烁");
@@ -791,10 +791,11 @@ void QmlPlayerBridge::updateRunStatus() {
             case engine::FrameGenerationBackend::AmdVfg: backend = tr("VFG（性能优化版）"); break;
             case engine::FrameGenerationBackend::Vfg: backend = s.vfgDmlActive ? tr("VFG（性能优化版）") : tr("VFG（原版）"); break;
             }
-            detail << tr("补帧 %1X · %2").arg(s.applied.multiplier)
+            if (s.fgAreaState == 1) detail << tr("分区补帧 · %1 帧/秒").arg(qRound(s.fgAreaOutputFps));
+            else detail << tr("补帧 %1X · %2").arg(s.applied.multiplier)
                           .arg(backend);
             // Adaptive multiplier (from PushFPS): the multiplier the last pair used.
-            if (s.applied.fgAdaptive && s.previewFgMultiplier > 1 && s.applied.multiplier > 2)
+            if (s.applied.fgAdaptive && s.previewFgMultiplier > 1 && s.applied.multiplier > 2 && s.fgAreaState != 1)
                 detail << tr("自适应 · 现在 %1X").arg(s.previewFgMultiplier);
         }
         else detail << tr("未补帧");
@@ -807,7 +808,7 @@ void QmlPlayerBridge::updateRunStatus() {
         // costs about the same at any resolution, so what fits follows from its
         // measured cost, the rest of the chain and the source interval; the
         // display refresh caps what can be shown. A hint only: no setting changes.
-        if (s.applied.multiplier > 1 && s.applied.frameGenerationBackend == engine::FrameGenerationBackend::Vfg && i.compareMode == 0) {
+        if (s.applied.multiplier > 1 && s.applied.frameGenerationBackend == engine::FrameGenerationBackend::Vfg && s.fgAreaState != 1 && i.compareMode == 0) {
             const double source = rate.contentFps;
             const auto perRun = f.gpuTiming[size_t(diagnostics::GpuStage::Fg1)].p95;
             const auto batch = f.gpuTiming[size_t(diagnostics::GpuStage::FgBatch)].p95;

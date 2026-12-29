@@ -81,7 +81,7 @@ int wmain(int argc,wchar_t** argv){
         for(unsigned j=1;j<m;++j){veyra::pipeline::BatchFrame f;f.identity=batch.identity;f.subframe=j;f.pts100ns=batch.interpolate(batch.a100ns,batch.b100ns,j,m);f.kind=veyra::pipeline::FrameKind::Generated;batch.append(f);}
         veyra::pipeline::BatchFrame real;real.identity=batch.identity;real.pts100ns=batch.b100ns;batch.append(real);
         check(batch.count==m&&batch.frames[m-1].pts100ns==batch.b100ns,"2..8 ordered PTS with every source frame");
-        if(m==8){bool rejected=false;try{real.pts100ns++;batch.append(real);}catch(const std::invalid_argument&){rejected=true;}check(rejected&&batch.count==8,"8X batch rejects ninth frame");}
+        if(m==8){constexpr auto full=veyra::pipeline::FrameBatch::Capacity;while(batch.count<full){real.pts100ns++;batch.append(real);}bool rejected=false;try{real.pts100ns++;batch.append(real);}catch(const std::invalid_argument&){rejected=true;}check(rejected&&batch.count==full,"a full batch rejects another frame");}
     }
     PresetStore restoredStore(root/L"settings.txt");check(restoredStore.load()&&restoredStore.entries().size()==7*kVfgQualityCount,"all VFG settings restored");
     for(const auto& e:restoredStore.entries())check(e.settings.frameGenerationBackend==FrameGenerationBackend::Vfg&&e.settings.vfgQuality<kVfgQualityCount&&e.settings.multiplier>=2&&e.settings.multiplier<=8,"stored VFG values legal");

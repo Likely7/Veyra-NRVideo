@@ -583,6 +583,12 @@ class QmlPlayerBridge : public QObject {
     // DLSS 性能模式: NVIDIA's DLSS-G performance mode (EnhancementSettings::dlssgLite);
     // available when the package carries its runtime (runtime/experimental/dlssg-lite).
     Q_PROPERTY(bool dlssgLite READ dlssgLite WRITE setDlssgLite NOTIFY settingsChanged)
+    // 分区补帧: EnhancementSettings::fgAreas and fgTargetFps (0 = by the multiplier).
+    Q_PROPERTY(bool fgAreas READ fgAreas WRITE setFgAreas NOTIFY settingsChanged)
+    Q_PROPERTY(int fgTargetFps READ fgTargetFps WRITE setFgTargetFps NOTIFY settingsChanged)
+    Q_PROPERTY(QVariantList fgTargetFpsChoices READ fgTargetFpsChoices CONSTANT)
+    Q_PROPERTY(bool fgAreasAvailable READ fgAreasAvailable NOTIFY fgAreasHintChanged)
+    Q_PROPERTY(QString fgAreasHint READ fgAreasHint NOTIFY fgAreasHintChanged)
     // VFG 自动调控: EnhancementSettings::vfgAutoRegulate.
     Q_PROPERTY(bool vfgAutoRegulate READ vfgAutoRegulate WRITE setVfgAutoRegulate NOTIFY settingsChanged)
     // 补帧丝滑: EnhancementSettings::fgSmooth.
@@ -1429,6 +1435,13 @@ public:
     void setFgAntiFlicker(bool value);
     bool dlssgLite() const;
     void setDlssgLite(bool value);
+    bool fgAreas() const;
+    void setFgAreas(bool value);
+    int fgTargetFps() const;
+    void setFgTargetFps(int value);
+    QVariantList fgTargetFpsChoices() const;
+    bool fgAreasAvailable() const;
+    QString fgAreasHint() const;
     bool vfgAutoRegulate() const;
     void setVfgAutoRegulate(bool value);
     bool fgSmooth() const;
@@ -1939,6 +1952,7 @@ signals:
     void settingsChanged();
     void fgChoicesChanged();
     void effectCapabilitiesChanged();
+    void fgAreasHintChanged();
     void chainChanged();
     // A slider edits one group's values without touching the chain's structure,
     // labels or positions; only that group notifies (audit 2026-10-15 B1).

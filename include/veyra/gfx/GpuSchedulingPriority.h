@@ -20,6 +20,7 @@ struct GpuPriorityStatus {
     uint64_t revision=0;
     bool capped=false;          // effective class is below `requested` due to a cap
     bool computeCapped=false;   // below `requested` due to computeCap (AMD HIP compatibility)
+    bool areaFgCapped=false;    // below `requested` while area frame generation runs
     bool coRunningCapped=false; // below `requested` due to compatibility cap (OBS / Douyin / GameSub)
     bool overloadCapped=false;  // automatic Realtime held at High by engine GpuOverloadGuard
     // "Auto" asked for this class (fullscreen Realtime). It is held at High until the
@@ -43,6 +44,10 @@ void setGpuPriorityAutoCap(GpuPriority cap);
 // Highest class an in-process compute runtime survives here (AMD HIP self-test,
 // AmdHipPreflight.h). Hard hardware cap: applies to both automatic and manual requests.
 void setGpuPriorityComputeCap(GpuPriority cap);
+// Hard cap at High while area frame generation runs. It keeps the card busy for 30 ms at a time; at
+// Realtime the desktop composition waited for that (144 fps in a window: 103-129 of 144 on screen, wait
+// P95 up to 60 ms; at High 139-142 and 14 ms).
+void setGpuPriorityAreaFgCap(bool on);
 // Automatic-only overload cap (engine GpuOverloadGuard). Ignored when automatic == false.
 // Realtime = no cap.
 void setGpuPriorityOverloadCap(GpuPriority cap,GpuPriorityHoldReason reason=GpuPriorityHoldReason::GpuOverload);

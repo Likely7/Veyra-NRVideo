@@ -43,7 +43,8 @@ struct Shared {
     // 21: fgAntiFlicker post-FG detail anti-flicker toggle.
     // 22: FSR SR provider version selection (fsrSrVersion) and Intel Arc FSR4 SR (kVideoSrFsr4 = 28).
     // 23: Unified VFG "性能优化版" toggle (vfgPerfOptimized) in EnhancementSettings / ChainGlobalSettings.
-    static constexpr DWORD kVersion=23;
+    // 24: area frame generation (fgAreas, fgTargetFps) in EnhancementSettings.
+    static constexpr DWORD kVersion=24;
     DWORD signature=magic,version=kVersion,bytes=sizeof(Shared);
     EnhancementSettings settings;
     EffectChain chain;

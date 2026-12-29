@@ -86,6 +86,8 @@ struct StageRequest {
     const ChainRuntimeOrder* nodeOrder=nullptr; // paired with this settings transaction
     bool amdAdapter=false;
     bool liveSource=false; // capture, screen and console streams
+    double fileFps=0;        // local video file: its frame rate, for area frame generation; else 0
+    bool fileEven=true;      // and whether its pictures come at that rate
     pipeline::Extent baseCap{}; // G2b: monitor size when 处理尺寸 follows the display (else invalid)
 };
 
@@ -290,6 +292,14 @@ inline pipeline::ResolutionPlan describeStages(const StageRequest& request,const
     const bool amdPlaneRequested = desc.enableFg && desc.fgMultiplier > 1 && settings.usesAmdPlaneFlow(amdOnlyAdapter);
     desc.fgMotion = (amdPlaneRequested && amdPyrSupported) ? settings.effectiveFgMotion(amdOnlyAdapter) : settings.fgMotion;
     desc.fgMotionFallback = amdPlaneRequested ? std::optional<MotionSource>(settings.fgMotion) : std::nullopt;
+    // Above 50 pictures a second a drawn film has no rhythm left to even out within the time there is.
+    desc.fgAreas = desc.enableFg && settings.fgAreas && fgAreasWith(fgBackend) && (request.nvidiaAdapter || fgBackend != FrameGenerationBackend::Dlss) &&
+        !request.stillImage && !request.liveSource && request.fileFps >= 5 && request.fileFps <= 50.5;
+    desc.fgAreaSourceFps = request.fileFps;desc.fgAreaSourceEven = request.fileEven;
+    // Preview works half a second ahead, so that a costly stretch of the film is still in time.
+    // Export takes one after another.
+    desc.fgAreaBatches = request.exportJob || request.fileFps <= 0 ? 2u : std::clamp(unsigned(0.5 * request.fileFps), 2u, pipeline::kAreaBatches);
+    desc.fgAreaTargetFps = double(settings.fgTargetFps) > request.fileFps * 1.05 ? double(settings.fgTargetFps) : 0.0;
     desc.srMotion=settings.srMotion;desc.nrMotion=settings.nrMotion;
     desc.color=settings.color;
     desc.additionalColors=settings.additionalColors;

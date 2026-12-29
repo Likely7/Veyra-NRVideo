@@ -170,6 +170,11 @@ void outputRateContracts(){
     h={};s=live();s.applied.content=engine::ContentRate::Capture60To30;s.captureHalfRate=true;s.contentFps=30;
     s.metrics.flow.presentSubmitFps=30;settle(h,s,30);
     require(h.output.targetFps==30&&!h.overloaded,"60-to-30 and its skip counter are counted once");
+    h={};s=live();s.capture=false;s.nominalSourceFps=24;s.applied.multiplier=5;s.fgAreaState=1;s.fgAreaWantedFps=60;
+    s.metrics.flow.presentSubmitFps=60;settle(h,s,0);
+    require(!h.overloaded&&h.output.targetFps==60,"area frame generation is judged by its own output rate");
+    s.metrics.flow.presentSubmitFps=30;settle(h,s,0);
+    require(h.overloaded,"half of that rate is too little");
     h={};s=live();s.captureFps=40;s.applied.content=engine::ContentRate::Auto;s.contentFps=20;
     s.metrics.flow.presentSubmitFps=20;settle(h,s,20);
     require(!h.overloaded&&h.inputLimited&&std::wstring(h.rateStatus(s))==L"输入帧率不足","dedup never hides a deficient input");

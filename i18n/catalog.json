@@ -1321,6 +1321,21 @@
    "pl": "%1 jest zarezerwowane dla funkcji stałej"
   },
   {
+   "zh": "%1 帧/秒",
+   "src": "src/ui/bridge/FrameGeneration.cpp",
+   "zh-TW": "%1 幀/秒",
+   "en": "%1 fps",
+   "ja": "%1 fps",
+   "ko": "%1fps",
+   "es": "%1 fps",
+   "fr": "%1 i/s",
+   "de": "%1 fps",
+   "pt-BR": "%1 fps",
+   "ru": "%1 кадр/с",
+   "tr": "%1 fps",
+   "pl": "%1 kl./s"
+  },
+  {
    "zh": "%1 开镜 · %2×",
    "src": "qml/ConsoleKeymapOverlay.qml",
    "zh-TW": "%1 瞄準 · %2×",
@@ -11027,6 +11042,21 @@
    "pl": "Szybkie zmniejszenie obciążenia: włącz ponowne użycie klatek NR"
   },
   {
+   "zh": "一键省载：改用普通补帧",
+   "src": "src/ui/bridge/FrameGeneration.cpp",
+   "zh-TW": "一鍵省載：改用一般補幀",
+   "en": "Reduce load: use ordinary frame generation",
+   "ja": "負荷を下げる：通常のフレーム生成に切り替え",
+   "ko": "부하 줄이기: 일반 프레임 생성으로 전환",
+   "es": "Reducir carga: usar la generación normal",
+   "fr": "Alléger la charge : utiliser la génération ordinaire",
+   "de": "Last senken: normale Bilderzeugung verwenden",
+   "pt-BR": "Reduzir carga: usar a geração comum",
+   "ru": "Снизить нагрузку: обычная генерация кадров",
+   "tr": "Yükü azalt: normal kare üretimine geç",
+   "pl": "Zmniejsz obciążenie: użyj zwykłego generowania"
+  },
+  {
    "zh": "一键设定开关和数值，肤色范围与人脸识别保持不变",
    "src": "qml/BeautyEditor.qml",
    "zh-TW": "一鍵設定開關和數值，膚色範圍與人臉識別保持不變",
@@ -18378,6 +18408,111 @@
    "pl": "Strojenie stref tonalnych i częstotliwości (13)"
   },
   {
+   "zh": "分区补帧",
+   "src": "qml/NodePage.qml",
+   "zh-TW": "分區補幀",
+   "en": "Per-area frame generation",
+   "ja": "エリア別フレーム生成",
+   "ko": "영역별 프레임 생성",
+   "es": "Generación de fotogramas por zonas",
+   "fr": "Génération d’images par zone",
+   "de": "Bereichsweise Bilderzeugung",
+   "pt-BR": "Geração de quadros por área",
+   "ru": "Генерация кадров по областям",
+   "tr": "Bölgesel kare üretimi",
+   "pl": "Generowanie klatek według obszarów"
+  },
+  {
+   "zh": "分区补帧 · %1 帧/秒",
+   "src": "src/ui/bridge/Status.cpp",
+   "zh-TW": "分區補幀 · %1 幀/秒",
+   "en": "Per-area FG · %1 fps",
+   "ja": "エリア別補間 · %1 fps",
+   "ko": "영역별 프레임 생성 · %1fps",
+   "es": "FG por zonas · %1 fps",
+   "fr": "FG par zone · %1 i/s",
+   "de": "Bereichsweise FG · %1 fps",
+   "pt-BR": "FG por área · %1 fps",
+   "ru": "FG по областям · %1 кадр/с",
+   "tr": "Bölgesel FG · %1 fps",
+   "pl": "FG obszarami · %1 kl./s"
+  },
+  {
+   "zh": "分区补帧不适用于此片源，本次使用普通补帧",
+   "src": "src/engine/VideoExportJob.cpp",
+   "zh-TW": "分區補幀不適用於此片源，本次使用一般補幀",
+   "en": "Per-area frame generation does not apply to this source; ordinary frame generation was used",
+   "ja": "この映像にはエリア別フレーム生成を適用できないため、通常のフレーム生成を使用しました",
+   "ko": "이 소스에는 영역별 프레임 생성을 적용할 수 없어 일반 프레임 생성을 사용했습니다",
+   "es": "La generación por zonas no se aplica a esta fuente; se usó la generación normal",
+   "fr": "La génération par zone ne s’applique pas à cette source ; la génération ordinaire a été utilisée",
+   "de": "Die bereichsweise Bilderzeugung passt nicht zu dieser Quelle; es wurde die normale Bilderzeugung verwendet",
+   "pt-BR": "A geração por área não se aplica a esta fonte; foi usada a geração comum",
+   "ru": "Генерация по областям не подходит для этого источника; использована обычная генерация",
+   "tr": "Bölgesel kare üretimi bu kaynağa uygulanamıyor; normal kare üretimi kullanıldı",
+   "pl": "Generowanie według obszarów nie pasuje do tego źródła; użyto zwykłego generowania"
+  },
+  {
+   "zh": "分区补帧使用标准模式：性能模式在那里会出现重影",
+   "src": "src/ui/bridge/FrameGeneration.cpp",
+   "zh-TW": "分區補幀使用標準模式：性能模式在那裡會出現重影",
+   "en": "Per-area frame generation uses the standard mode: the performance mode would show ghosting there",
+   "ja": "エリア別フレーム生成では標準モードを使用します。性能モードでは残像が出るためです",
+   "ko": "영역별 프레임 생성은 표준 모드를 사용합니다. 성능 모드에서는 잔상이 생깁니다",
+   "es": "La generación por zonas usa el modo estándar: el modo de rendimiento produciría imágenes fantasma",
+   "fr": "La génération par zone utilise le mode standard : le mode performance y produirait des images fantômes",
+   "de": "Die bereichsweise Bilderzeugung nutzt den Standardmodus: Der Leistungsmodus würde dort Geisterbilder zeigen",
+   "pt-BR": "A geração por área usa o modo padrão: o modo de desempenho mostraria fantasmas ali",
+   "ru": "Генерация кадров по областям использует стандартный режим: в режиме производительности там появлялись бы двоения",
+   "tr": "Bölgesel kare üretimi standart modu kullanır: performans modu orada gölgelenme gösterir",
+   "pl": "Generowanie klatek według obszarów używa trybu standardowego: tryb wydajności dawałby tam powidoki"
+  },
+  {
+   "zh": "分区补帧未能启用，本次使用普通补帧（原因见日志）",
+   "src": "src/engine/VideoExportJob.cpp",
+   "zh-TW": "分區補幀未能啟用，本次使用一般補幀（原因見日誌）",
+   "en": "Per-area frame generation could not start; ordinary frame generation is used this time (see the log for the reason)",
+   "ja": "エリア別フレーム生成を開始できなかったため、今回は通常のフレーム生成を使用します（理由はログを参照）",
+   "ko": "영역별 프레임 생성을 시작하지 못해 이번에는 일반 프레임 생성을 사용합니다(이유는 로그 참조)",
+   "es": "La generación por zonas no pudo iniciarse; esta vez se usa la generación normal (el motivo está en el registro)",
+   "fr": "La génération par zone n’a pas pu démarrer ; la génération ordinaire est utilisée cette fois (raison dans le journal)",
+   "de": "Die bereichsweise Bilderzeugung konnte nicht starten; diesmal läuft die normale Bilderzeugung (Grund siehe Protokoll)",
+   "pt-BR": "A geração por área não pôde iniciar; desta vez é usada a geração comum (motivo no log)",
+   "ru": "Генерацию по областям не удалось запустить; в этот раз используется обычная генерация (причина в журнале)",
+   "tr": "Bölgesel kare üretimi başlatılamadı; bu kez normal kare üretimi kullanılıyor (nedeni günlükte)",
+   "pl": "Nie udało się uruchomić generowania według obszarów; tym razem działa zwykłe generowanie (przyczyna w dzienniku)"
+  },
+  {
+   "zh": "分区补帧直接补到这个帧率；片源帧率的整数倍最均匀",
+   "src": "qml/NodePage.qml",
+   "zh-TW": "分區補幀直接補到這個幀率；片源幀率的整數倍最均勻",
+   "en": "Per-area frame generation outputs this rate directly; a whole multiple of the source rate is the most even",
+   "ja": "エリア別フレーム生成はこのフレームレートで直接出力します。元のフレームレートの整数倍が最も均等です",
+   "ko": "영역별 프레임 생성이 이 프레임 속도로 바로 출력합니다. 원본 프레임 속도의 정수배가 가장 고릅니다",
+   "es": "La generación por zonas produce directamente esta tasa; un múltiplo entero de la del original es lo más uniforme",
+   "fr": "La génération par zone produit directement cette fréquence ; un multiple entier de celle de la source est le plus régulier",
+   "de": "Die bereichsweise Bilderzeugung gibt direkt diese Rate aus; ein ganzes Vielfaches der Quellrate ist am gleichmäßigsten",
+   "pt-BR": "A geração por área produz esta taxa diretamente; um múltiplo inteiro da taxa da fonte é o mais uniforme",
+   "ru": "Генерация по областям сразу выдаёт эту частоту; ровнее всего кратная частоте источника",
+   "tr": "Bölgesel üretim doğrudan bu hızı verir; kaynak hızının tam katı en düzgünüdür",
+   "pl": "Generowanie według obszarów daje od razu tę częstotliwość; najrówniejsza jest całkowita wielokrotność źródła"
+  },
+  {
+   "zh": "分区补帧运行失败，已改用普通补帧（原因见日志）",
+   "src": "src/engine/EngineController.cpp",
+   "zh-TW": "分區補幀執行失敗，已改用一般補幀（原因見日誌）",
+   "en": "Per-area frame generation failed; switched to ordinary frame generation (see the log for the reason)",
+   "ja": "エリア別フレーム生成が失敗したため、通常のフレーム生成に切り替えました（理由はログを参照）",
+   "ko": "영역별 프레임 생성이 실패하여 일반 프레임 생성으로 전환했습니다(이유는 로그 참조)",
+   "es": "La generación por zonas falló; se cambió a la generación normal (el motivo está en el registro)",
+   "fr": "La génération par zone a échoué ; passage à la génération ordinaire (raison dans le journal)",
+   "de": "Die bereichsweise Bilderzeugung ist fehlgeschlagen; auf normale Bilderzeugung umgestellt (Grund siehe Protokoll)",
+   "pt-BR": "A geração por área falhou; mudou para a geração comum (motivo no log)",
+   "ru": "Сбой генерации по областям; включена обычная генерация (причина в журнале)",
+   "tr": "Bölgesel kare üretimi başarısız oldu; normal kare üretimine geçildi (nedeni günlükte)",
+   "pl": "Generowanie według obszarów nie powiodło się; przełączono na zwykłe generowanie (przyczyna w dzienniku)"
+  },
+  {
    "zh": "分屏",
    "src": "qml/ProDisplayPanel.qml",
    "zh-TW": "分屏",
@@ -19891,6 +20026,36 @@
    "ru": "Заметка о действии",
    "tr": "Eylem notu",
    "pl": "Notatka akcji"
+  },
+  {
+   "zh": "动画用：人物、近景、远景各按自己的作画节奏，补到同一帧率。只用于本地视频",
+   "src": "src/ui/bridge/FrameGeneration.cpp",
+   "zh-TW": "動畫用：人物、近景、遠景各按自己的作畫節奏，補到同一幀率。只用於本機影片",
+   "en": "For animation: figures, foreground and background are each brought to the same frame rate from their own drawing rhythm. Local videos only",
+   "ja": "アニメ用：人物・近景・遠景をそれぞれの作画リズムから同じフレームレートに揃えます。ローカル動画のみ",
+   "ko": "애니메이션용: 인물, 근경, 원경을 각자의 작화 리듬에서 같은 프레임 속도로 맞춥니다. 로컬 동영상 전용",
+   "es": "Para animación: personajes, primer plano y fondo se llevan a la misma tasa desde su propio ritmo de dibujo. Solo vídeos locales",
+   "fr": "Pour l’animation : personnages, premier plan et arrière-plan sont amenés à la même fréquence depuis leur propre rythme de dessin. Vidéos locales uniquement",
+   "de": "Für Animation: Figuren, Vorder- und Hintergrund werden aus ihrem eigenen Zeichenrhythmus auf dieselbe Bildrate gebracht. Nur lokale Videos",
+   "pt-BR": "Para animação: personagens, primeiro plano e fundo chegam à mesma taxa a partir do próprio ritmo de desenho. Somente vídeos locais",
+   "ru": "Для анимации: персонажи, передний и задний план доводятся до одной частоты из собственного ритма рисовки. Только локальные видео",
+   "tr": "Animasyon için: figürler, ön plan ve arka plan kendi çizim ritminden aynı kare hızına getirilir. Yalnızca yerel videolar",
+   "pl": "Do animacji: postacie, pierwszy plan i tło są sprowadzane do tej samej częstotliwości z własnego rytmu rysowania. Tylko lokalne filmy"
+  },
+  {
+   "zh": "动画用：人物、近景、远景补到同一帧率。VFG 只有高档和中档可用，其余档位按中档运行",
+   "src": "src/ui/bridge/FrameGeneration.cpp",
+   "zh-TW": "動畫用：人物、近景、遠景補到同一幀率。VFG 只有高檔和中檔可用，其餘檔位按中檔執行",
+   "en": "For animation: characters, foreground and background reach the same frame rate. Only VFG High and Medium are available here; the other tiers run as Medium",
+   "ja": "アニメ用：人物・近景・遠景を同じフレームレートに揃えます。VFG は「高」と「中」のみ対応し、その他の段階は「中」で動作します",
+   "ko": "애니메이션용: 인물, 근경, 원경을 같은 프레임 레이트로 맞춥니다. VFG는 높음과 중간만 쓸 수 있으며 나머지 단계는 중간으로 실행됩니다",
+   "es": "Para animación: personajes, primer plano y fondo alcanzan la misma tasa. Aquí VFG solo ofrece Alto y Medio; los demás niveles usan Medio",
+   "fr": "Pour l’animation : personnages, premier plan et arrière-plan atteignent la même fréquence. VFG n’offre ici que Élevé et Moyen ; les autres niveaux utilisent Moyen",
+   "de": "Für Animation: Figuren, Vorder- und Hintergrund erreichen dieselbe Bildrate. VFG gibt es hier nur in Hoch und Mittel; die übrigen Stufen laufen als Mittel",
+   "pt-BR": "Para animação: personagens, primeiro plano e fundo chegam à mesma taxa. Aqui o VFG só tem Alto e Médio; os outros níveis usam Médio",
+   "ru": "Для анимации: персонажи, передний и задний план получают одну частоту кадров. Из уровней VFG здесь доступны высокий и средний, остальные работают как средний",
+   "tr": "Animasyon için: karakterler, ön plan ve arka plan aynı kare hızına ulaşır. VFG burada yalnızca Yüksek ve Orta ile çalışır; diğer kademeler Orta olarak çalışır",
+   "pl": "Do animacji: postacie, pierwszy plan i tło osiągają tę samą liczbę klatek. VFG działa tu tylko w trybie wysokim i średnim; pozostałe poziomy działają jak średni"
   },
   {
    "zh": "勾选后，高光起点同时参考每帧的平均亮度：暗场多的片子压得更积极，亮场多的保留更多高光；取消则只看峰值",
@@ -29854,6 +30019,21 @@
    "pl": "Wył. · Obecnie używane jest oryginalne NVIDIA CUDA VFG; włącz, aby przyspieszyć High/Medium za pomocą silnika z pamięcią podręczną DirectML + HLSL"
   },
   {
+   "zh": "已关闭分区补帧，改用普通补帧",
+   "src": "src/ui/bridge/FrameGeneration.cpp",
+   "zh-TW": "已關閉分區補幀，改用一般補幀",
+   "en": "Per-area frame generation turned off; ordinary frame generation is used",
+   "ja": "エリア別フレーム生成をオフにし、通常のフレーム生成に切り替えました",
+   "ko": "영역별 프레임 생성을 끄고 일반 프레임 생성으로 전환했습니다",
+   "es": "Generación por zonas desactivada; se usa la generación normal",
+   "fr": "Génération par zone désactivée ; la génération ordinaire est utilisée",
+   "de": "Bereichsweise Bilderzeugung ausgeschaltet; es läuft die normale Bilderzeugung",
+   "pt-BR": "Geração por área desativada; a geração comum está em uso",
+   "ru": "Генерация по областям выключена; используется обычная генерация",
+   "tr": "Bölgesel kare üretimi kapatıldı; normal kare üretimi kullanılıyor",
+   "pl": "Wyłączono generowanie według obszarów; działa zwykłe generowanie"
+  },
+  {
    "zh": "已关闭当前硬件或包不支持的效果，参数仍保留：",
    "src": "src/ui/bridge/Preferences.cpp",
    "zh-TW": "已關閉目前硬體或套件不支援的效果，參數仍保留：",
@@ -31547,6 +31727,21 @@
    "ru": "Активно: %1 (совместимость OBS)",
    "tr": "Etkin: %1 (OBS uyumluluğu)",
    "pl": "Aktywne: %1 (zgodność z OBS)"
+  },
+  {
+   "zh": "已生效：%1（分区补帧）",
+   "src": "src/ui/bridge/Preferences.cpp",
+   "zh-TW": "已生效：%1（分區補幀）",
+   "en": "Active: %1 (per-area frame generation)",
+   "ja": "適用中：%1（エリア別フレーム生成）",
+   "ko": "적용됨: %1 (영역별 프레임 생성)",
+   "es": "Activo: %1 (generación de fotogramas por zonas)",
+   "fr": "Actif : %1 (génération d’images par zone)",
+   "de": "Aktiv: %1 (bereichsweise Bilderzeugung)",
+   "pt-BR": "Ativo: %1 (geração de quadros por área)",
+   "ru": "Активно: %1 (генерация кадров по областям)",
+   "tr": "Etkin: %1 (bölgesel kare üretimi)",
+   "pl": "Aktywne: %1 (generowanie klatek według obszarów)"
   },
   {
    "zh": "已生效：%1（外部程序兼容限制）",
@@ -33499,6 +33694,21 @@
    "pl": "Silnik nie zaakceptował ustawień przepływu optycznego; zachowano poprzednie ustawienia"
   },
   {
+   "zh": "引擎未接受分区补帧，原设置保留",
+   "src": "src/ui/bridge/FrameGeneration.cpp",
+   "zh-TW": "引擎未接受分區補幀，原設定保留",
+   "en": "The engine did not accept per-area frame generation; the previous setting is kept",
+   "ja": "エンジンがエリア別フレーム生成を受け付けませんでした。元の設定を維持します",
+   "ko": "엔진이 영역별 프레임 생성을 받아들이지 않아 이전 설정을 유지합니다",
+   "es": "El motor no aceptó la generación por zonas; se mantiene el ajuste anterior",
+   "fr": "Le moteur a refusé la génération par zone ; le réglage précédent est conservé",
+   "de": "Die Engine hat die bereichsweise Bilderzeugung nicht angenommen; die vorherige Einstellung bleibt",
+   "pt-BR": "O motor não aceitou a geração por área; o ajuste anterior foi mantido",
+   "ru": "Движок не принял генерацию по областям; прежняя настройка сохранена",
+   "tr": "Motor bölgesel kare üretimini kabul etmedi; önceki ayar korundu",
+   "pl": "Silnik nie przyjął generowania według obszarów; zachowano poprzednie ustawienie"
+  },
+  {
    "zh": "引擎未接受去除重复帧设置，原设置保留",
    "src": "src/ui/bridge/FrameGeneration.cpp",
    "zh-TW": "引擎未接受去除重複幀設定，保留原設定",
@@ -33617,6 +33827,21 @@
    "ru": "Двигатель не принимал настройки; предыдущее состояние сохранялось",
    "tr": "Motor ayarları kabul etmedi; önceki durum korundu",
    "pl": "Silnik nie zaakceptował ustawień; zachowano poprzedni stan"
+  },
+  {
+   "zh": "引擎未接受输出帧率，原设置保留",
+   "src": "src/ui/bridge/FrameGeneration.cpp",
+   "zh-TW": "引擎未接受輸出幀率，原設定保留",
+   "en": "The engine did not accept the output frame rate; the previous setting is kept",
+   "ja": "エンジンが出力フレームレートを受け付けませんでした。元の設定を維持します",
+   "ko": "엔진이 출력 프레임 속도를 받아들이지 않아 이전 설정을 유지합니다",
+   "es": "El motor no aceptó la tasa de salida; se mantiene el ajuste anterior",
+   "fr": "Le moteur a refusé la fréquence de sortie ; le réglage précédent est conservé",
+   "de": "Die Engine hat die Ausgabebildrate nicht angenommen; die vorherige Einstellung bleibt",
+   "pt-BR": "O motor não aceitou a taxa de saída; o ajuste anterior foi mantido",
+   "ru": "Движок не принял выходную частоту кадров; прежняя настройка сохранена",
+   "tr": "Motor çıkış kare hızını kabul etmedi; önceki ayar korundu",
+   "pl": "Silnik nie przyjął wyjściowej liczby klatek; zachowano poprzednie ustawienie"
   },
   {
    "zh": "引擎未接受边缘神盾，原设置保留",
@@ -34637,6 +34862,21 @@
    "ru": "Этот источник не Dolby Vision; используйте кнопку рекомендации в настройках кривой.",
    "tr": "bu kaynak Dolby Vision değil; eğri ayarları altındaki öneri düğmesini kullanın",
    "pl": "to źródło nie jest w Dolby Vision; użyj przycisku rekomendacji pod ustawieniami krzywej"
+  },
+  {
+   "zh": "当前片源使用普通补帧：分区补帧只用于 50 帧以内的本地视频",
+   "src": "src/ui/bridge/FrameGeneration.cpp",
+   "zh-TW": "目前片源使用一般補幀：分區補幀只用於 50 幀以內的本機影片",
+   "en": "This source uses ordinary frame generation: per-area generation is only for local videos up to 50 fps",
+   "ja": "この映像は通常のフレーム生成を使用します。エリア別は 50fps 以下のローカル動画のみです",
+   "ko": "현재 소스는 일반 프레임 생성을 사용합니다. 영역별 생성은 50fps 이하 로컬 동영상 전용입니다",
+   "es": "Esta fuente usa la generación normal: la generación por zonas es solo para vídeos locales de hasta 50 fps",
+   "fr": "Cette source utilise la génération ordinaire : la génération par zone est réservée aux vidéos locales jusqu’à 50 i/s",
+   "de": "Diese Quelle nutzt die normale Bilderzeugung: bereichsweise nur für lokale Videos bis 50 fps",
+   "pt-BR": "Esta fonte usa a geração comum: a geração por área é só para vídeos locais de até 50 fps",
+   "ru": "Для этого источника работает обычная генерация: по областям — только для локальных видео до 50 кадр/с",
+   "tr": "Bu kaynak normal kare üretimini kullanıyor: bölgesel üretim yalnızca 50 fps’ye kadar yerel videolar içindir",
+   "pl": "To źródło używa zwykłego generowania: według obszarów tylko dla lokalnych filmów do 50 kl./s"
   },
   {
    "zh": "当前片源没有可匹配的 PCM 音频",
@@ -38585,6 +38825,21 @@
    "pl": "Przytrzymaj, aby zobaczyć oryginał"
   },
   {
+   "zh": "按倍率",
+   "src": "src/ui/bridge/FrameGeneration.cpp",
+   "zh-TW": "按倍率",
+   "en": "By multiplier",
+   "ja": "倍率に従う",
+   "ko": "배율 기준",
+   "es": "Según multiplicador",
+   "fr": "Selon le multiplicateur",
+   "de": "Nach Faktor",
+   "pt-BR": "Pelo multiplicador",
+   "ru": "По множителю",
+   "tr": "Çarpana göre",
+   "pl": "Według mnożnika"
+  },
+  {
    "zh": "按指南用索尼官方登录获取 Account ID，再到 PS5 串流窗口填写并配对。切勿向第三方网站提供 NPSSO。",
    "src": "qml/SettingsPage.qml",
    "zh-TW": "依指南使用索尼官方登入取得 Account ID，再到 PS5 串流視窗填入並配對。切勿向第三方網站提供 NPSSO。",
@@ -39544,6 +39799,36 @@
    "ru": "Поиск, напр. 1920 60 NV12",
    "tr": "Ara, örn. 1920 60 NV12",
    "pl": "Szukaj, np. 1920 60 NV12"
+  },
+  {
+   "zh": "搭配 DLSS 需要 RTX 50 系列显卡，其他显卡请改用 VFG",
+   "src": "src/ui/bridge/FrameGeneration.cpp",
+   "zh-TW": "搭配 DLSS 需要 RTX 50 系列顯示卡，其他顯示卡請改用 VFG",
+   "en": "With DLSS this needs an RTX 50 series card; on other cards use VFG",
+   "ja": "DLSS との併用には RTX 50 シリーズが必要です。その他の GPU では VFG を使用してください",
+   "ko": "DLSS와 함께 쓰려면 RTX 50 시리즈가 필요합니다. 다른 그래픽 카드에서는 VFG를 사용하세요",
+   "es": "Con DLSS requiere una tarjeta RTX serie 50; en otras tarjetas usa VFG",
+   "fr": "Avec DLSS, une carte RTX série 50 est requise ; sur les autres cartes, utilisez VFG",
+   "de": "Mit DLSS ist eine Karte der RTX-50-Serie nötig; auf anderen Karten VFG verwenden",
+   "pt-BR": "Com DLSS é necessária uma placa RTX série 50; em outras placas, use VFG",
+   "ru": "С DLSS нужна видеокарта серии RTX 50; на других используйте VFG",
+   "tr": "DLSS ile RTX 50 serisi bir kart gerekir; diğer kartlarda VFG kullanın",
+   "pl": "Z DLSS wymagana jest karta z serii RTX 50; na innych kartach użyj VFG"
+  },
+  {
+   "zh": "搭配 VFG 需要打开「性能优化版」，目前使用普通补帧",
+   "src": "src/ui/bridge/FrameGeneration.cpp",
+   "zh-TW": "搭配 VFG 需要開啟「效能最佳化版」，目前使用一般補幀",
+   "en": "With VFG this needs \"Performance Optimized\" switched on; ordinary frame generation is used for now",
+   "ja": "VFG との併用には「パフォーマンス最適化版」をオンにしてください。現在は通常のフレーム生成を使用しています",
+   "ko": "VFG와 함께 쓰려면 \"성능 최적화 버전\"을 켜야 합니다. 지금은 일반 프레임 생성을 사용합니다",
+   "es": "Con VFG hay que activar «Versión optimizada»; por ahora se usa la generación normal",
+   "fr": "Avec VFG, il faut activer « Version optimisée » ; la génération ordinaire est utilisée pour l’instant",
+   "de": "Mit VFG muss „Leistungsoptimiert“ eingeschaltet sein; derzeit läuft die normale Bilderzeugung",
+   "pt-BR": "Com VFG é preciso ativar “Versão otimizada”; por enquanto a geração comum está em uso",
+   "ru": "С VFG нужно включить «Оптимизированная версия»; пока используется обычная генерация",
+   "tr": "VFG ile “Performans Optimizasyonlu” açık olmalıdır; şimdilik normal kare üretimi kullanılıyor",
+   "pl": "Z VFG trzeba włączyć „Zoptymalizowane pod wydajność”; na razie działa zwykłe generowanie"
   },
   {
    "zh": "摄像机状态",
@@ -43626,6 +43911,21 @@
    "pl": "GPU nie nadąża za bieżącymi ustawieniami generowania klatek, więc niektóre klatki używają niższego ustawienia lub są pomijane. Zmniejsz mnożnik lub jakość albo wyłącz część ulepszeń."
   },
   {
+   "zh": "显卡跟不上，先输出 %1 帧/秒；跟得上时自动恢复",
+   "src": "src/ui/bridge/FrameGeneration.cpp",
+   "zh-TW": "顯示卡跟不上，先輸出 %1 幀/秒；跟得上時自動恢復",
+   "en": "The GPU cannot keep up: %1 fps for now, restored automatically",
+   "ja": "GPU の処理が追いつかないため当面 %1 fps で出力し、余裕ができれば自動で戻します",
+   "ko": "GPU가 따라가지 못해 우선 %1fps로 출력하며, 여유가 생기면 자동으로 복원됩니다",
+   "es": "La GPU no da abasto: %1 fps por ahora; se restablece automáticamente",
+   "fr": "Le GPU ne suit pas : %1 i/s pour l’instant, rétabli automatiquement",
+   "de": "Die Grafikkarte kommt nicht nach: vorerst %1 fps, wird automatisch zurückgestellt",
+   "pt-BR": "A GPU não dá conta: %1 fps por enquanto; restaurado automaticamente",
+   "ru": "Видеокарта не успевает: пока %1 кадр/с, восстановится автоматически",
+   "tr": "GPU yetişemiyor: şimdilik %1 fps, otomatik olarak geri yüklenir",
+   "pl": "Karta nie nadąża: na razie %1 kl./s, przywracane automatycznie"
+  },
+  {
    "zh": "显卡重置前后两段的编码参数不一致，无法无损拼接",
    "src": "src/engine/VideoExportJob.cpp",
    "zh-TW": "顯示卡重置前後兩段的編碼參數不一致，無法無損拼接",
@@ -46174,6 +46474,21 @@
    "ru": "Мёртвая зона не подтверждена. Чтобы сохранить её, нажмите пробел, как только камера начнёт двигаться.",
    "tr": "Ölü bölge doğrulanmadı. Kaydetmek için kamera hareket etmeye başlayınca Boşluk'a basın.",
    "pl": "Martwa strefa nie została potwierdzona. Naciśnij Spację, gdy kamera zacznie się poruszać, aby ją zapisać."
+  },
+  {
+   "zh": "未能启动，已改用普通补帧；原因见日志",
+   "src": "src/ui/bridge/FrameGeneration.cpp",
+   "zh-TW": "未能啟動，已改用一般補幀；原因見日誌",
+   "en": "Could not start; ordinary frame generation is used instead. See the log for the reason",
+   "ja": "起動できなかったため、通常のフレーム生成を使用しています。理由はログを参照してください",
+   "ko": "시작하지 못해 일반 프레임 생성을 사용합니다. 이유는 로그를 확인하세요",
+   "es": "No se pudo iniciar; se usa la generación normal. El motivo está en el registro",
+   "fr": "Démarrage impossible ; la génération ordinaire est utilisée. La raison est dans le journal",
+   "de": "Konnte nicht starten; stattdessen läuft die normale Bilderzeugung. Grund siehe Protokoll",
+   "pt-BR": "Não foi possível iniciar; a geração comum está em uso. O motivo está no log",
+   "ru": "Не удалось запустить; используется обычная генерация. Причина — в журнале",
+   "tr": "Başlatılamadı; bunun yerine normal kare üretimi kullanılıyor. Nedeni günlükte",
+   "pl": "Nie udało się uruchomić; działa zwykłe generowanie. Przyczyna w dzienniku"
   },
   {
    "zh": "未能归因",
@@ -50496,6 +50811,21 @@
    "pl": "ten dostawca generowania klatek nie może jeszcze ograniczać własnego wyjścia; ustawienie zachowano"
   },
   {
+   "zh": "此软件包没有附带分区补帧模型",
+   "src": "src/ui/bridge/FrameGeneration.cpp",
+   "zh-TW": "此軟體套件沒有附帶分區補幀模型",
+   "en": "This package does not include the per-area frame generation model",
+   "ja": "このパッケージにはエリア別フレーム生成のモデルが含まれていません",
+   "ko": "이 패키지에는 영역별 프레임 생성 모델이 없습니다",
+   "es": "Este paquete no incluye el modelo de generación por zonas",
+   "fr": "Ce paquet ne contient pas le modèle de génération par zone",
+   "de": "Dieses Paket enthält kein Modell für die bereichsweise Bilderzeugung",
+   "pt-BR": "Este pacote não inclui o modelo de geração por área",
+   "ru": "В этом пакете нет модели генерации по областям",
+   "tr": "Bu paket bölgesel kare üretimi modelini içermiyor",
+   "pl": "Ten pakiet nie zawiera modelu generowania według obszarów"
+  },
+  {
    "zh": "此软件包没有附带性能模式所需的 DLSS 帧生成 310.9.16 运行库",
    "src": "src/ui/bridge/FrameGeneration.cpp",
    "zh-TW": "此軟體包沒有附帶效能模式所需的 DLSS 幀生成 310.9.16 執行庫",
@@ -52896,6 +53226,21 @@
    "pl": "Źródło ma już rozmiar docelowy. Wybierz większy rozmiar docelowy, aby użyć tego algorytmu."
   },
   {
+   "zh": "片源帧率 × 上面的倍率",
+   "src": "qml/NodePage.qml",
+   "zh-TW": "片源幀率 × 上面的倍率",
+   "en": "Source frame rate × the multiplier above",
+   "ja": "元のフレームレート × 上の倍率",
+   "ko": "원본 프레임 속도 × 위 배율",
+   "es": "Tasa del original × el multiplicador de arriba",
+   "fr": "Fréquence de la source × le multiplicateur ci-dessus",
+   "de": "Quellbildrate × Faktor oben",
+   "pt-BR": "Taxa da fonte × o multiplicador acima",
+   "ru": "Частота источника × множитель выше",
+   "tr": "Kaynak kare hızı × yukarıdaki çarpan",
+   "pl": "Liczba klatek źródła × mnożnik powyżej"
+  },
+  {
    "zh": "片源最亮 %1 nit，曲线硬上限 %2 nit：%3",
    "src": "qml/ProDisplayPanel.qml",
    "zh-TW": "片源最亮 %1 nit，曲線硬上限 %2 nit：%3",
@@ -53224,6 +53569,36 @@
    "ru": "Активный: дисплей обновляется с каждым кадром",
    "tr": "Etkin: ekran her karede yenileniyor",
    "pl": "Aktywne: wyświetlacz odświeża się przy każdej klatce"
+  },
+  {
+   "zh": "生效中：输出 %1 帧/秒",
+   "src": "src/ui/bridge/FrameGeneration.cpp",
+   "zh-TW": "生效中：輸出 %1 幀/秒",
+   "en": "Active: %1 fps output",
+   "ja": "有効：出力 %1 fps",
+   "ko": "적용 중: 출력 %1fps",
+   "es": "Activo: salida de %1 fps",
+   "fr": "Actif : sortie à %1 i/s",
+   "de": "Aktiv: Ausgabe %1 fps",
+   "pt-BR": "Ativo: saída de %1 fps",
+   "ru": "Работает: на выходе %1 кадр/с",
+   "tr": "Etkin: %1 fps çıkış",
+   "pl": "Aktywne: wyjście %1 kl./s"
+  },
+  {
+   "zh": "生效中：输出 %1 帧/秒，VFG 按中档运行",
+   "src": "src/ui/bridge/FrameGeneration.cpp",
+   "zh-TW": "生效中：輸出 %1 幀/秒，VFG 按中檔執行",
+   "en": "Active: %1 fps output, VFG runs as Medium",
+   "ja": "有効：出力 %1 fps（VFG は「中」で動作）",
+   "ko": "적용 중: 출력 %1fps, VFG는 중간으로 실행",
+   "es": "Activo: salida de %1 fps, VFG funciona en Medio",
+   "fr": "Actif : sortie à %1 i/s, VFG fonctionne en Moyen",
+   "de": "Aktiv: Ausgabe %1 fps, VFG läuft als Mittel",
+   "pt-BR": "Ativo: saída de %1 fps, VFG funciona em Médio",
+   "ru": "Работает: на выходе %1 кадр/с, VFG работает на среднем уровне",
+   "tr": "Etkin: %1 fps çıkış, VFG Orta olarak çalışıyor",
+   "pl": "Aktywne: wyjście %1 kl./s, VFG działa jak średni"
   },
   {
    "zh": "生效：{}p / {} fps / {} / 请求 {} Mbps · 实收视频 {:.1f} Mbps",
@@ -61896,6 +62271,21 @@
    "pl": "Ochrona generowania klatek"
   },
   {
+   "zh": "补帧保护或保护区域开着时不能用，已改用普通补帧",
+   "src": "src/ui/bridge/FrameGeneration.cpp",
+   "zh-TW": "補幀保護或保護區域開著時不能用，已改用一般補幀",
+   "en": "Not available with Frame Generation Protection or protected areas; ordinary frame generation is used instead",
+   "ja": "フレーム補間保護または保護領域の使用中は利用できないため、通常のフレーム生成を使用しています",
+   "ko": "프레임 보간 보호 또는 보호 영역을 사용하는 동안에는 쓸 수 없어 일반 프레임 생성을 사용합니다",
+   "es": "No disponible con la protección de generación de fotogramas o áreas protegidas; se usa la generación normal",
+   "fr": "Indisponible avec la protection de génération d'images ou des zones protégées ; la génération ordinaire est utilisée",
+   "de": "Nicht verfügbar mit Frame-Generation-Schutz oder geschützten Bereichen; stattdessen läuft die normale Bilderzeugung",
+   "pt-BR": "Indisponível com a proteção de geração de quadros ou áreas protegidas; a geração comum está em uso",
+   "ru": "Недоступно при защите генерации кадров или защищённых областях; используется обычная генерация",
+   "tr": "Kare Üretimi Koruması veya korunan alanlar açıkken kullanılamaz; bunun yerine normal kare üretimi kullanılıyor",
+   "pl": "Niedostępne przy ochronie generowania klatek lub obszarach chronionych; działa zwykłe generowanie"
+  },
+  {
    "zh": "补帧倍率超出当前后端范围",
    "src": "src/ui/bridge/Enhancement.cpp",
    "zh-TW": "補幀倍率超出當前後端範圍",
@@ -67759,6 +68149,21 @@
    "ru": "Результат уже существует; не перезаписывание",
    "tr": "Çıkış zaten var; üzerine yazılmıyor",
    "pl": "Wyjście już istnieje; nie nadpisano"
+  },
+  {
+   "zh": "输出帧率",
+   "src": "qml/NodePage.qml",
+   "zh-TW": "輸出幀率",
+   "en": "Output frame rate",
+   "ja": "出力フレームレート",
+   "ko": "출력 프레임 속도",
+   "es": "Tasa de salida",
+   "fr": "Fréquence de sortie",
+   "de": "Ausgabebildrate",
+   "pt-BR": "Taxa de saída",
+   "ru": "Выходная частота кадров",
+   "tr": "Çıkış kare hızı",
+   "pl": "Wyjściowa liczba klatek"
   },
   {
    "zh": "输出文件已存在，请选择新文件名",

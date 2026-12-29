@@ -30,7 +30,7 @@ namespace veyra::pipeline {
 namespace {
 namespace fs=std::filesystem;
 std::atomic<bool> g_cudaProcessPoisoned{false};
-constexpr unsigned kOutputs=2*(FrameBatch::Capacity-1);
+constexpr unsigned kOutputs=2*(FrameBatch::MaxMultiplier-1);
 constexpr unsigned kShotChangeConstants=12;  // VfgShotChange.hlsl cbuffer
 constexpr UINT64 kShotChangeBytes=256;       // flags, scores and a cut count
 void transition(D3D12_RESOURCE_BARRIER& barrier,ID3D12Resource* resource,D3D12_RESOURCE_STATES from,D3D12_RESOURCE_STATES to){
@@ -706,7 +706,7 @@ bool VfgBackend::initialize(gfx::D3D12DeviceContext& context,const std::wstring&
         ~InitGuard(){if(!committed)self.shutdown();}
     } initGuard{*this};
     auto& p=*impl_;
-    if(context.adapter().vendorId!=0x10DE||!runtimeAvailable(root)||!width||!height||multiplier<2||multiplier>FrameBatch::Capacity||quality>=engine::kVfgQualityCount||
+    if(context.adapter().vendorId!=0x10DE||!runtimeAvailable(root)||!width||!height||multiplier<2||multiplier>FrameBatch::MaxMultiplier||quality>=engine::kVfgQualityCount||
        (format!=DXGI_FORMAT_R8G8B8A8_UNORM&&format!=DXGI_FORMAT_R10G10B10A2_UNORM)){
         log::error("vfg","unsupported adapter/runtime/dimensions/multiplier/quality/encoding");return false;
     }

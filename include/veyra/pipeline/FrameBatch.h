@@ -39,7 +39,9 @@ struct BatchFrame {
     std::shared_ptr<FrameLease> lease;
 };
 struct FrameBatch {
-    static constexpr uint32_t Capacity=8;
+    // One real and up to nine generated pictures: area frame generation brings 24
+    // pictures a second to 240. The other backends stop at MaxMultiplier.
+    static constexpr uint32_t Capacity=10,MaxMultiplier=8;
     uint64_t batchId=0;
     FrameIdentity identity;
     int64_t a100ns=0,b100ns=0;

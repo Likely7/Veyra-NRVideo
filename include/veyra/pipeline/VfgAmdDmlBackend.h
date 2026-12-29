@@ -25,7 +25,8 @@ namespace veyra::pipeline {
 
 class VfgAmdDmlBackend {
 public:
-    enum class CaptureMode { ComparePair, ResetPair, HistoryOnly };
+    // GivenPair: the caller knows that both pictures belong together, no test for a cut.
+    enum class CaptureMode { ComparePair, ResetPair, HistoryOnly, GivenPair };
 
     VfgAmdDmlBackend();
     ~VfgAmdDmlBackend();
@@ -82,8 +83,9 @@ public:
     // and t-dependent flow_head on the same D3D12 command queue. Zero CPU waits.
     // Optional checkpoint runs between stage groups so the owner thread can fire
     // due display-locked presents without waiting for all synchronous ORT submits.
+    // `time` (0 < time < 1) replaces subframe / multiplier.
     bool generate(unsigned parity, unsigned subframe, unsigned multiplier, bool reset,
-                  const std::function<void()>& checkpoint = {});
+                  const std::function<void()>& checkpoint = {}, float time = 0.0f);
 
     // Records VfgAmdFinalMergeCS writing directly into `outputTexture`
     // (must be in UNORDERED_ACCESS) and leaves shotChangeResults() in

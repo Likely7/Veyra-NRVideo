@@ -109,7 +109,7 @@ bool createPresentationPasses(gfx::D3D12DeviceContext& ctx,pipeline::EnhanceGrap
     // The output pool contains both parities of every generated subframe.
     // Comparison references follow it, including VFG through 8X.
     if(!pipeline::loadShaderBytes("PresentBlit_vs.dxil",vs)||!pipeline::loadShaderBytes("PresentBlit_ps.dxil",ps)||
-       !opening.blit.create(ctx.device(),vs,ps,pipeline::kOutputPoolSlots+8,graph.outputFormat(),20,true))return false;
+       !opening.blit.create(ctx.device(),vs,ps,pipeline::kPresentableSlots+8,graph.outputFormat(),20,true))return false;
     if(!xess)return true;
     std::vector<uint8_t> cs;
     auto& motion=opening.motion;
@@ -269,18 +269,18 @@ bool VideoPresenter::open(gfx::D3D12DeviceContext& ctx,HWND window,pipeline::Enh
     if(FAILED(ctx.device()->CreateDescriptorHeap(&hd,IID_PPV_ARGS(&rtvs_))))return false;
     inc_=ctx.device()->GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_RTV);if(!refresh(ctx.device()))return false;
     veyra::log::info("present-copy",std::format("enabled={} format={} extent={}x{} (GPU-only final composition; no pixel readback)",copyBeforePresent_,unsigned(graph.outputFormat()),sink_.bufferWidth(),sink_.bufferHeight()));
-    for(unsigned i=0;i<pipeline::kOutputPoolSlots;++i)pipeline::makeSrv(ctx.device(),i<2?graph.videoFrameResource(i):graph.generatedFrameResource(i-2),graph.outputFormat(),{pass_.heap->GetCPUDescriptorHandleForHeapStart().ptr+size_t(i)*pass_.increment});
+    for(unsigned i=0;i<pipeline::kPresentableSlots;++i)if(auto* picture=graph.outputResource(i))pipeline::makeSrv(ctx.device(),picture,graph.outputFormat(),{pass_.heap->GetCPUDescriptorHandleForHeapStart().ptr+size_t(i)*pass_.increment});
     for(unsigned i=0;i<4;++i){
         auto* ref=i<2?graph.sourceReference(i):graph.baseReference(i-2);
         boundComparisonRefs_[i]=ref;
-        pipeline::makeSrv(ctx.device(),ref,DXGI_FORMAT_R16G16B16A16_FLOAT,{pass_.heap->GetCPUDescriptorHandleForHeapStart().ptr+size_t(i+pipeline::kOutputPoolSlots)*pass_.increment});
+        pipeline::makeSrv(ctx.device(),ref,DXGI_FORMAT_R16G16B16A16_FLOAT,{pass_.heap->GetCPUDescriptorHandleForHeapStart().ptr+size_t(i+pipeline::kPresentableSlots)*pass_.increment});
     }
     if(exclusionUiEnabled_)for(unsigned i=0;i<2;++i)
         pipeline::makeSrv(ctx.device(),graph.exclusionUi(i),graph.outputFormat(),
-            {pass_.heap->GetCPUDescriptorHandleForHeapStart().ptr+size_t(pipeline::kOutputPoolSlots+4+i)*pass_.increment});
+            {pass_.heap->GetCPUDescriptorHandleForHeapStart().ptr+size_t(pipeline::kPresentableSlots+4+i)*pass_.increment});
     if(exclusionUiEnabled_)for(unsigned i=0;i<2;++i)
         pipeline::makeSrv(ctx.device(),graph.fgInput(i),graph.outputFormat(),
-            {pass_.heap->GetCPUDescriptorHandleForHeapStart().ptr+size_t(pipeline::kOutputPoolSlots+6+i)*pass_.increment});
+            {pass_.heap->GetCPUDescriptorHandleForHeapStart().ptr+size_t(pipeline::kPresentableSlots+6+i)*pass_.increment});
     if(!reuse)startDisplayState();
     return true;
 }
@@ -983,7 +983,7 @@ bool VideoPresenter::presentImpl(gfx::D3D12DeviceContext& ctx,gfx::CommandSlotRi
     // Custom (2026-12-01): the expansion table is a root CBV at b1, so it is bound
     // next to the constants rather than through the descriptor heap.
     if(doviTable_)list->SetGraphicsRootConstantBufferView(2,doviTable_->GetGPUVirtualAddress()+UINT64(doviTableBound_)*kDoviTableSlotBytes);
-    list->SetGraphicsRootDescriptorTable(1,{pass_.heap->GetGPUDescriptorHandleForHeapStart().ptr+size_t(slot+(generated?2:0))*pass_.increment});
+    list->SetGraphicsRootDescriptorTable(1,{pass_.heap->GetGPUDescriptorHandleForHeapStart().ptr+size_t(graph.outputIndex(slot,generated))*pass_.increment});
     list->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);list->DrawInstanced(3,1,0,0);
     // The probe must run whenever something consumes it, not only while the
     // statistics panel is open.
@@ -1040,7 +1040,7 @@ bool VideoPresenter::presentImpl(gfx::D3D12DeviceContext& ctx,gfx::CommandSlotRi
         // Restore the present state for comparisons, subtitles and provider work.
         list->SetDescriptorHeaps(1,heaps);list->SetGraphicsRootSignature(pass_.rootSig.Get());list->SetPipelineState(blitState);
         list->SetGraphicsRoot32BitConstants(0,20,dims,0);
-        list->SetGraphicsRootDescriptorTable(1,{pass_.heap->GetGPUDescriptorHandleForHeapStart().ptr+size_t(slot+(generated?2:0))*pass_.increment});
+        list->SetGraphicsRootDescriptorTable(1,{pass_.heap->GetGPUDescriptorHandleForHeapStart().ptr+size_t(graph.outputIndex(slot,generated))*pass_.increment});
         probeCurve_=hdrCurve;probeIdentity_=identity;probeIssued=true;
     }
     if(comparison&&!generated&&referencesValid){
@@ -1049,11 +1049,11 @@ bool VideoPresenter::presentImpl(gfx::D3D12DeviceContext& ctx,gfx::CommandSlotRi
             const unsigned refIndex=slot+(baseReference?2u:0u);
             if(boundComparisonRefs_[refIndex]!=reference){
                 pipeline::makeSrv(ctx.device(),reference,DXGI_FORMAT_R16G16B16A16_FLOAT,
-                    {pass_.heap->GetCPUDescriptorHandleForHeapStart().ptr+size_t(pipeline::kOutputPoolSlots+refIndex)*pass_.increment});
+                    {pass_.heap->GetCPUDescriptorHandleForHeapStart().ptr+size_t(pipeline::kPresentableSlots+refIndex)*pass_.increment});
                 boundComparisonRefs_[refIndex]=reference;
             }
             D3D12_RESOURCE_BARRIER b{};b.Type=D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;b.Transition.pResource=reference;b.Transition.Subresource=D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES;b.Transition.StateBefore=D3D12_RESOURCE_STATE_COMMON;b.Transition.StateAfter=D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE;list->ResourceBarrier(1,&b);
-            dims[2]=samplingFlags+curveFlag+(graph.hdr10Output()?4:graph.hdrOutput()?0:1)+(graph.videoHdrActive()?8:0);list->SetGraphicsRoot32BitConstants(0,20,dims,0);list->SetGraphicsRootDescriptorTable(1,{pass_.heap->GetGPUDescriptorHandleForHeapStart().ptr+size_t(pipeline::kOutputPoolSlots+refIndex)*pass_.increment});
+            dims[2]=samplingFlags+curveFlag+(graph.hdr10Output()?4:graph.hdrOutput()?0:1)+(graph.videoHdrActive()?8:0);list->SetGraphicsRoot32BitConstants(0,20,dims,0);list->SetGraphicsRootDescriptorTable(1,{pass_.heap->GetGPUDescriptorHandleForHeapStart().ptr+size_t(pipeline::kPresentableSlots+refIndex)*pass_.increment});
             if(comparison==2)rect.right=LONG(std::clamp((rc.right*.5f+(std::clamp(split,0.0f,1.0f)-view.centerX)*renderW)*sink_.bufferWidth()/rc.right,0.0f,float(sink_.bufferWidth())));list->RSSetScissorRects(1,&rect);list->DrawInstanced(3,1,0,0);
             std::swap(b.Transition.StateBefore,b.Transition.StateAfter);list->ResourceBarrier(1,&b);
             if(veyra::log::verboseFrameLogs())veyra::log::info("comparison",std::format("real-frame source={} epoch={} revision={} reference={} mode={} split={} (same leased frame)",identity.sourceFrameId,identity.epoch,identity.settingsRevision,baseReference?"base":"input",comparison,split));
@@ -1230,7 +1230,7 @@ bool VideoPresenter::presentImpl(gfx::D3D12DeviceContext& ctx,gfx::CommandSlotRi
                 auto uiDims=std::to_array(dims);uiDims[2]=mainFlags+256.f;
                 list->SetGraphicsRoot32BitConstants(0,20,uiDims.data(),0);
                 list->SetGraphicsRootDescriptorTable(1,{pass_.heap->GetGPUDescriptorHandleForHeapStart().ptr+
-                    size_t(pipeline::kOutputPoolSlots+4+slot)*pass_.increment});
+                    size_t(pipeline::kPresentableSlots+4+slot)*pass_.increment});
                 list->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
                 list->DrawInstanced(3,1,0,0);
                 if(hasGpuOverlays)overlayCompositor_.draw(list,nullptr,uiRtv,bufferWidth,bufferHeight,graph.outputFormat(),frameOverlays,true);
@@ -1250,7 +1250,7 @@ bool VideoPresenter::presentImpl(gfx::D3D12DeviceContext& ctx,gfx::CommandSlotRi
                 list->SetGraphicsRootSignature(pass_.rootSig.Get());list->SetPipelineState(blitState);
                 list->SetGraphicsRoot32BitConstants(0,20,dims,0);
                 list->SetGraphicsRootDescriptorTable(1,{pass_.heap->GetGPUDescriptorHandleForHeapStart().ptr+
-                    size_t(pipeline::kOutputPoolSlots+6+slot)*pass_.increment});
+                    size_t(pipeline::kPresentableSlots+6+slot)*pass_.increment});
                 list->DrawInstanced(3,1,0,0);
                 uiState.transition(list,sourceHudless,D3D12_RESOURCE_STATE_COMMON);
                 uiState.transition(list,hudless,D3D12_RESOURCE_STATE_COMMON);

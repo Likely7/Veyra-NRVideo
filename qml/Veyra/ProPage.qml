@@ -2721,6 +2721,25 @@ VPage {
                                 }
                             }
                             VRow {
+                                label: qsTr("分区补帧")
+                                visible: ["dlss", "vfg"].includes(veyra.fgBackendName)
+                                enabled: veyra.fgAreasAvailable || veyra.fgAreas
+                                opacity: enabled ? 1 : 0.5
+                                hint: veyra.fgAreasHint
+                                VSwitch { objectName: "list-fg-areas"; checked: veyra.fgAreas; onToggled: checked => veyra.fgAreas = checked }
+                            }
+                            VRow {
+                                label: qsTr("输出帧率")
+                                visible: ["dlss", "vfg"].includes(veyra.fgBackendName) && veyra.fgAreas && veyra.fgAreasAvailable
+                                hint: veyra.fgTargetFps > 0 ? qsTr("分区补帧直接补到这个帧率；片源帧率的整数倍最均匀") : qsTr("片源帧率 × 上面的倍率")
+                                VSelect {
+                                    objectName: "list-fg-target-fps"
+                                    options: veyra.fgTargetFpsChoices
+                                    value: (options.find(o => o.id === String(veyra.fgTargetFps)) || options[0] || {}).label || ""
+                                    onPicked: id => veyra.fgTargetFps = Number(id)
+                                }
+                            }
+                            VRow {
                                 label: qsTr("DLSS 性能模式")
                                 visible: veyra.fgBackendName === "dlss"
                                 enabled: veyra.dlssgLiteAvailable

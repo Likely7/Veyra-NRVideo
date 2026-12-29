@@ -1476,6 +1476,12 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                     if(GetMonitorInfoW(MonitorFromWindow(window,MONITOR_DEFAULTTONEAREST),&info))
                         r.baseCap={uint32_t(info.rcMonitor.right-info.rcMonitor.left),uint32_t(info.rcMonitor.bottom-info.rcMonitor.top)};
                 }
+                // Area frame generation is for films on disk: it looks eight pictures ahead.
+                if(!isCapture&&!isImage&&!networkMedia){
+                    const auto& file=activeSource->info();
+                    const double stated=file.nominalRateNum>0&&file.nominalRateDen>0?double(file.nominalRateNum)/file.nominalRateDen:file.averageFps;
+                    r.fileFps=pipeline::AreaFgRate::ofFile(stated,file.averageFps);r.fileEven=pipeline::AreaFgRate::evenFile(stated,file.averageFps);
+                }
                 r.nodeOrder=o.nodeOrder?&*o.nodeOrder:nullptr;return r;
             };
             describeStages(stageRequest(options),options.snapshot(),gd);
@@ -1930,6 +1936,26 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
             {std::lock_guard lock(mutex_);snapshot_.duration=duration;snapshot_.nominalSourceFps=isImage?0:activeSource->info().averageFps;snapshot_.running=true;snapshot_.nrPreparing=graph->nrPreparing();snapshot_.transport=TransportState::Playing;snapshot_.image=isImage;snapshot_.capture=isCapture;snapshot_.applied=options.snapshot();snapshot_.desired=desired_;
              snapshot_.captureEnhancementLoading=captureStarting;}
             status(captureStarting?L"原画预览 · 正在准备增强":isImage?L"图片已增强，可保存PNG/JPEG":std::format(L"{} | 输入 {}×{} / 底图 {}×{} / NR {}×{} / 光流 {}×{} / FG与输出 {}×{} | {}",isRemote?L"PS5 串流":isMoonlight?L"PC 串流":isXbox?L"Xbox 串流":isCapture?L"实时采集":L"播放",width,height,gd.workWidth,gd.workHeight,gd.nrWidth,gd.nrHeight,graph->flowWidth(),graph->flowHeight(),gd.workWidth,gd.workHeight,gd.nrBeforeSr?L"低延迟 · NR先行后超分":gd.nrWidth<gd.workWidth?L"实时内部处理并回填":L"原生NR（性能成本较高）"));
+            // Area frame generation gives out the picture eight pictures back: what is still
+            // needed of the pictures inside it, how often the last one was sent again at the end
+            // of the file, and the place to start over from after a change (seconds, -1 none).
+            std::deque<pipeline::FramePacket> areaPackets;
+            int areaTail=0;
+            double areaRestart=-1;
+            // What was on screen when a rebuild began that a newer request replaced: was area frame
+            // generation running, and the place (ms).
+            std::optional<std::pair<bool,double>> areaKept;
+            // What to go back to when the first picture after a change fails.
+            struct AreaPrevious{decltype(options.snapshot()) settings;decltype(options.nodeOrder) order;pipeline::EnhanceGraphDesc desc;};
+            std::optional<AreaPrevious> areaPrevious;
+            pipeline::AreaFgLoad areaLoad;
+            // Up to twelve batches wait for their time. A pause ends with the batch being shown and leaves
+            // the others in the queue: `out` is then the batch on screen and areaNewest the last one made.
+            std::optional<pipeline::EnhanceGraph::FrameOutputs> areaNewest,areaShown;
+            bool areaPausing=false;Clock::time_point areaResumedAt{};
+            double areaOnScreenMs=-1;   // what is on screen since the last start; where a picture stays much longer than the others, its own time
+            constexpr unsigned kAreaFew=4;          // batches that may be left out instead
+            Clock::time_point areaChangedAt{};
             pipeline::EnhanceGraph::FrameOutputs out;bool reset=true,hasOutput=false,audioRebuffering=false,seekPreviewPending=false;
             bool initialRemoteFramePending=isStream;
             bool initialFileFramePending=!isImage&&!isCapture;
@@ -2143,6 +2169,21 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
             };
             double playbackRate=1.0;
             auto anchor=Clock::now(),statsStart=anchor;double anchorMs=0;uint64_t frames=0,sourceFrames=0;bool wasPaused=false;double discardBefore=0;
+            // Where area frame generation starts over from: the picture on screen. While playing several
+            // batches wait behind it.
+            const auto areaShownMs=[&]{
+                if(hasOutput&&!paused_&&areaOnScreenMs>=0&&areaOnScreenMs<out.ptsMs)return areaOnScreenMs;
+                if(!hasOutput)return seekPreviewPending?discardBefore:!areaPackets.empty()?areaPackets.front().pts.toDouble()*1000:cachedFrame?cachedPacket.pts.toDouble()*1000:-1;
+                return !paused_&&lastFilePresentedMs<out.ptsMs&&lastFilePresentedMs>out.ptsMs-1000?lastFilePresentedMs:out.ptsMs;
+            };
+            // A time stamp that repeats or is a little early is no break in the film: starting over would
+            // give up the pictures that wait.
+            const auto areaSteady=[&](pipeline::FramePacket& next){
+                if(!graph->areaFgActive()||graph->areaComparing()||reset||areaPackets.empty()||next.pts.isUnknown())return;
+                const auto last=areaPackets.back().pts.to100ns(),step=next.pts.to100ns()-last;
+                if(step>0||step<=-2500000)return;
+                next.pts={last+10000,10000000};next.flags&=~static_cast<pipeline::FrameFlags>(pipeline::FrameFlagBits::Discontinuity);
+            };
             // Pausing a file takes effect once the frames prepared before it are shown (see the
             // paused branch of the loop); captures and images stop at once.
             bool pauseSettled=false;
@@ -2236,6 +2277,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
             bool overloadGuardFullscreen=false;double overloadGuardIntervalMs=0;
             gfx::setGpuPriorityOverloadCap(gfx::GpuPriority::Realtime);
             OnExit releaseOverloadCap{[]{gfx::setGpuPriorityOverloadCap(gfx::GpuPriority::Realtime);}};
+            OnExit releaseAreaFgCap{[]{gfx::setGpuPriorityAreaFgCap(false);}};
             TimingWindow livePresent{std::chrono::seconds(1)};
             TimingWindow livePresentGpu{std::chrono::seconds(1)};
             FgRecoveryBudget fgBudget;uint64_t fgBudgetRevision=options.settings.revision;
@@ -2245,7 +2287,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
             bool fileGpuHeadroom=false;
             pipeline::Rational lastFileDuration=cachedPacket.duration;
             auto fileSchedulingHeadroom=[&](int64_t sourceInterval){
-                if(!options.fg||options.settings.frameGenerationBackend!=FrameGenerationBackend::Vfg)return true;
+                if(!options.fg||options.settings.frameGenerationBackend!=FrameGenerationBackend::Vfg||graph->areaFgActive())return true;
                 if(fileAwaitingVideo||options.settings.revision!=fgBudgetRevision)return false;
                 const auto groupMs=fgBudget.predictedFull(host100ns());
                 const auto intervalMs=double(sourceInterval)/10000.0/playbackRate;
@@ -2802,7 +2844,15 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                 veyra::log::info("pacing",std::format("revision={} requested={}/{}/{} effective={}/{}/{} displayQueuePaced={} variableRefresh={} vrrLevel={} vrrSync={}",revision,requested.enabled,unsigned(requested.mode),unsigned(requested.display),presentationEffective.enabled,unsigned(presentationEffective.mode),unsigned(presentationEffective.display),presentationPaced,requested.variableRefresh,gfx::vrrLevel(presenter->displayVrr()),presenter->vrrSync()));
             };
             auto clearFgStepState=[&]{fgLastFull100ns=fgLastStep100ns=fgLastBudgetStep100ns=fgStepSince100ns=0;fgStepEffective=0;fgFullPairsStreak=0;fgStepPairsInStreak=0;fgStepFaster=fgStepMixed=fgStepAutoRegOnly=fgStepLogged=false;};
-            auto drainLivePresentation=[&]{liveDisplayCapacityStalled=false;liveDisplayHistoryResetPending=false;cadence.reset();if(liveScheduler){++presentationDrains;liveScheduler->cancel();pollCompletions();pendingCompletions.clear();}pairLatency.reset();contentLagReserve.reset();lastContentLagReserve100ns=0;vblankNudge100ns=0;clearFullTierBackoff();deadlineMargin.reset();fgRejectionHold.reset();resetDisplayLock();};
+            auto drainLivePresentation=[&]{areaNewest.reset();liveDisplayCapacityStalled=false;liveDisplayHistoryResetPending=false;cadence.reset();if(liveScheduler){++presentationDrains;liveScheduler->cancel();pollCompletions();pendingCompletions.clear();}pairLatency.reset();contentLagReserve.reset();lastContentLagReserve100ns=0;vblankNudge100ns=0;clearFullTierBackoff();deadlineMargin.reset();fgRejectionHold.reset();resetDisplayLock();};
+            // How many batches area frame generation makes ahead. Right after a change only a few: the next
+            // one shows sooner then.
+            const auto areaDepth=[&]{
+                const unsigned most=graph->outputBatches();
+                return Clock::now()-areaChangedAt<std::chrono::seconds(3)||presenter->frameDovi().valid?std::min(kAreaFew,most):most;
+            };
+            // More waits in the queue than may be left out.
+            const auto areaWaits=[&]{return areaNewest.has_value()||(graph->areaFgActive()&&liveScheduler&&liveScheduler->occupancy()>kAreaFew);};
             const bool preciseDeadlines=GetEnvironmentVariableW(L"VEYRA_TEST_LEGACY_DEADLINE_WAIT",nullptr,0)==0;
             // Files wake on the frame's fence too (capture always has): polling the
             // readiness at 1 ms slices saw it 0.6–1.0 ms (P50) / 1.3–1.7 ms (P95) late.
@@ -2827,7 +2877,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
             bool gpuOcclusionHoldLogged=false;
             bool gpuOcclusionResetPending=false;
             auto advanceLive=[&]{applyPresentation();if(liveScheduler){
-                const auto halted=[&]{return stop_||(pauseReached()&&!seekPreviewPending)||seekSeconds_>=0;};
+                const auto halted=[&]{return stop_||(pauseReached()&&!seekPreviewPending)||areaNewest||seekSeconds_>=0;};
                 if(gpuOcclusionResetPending){
                     const auto vis=windowVisibilityState(true);
                     if(!vis.iconic&&!vis.zeroClient&&!vis.occluded){
@@ -2842,7 +2892,10 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                 }
                 if(!halted()&&preciseDeadlines&&liveScheduler->preciseWake()){const auto now=host100ns(),due=liveScheduler->wakeAt();if(due>0&&due<=now)liveScheduler->advance(now);}
                 pollCompletions();
-                if(halted()){liveScheduler->cancel();cadence.reset();resetDisplayLock();return;}
+                if(halted()){
+                    if(!areaNewest||stop_||seekSeconds_>=0)liveScheduler->cancel();
+                    cadence.reset();resetDisplayLock();return;
+                }
                 // A dropped present job can leave its enhancement commands in flight.
                 // Watch GPU completion even after no job is waiting on that frame.
                 if(!liveScheduler->failed()&&!pendingCompletions.empty()){
@@ -3033,7 +3086,8 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
             // VEYRA_TEST_HDR_NO_CHECKPOINT=1 restores the 2.2.2 exclusion of all HDR.
             static const bool hdrNoCheckpoint=GetEnvironmentVariableW(L"VEYRA_TEST_HDR_NO_CHECKPOINT",nullptr,0)>0;
             auto presentDuringProcess=[&]{
-                if(!checkpointPresentation||!isCapture||!options.fg||(graph->hdrOutput()&&(hdrNoCheckpoint||presenter->frameDovi().valid))||graph->doviP7Active()||!presenter->independentQueue()||
+                // Recording a batch of area frame generation takes several outputs' time.
+                if(!checkpointPresentation||!(isCapture||graph->areaFgActive())||!options.fg||(graph->hdrOutput()&&(hdrNoCheckpoint||presenter->frameDovi().valid))||graph->doviP7Active()||!presenter->independentQueue()||
                    !liveScheduler||stop_||(paused_&&!seekPreviewPending)||seekSeconds_>=0)return;
                 const auto due=liveScheduler->wakeAt(),now=host100ns();
                 if(due>0&&due<=now)liveScheduler->advance(now);
@@ -3668,7 +3722,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                 {std::lock_guard lock(mutex_);requested=desired_;requestedOrder=desiredNodeOrder_;
                  if(isImage)requested.multiplier=1;
                  if(saveRevision_&&(snapshot_.rejectedRevision==saveRevision_||requested.revision>saveRevision_))savePath_.clear();
-                 if(!savePath_.empty()&&hasOutput&&!liveScreenshot.active()&&
+                 if(!savePath_.empty()&&hasOutput&&!liveScreenshot.active()&&(!paused_||isImage||!graph->areaFgActive()||pauseReached())&&
                     (!saveRevision_||snapshot_.applied.revision==saveRevision_)&&
                     ((!paused_&&!isImage)||(!refreshPausedFrame_&&requestedOrder==options.nodeOrder&&
                         requested.sameActiveVideoParameters(snapshot_.applied)))){save.swap(savePath_);saveHdrMode=saveHdrMode_;}
@@ -3684,7 +3738,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                         {std::lock_guard lock(mutex_);snapshot_.savedFramePath=path;snapshot_.savedFrameSecondaryPath=secondaryPath;snapshot_.savedFrameConvertedToSdr=convertedToSdr;}
                         status(message);
                     };
-                    drainLivePresentation();
+                    if(!areaNewest)drainLivePresentation();     // else nothing moves until the pause ends
                     if(graph->hdrOutput()){
                         const float hdrPeakNits = graph->sourceColor().isHdrPath()
                             ? pipeline::hdrToneMapPeak(graph->sourceColor()).nits
@@ -3813,6 +3867,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                     resetRecord->sessionId=runSessionId;resetRecord->settingsRevision=requested.revision;
                     resetRecord->reason=static_cast<uint8_t>(pipeline::ResetReason::Settings);
                     if(frameFlow)frameFlow->resetLifecycle(*resetRecord);
+                    const bool areaLeftOut=areaWaits();areaChangedAt=Clock::now();
                     drainLivePresentation();
                     // Rebuilding the video graph must not tear down a healthy
                     // capture audio endpoint; only the new video mapping is
@@ -3891,6 +3946,8 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                        gd.smartSr!=nextDesc.smartSr||gd.smartSrNativeCopy!=nextDesc.smartSrNativeCopy||gd.smartSrBlocked!=nextDesc.smartSrBlocked||
                        gd.srInputWidth!=nextDesc.srInputWidth||gd.srInputHeight!=nextDesc.srInputHeight||
                        gd.srOutputWidth!=nextDesc.srOutputWidth||gd.srOutputHeight!=nextDesc.srOutputHeight)rebuild=true;
+                    const auto [areaBefore,shownMs]=areaKept.value_or(std::pair{graph->areaFgActive(),areaShownMs()});
+                    areaKept.reset();
                     bool accepted=ring.drainQueue();out={};hasOutput=false;
                     resetRecord->rebuilt=rebuild;
                     markResetStage(diagnostics::ResetStage::Drain);
@@ -4012,7 +4069,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                         if(superseded){
                             // Not a failure: nothing is rolled back or disabled. The newest
                             // request is built on the next pass (no coalescing wait).
-                            ++supersededRebuilds;rebuildAfterSupersede=true;
+                            ++supersededRebuilds;rebuildAfterSupersede=true;areaKept={areaBefore,shownMs};
                             graph->shutdown();graph=std::make_unique<pipeline::EnhanceGraph>(ctx,ring,&coreCache);graphBytes=0;
                             veyra::log::info("settings",std::format("rebuild for revision={} superseded by a newer request; building the newest settings next (superseded={})",
                                 requested.revision,supersededRebuilds));
@@ -4043,6 +4100,12 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                             std::lock_guard lock(mutex_);desired_.rejectVideoRequest(requested,next.snapshot());snapshot_.desired=desired_;snapshot_.rejectedRevision=requested.revision;snapshot_.backendWarning=backendRecoveryWarning;
                         }
                         options=next;gd=nextDesc;transaction=true;pendingSettingsAck=true;reset=true;
+                        if(areaBefore||graph->areaFgActive()){
+                            // The last decoded picture is not the one on screen: start again from that one,
+                            // or, with the graph kept, go on with the pictures it holds.
+                            transaction=false;areaPrevious=AreaPrevious{previous,previousOrder,previousDesc};
+                            if(rebuild||paused_||areaLeftOut)areaRestart=std::max(0.0,shownMs/1000);else reset=false;
+                        }
                         clearFullTierBackoff();clearFgStepState();
                         vfgChosenFgMs=vfgFastFgMs=vfgMixedFgMs=0;vfgChosenAt=0;
                         lastPreviewFgMultiplier=options.fgMultiplier;
@@ -4058,6 +4121,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                         if(!nvidiaAdapter&&nvidiaOnlyStagesRequested(next.nr,next.sr,next.fg,next.settings,amdNrAdapter))veyra::log::warn("capability",std::format("non-NVIDIA adapter disabled requested settings revision={} nr={} sr={} fgBackend={} flowBackend={}",requested.revision,next.nr,next.sr,frameGenerationBackendName(requested.frameGenerationBackend),opticalFlowBackendName(requested.opticalFlowBackend)));
                     }
                     else {
+                        if(areaBefore)areaRestart=std::max(0.0,shownMs/1000);
                         finishReset(diagnostics::ResetOutcome::RolledBack);
                         std::lock_guard lock(mutex_);if(desired_.revision==requested.revision)desiredNodeOrder_=previousOrder;desired_.rejectVideoRequest(requested,previous);snapshot_.desired=desired_;snapshot_.rejectedRevision=requested.revision;snapshot_.applying=desired_!=previous;snapshot_.status=L"设置应用失败，已恢复上一套参数";snapshot_.backendWarning=labChanged?L"NR 模型权重未能应用，已恢复上一套参数；详见诊断日志":requested.nrRuntime!=previous.nrRuntime?L"NR运行版本切换失败，已恢复上一套参数":requested.frameGenerationBackend==FrameGenerationBackend::Vfg&&pipeline::VfgBackend::cudaProcessPoisoned()?(std::wstring(L"VFG 无法在当前进程启用，已恢复上一套参数")+vfgCudaPoisonSuffix):requested.frameGenerationBackend==FrameGenerationBackend::XeSS?L"XeSS 未能启用，已恢复上一套参数":requested.frameGenerationBackend==FrameGenerationBackend::AmdFrc?L"AMD FRC 未能启用（需要 AMD 显卡和驱动自带的 AMF 运行库），已恢复上一套参数":(requested.frameGenerationBackend==FrameGenerationBackend::AmdVfg||(requested.frameGenerationBackend==FrameGenerationBackend::Vfg&&ctx.adapter().vendorId==0x1002))?L"VFG（性能优化版）未能启用（需要 DirectML / ONNX Runtime 与 nvVFXVideoFrameGeneration.dll 运行组件），已恢复上一套参数":
                             requested.frameGenerationBackend==FrameGenerationBackend::Fsr4?L"FSR 4 ML 未能启用（需要支持的 RX 9000 和驱动），已恢复上一套参数":requested.fsrSrVersion==FsrSrVersion::Fsr4&&requested.usesFsrSr()?L"FSR 4 ML 超分未能启用（需要支持的 RX 9000 和驱动），已恢复上一套参数":(requested.sr&&(requested.videoSrQuality==kVideoSrFsr4||(requested.dualSrEnabled&&requested.dualSrQuality==kVideoSrFsr4)))?L"FSR 4 ML 超分（Intel Arc）未能启用，已恢复上一套参数":fsrFrameGeneration(requested.frameGenerationBackend)?L"FSR 3.1 帧生成未能启用，已恢复上一套参数":L"后端切换失败，已恢复上一套参数";}
@@ -4074,6 +4138,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                     // A stored-only edit must not call it, even while paused.
                     if(!videoChanged||graph->applySettings(requested)){
                         options=PlayerOptions::from(requested,requestedOrder,&options);
+                        if(videoChanged)areaChangedAt=Clock::now();
                         {std::lock_guard lock(mutex_);snapshot_.applied=options.snapshot();snapshot_.applying=desired_!=snapshot_.applied;}
                         veyra::log::info("settings",std::format("{} revision={} colourEnabled={} exposure={:.2f} contrast={:.2f} temperature={:.2f}",videoChanged?"live parameter update":"stored inactive/non-video parameters; GPU untouched",requested.revision,requested.color.enabled?1:0,requested.color.exposure,requested.color.contrast,requested.color.temperature));
                         // Colour lives inside the ingest dispatch, so a paused
@@ -4107,6 +4172,12 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                     playbackSpeedLastWall={};cadence.reset();deblurTimingAt={};
                 }
                 double seek;{std::lock_guard lock(mutex_);seek=seekSeconds_.exchange(-1);if(seek>=0)activeSeekId=snapshot_.seekRequested;}
+                if(graph->areaFgActive()&&graph->areaComparing()!=(comparisonMode_!=0)){
+                    if(areaRestart<0&&(hasOutput||!areaPackets.empty()))areaRestart=std::max(0.0,areaShownMs()/1000);
+                    graph->setAreaComparing(comparisonMode_!=0);
+                }
+                const double restart=std::exchange(areaRestart,-1);const bool areaJump=seek<0&&restart>=0;
+                if(areaJump)seek=restart;
                 if (const auto session=source.sharedSession();session&&session->timeshiftEnabled()) {
                     const bool evicted=!paused_&&session->takeTimeshiftOverrun();
                     if (seek>=0||evicted) {
@@ -4123,7 +4194,12 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                     holdFileAudio();fileAudioAlignPending=true;
                     drainLivePresentation();
                     if(!ring.drainQueue()){status(L"跳转失败",true);break;}
-                    if(!activeSource->seek({static_cast<int64_t>(seek*1000000),1000000})){
+                    const bool jumped=activeSource->seek({static_cast<int64_t>(seek*1000000),1000000});
+                    if(!jumped&&areaJump){
+                        // The film cannot jump: go on with the next picture instead.
+                        veyra::log::warn("area-fg",std::format("cannot go back to {:.3f} s, going on with the next picture",seek));
+                        if(cachedFrame)seek=std::max(seek,cachedPacket.pts.toDouble()+.001);
+                    }else if(!jumped){
                         const auto session=source.sharedSession();
                         if(!session||!session->timeshiftEnabled()){status(L"跳转失败",true);break;}
                         // The live window can lose its last keyframe at the memory cap.
@@ -4134,14 +4210,39 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                     seekDemuxDone=Clock::now();
                     veyra::log::info("seek-latency",std::format("request={} targetSeconds={:.3f} drainAndDemuxMs={:.3f}",activeSeekId,seek,elapsedMs(seekStarted)));
                     initialFileFramePending=false;av_frame_free(&cachedFrame);out={};hasOutput=false;
+                    areaPackets.clear();areaTail=0;areaKept.reset();areaOnScreenMs=-1;
                     if(paused_)pauseSettled=true;
-                    discardBefore=seek*1000;seekPreviewPending=true;reset=true;pendingResetCause=pipeline::ResetReason::Seek;anchorMs=discardBefore;anchor=Clock::now();lastAudioClockMs=discardBefore;audioClockExhausted=false;audioRebuffering=false;if(audioStarted){audioPipe.setPaused(paused_);if(!switchedAudio||std::abs(seek-trackPosition)>.001)audioPipe.requestSeek(discardBefore);}
+                    discardBefore=seek*1000;seekPreviewPending=true;reset=true;pendingResetCause=pipeline::ResetReason::Seek;anchorMs=discardBefore;anchor=Clock::now();lastAudioClockMs=discardBefore;audioClockExhausted=false;audioRebuffering=false;if(audioStarted){audioPipe.setPaused(paused_);if(jumped&&(!switchedAudio||std::abs(seek-trackPosition)>.001))audioPipe.requestSeek(discardBefore);}
                     if(frameFlow)frameFlow->resetPace();
                     if(presenter)presenter->resetScanoutPace();
                     bufferingGate.rearm(gateNow());   // 跳转后同理：先清空再填
                 }
                 if(!paused_)pauseSettled=false;
                 if(!transaction&&((paused_&&!seekPreviewPending)||(isImage&&hasOutput))){
+                    if(graph->areaFgActive()&&!hasOutput&&cachedFrame){
+                        // Paused before the first picture came out: start again like after a jump.
+                        areaRestart=std::max(0.0,areaShownMs()/1000);continue;
+                    }
+                    // A pause begins with area frame generation: the batch being shown ends, the others wait.
+                    if(paused_&&!pauseReached()&&graph->areaFgActive()&&liveScheduler&&liveScheduler->occupancy()){
+                        const auto finishStarted=Clock::now();
+                        const double finishMs=1000.0/gd.fgAreaSourceFps/playbackRate+kPauseFinishGraceMs;
+                        areaPausing=true;
+                        while(!fileAwaitingVideo&&!areaShown&&liveScheduler->occupancy()&&!liveScheduler->failed()&&paused_&&!stop_&&seekSeconds_<0&&elapsedMs(finishStarted)<finishMs){
+                            advanceLive();if(!areaShown&&liveScheduler->occupancy())waitLive();
+                        }
+                        areaPausing=false;const auto shown=std::exchange(areaShown,std::nullopt);
+                        loopTrace.excludeIdle(Clock::now()-finishStarted);
+                        if(!paused_||stop_||seekSeconds_>=0||liveScheduler->failed())continue;
+                        if(!shown){
+                            // Paused before anything of them was shown: back to the picture on screen, or
+                            // to the first one waiting.
+                            const double interval=1000.0/gd.fgAreaSourceFps,first=out.ptsMs-(std::max(1u,liveScheduler->occupancy())-1)*interval;
+                            areaRestart=std::max(0.0,(areaOnScreenMs>=0?areaOnScreenMs:first)/1000);continue;
+                        }
+                        if(liveScheduler->occupancy()){areaNewest=std::move(out);out=*shown;}
+                        cadence.reset();resetDisplayLock();pauseSettled=true;
+                    }
                     // A pause begins: show the frames already prepared at their own time, then stop
                     // picture and sound together. The still picture is always the last prepared
                     // frame (the texture of the frame on screen may already be reused), so dropping
@@ -4166,13 +4267,15 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                     // NR inference reuse is a realtime-preview strategy only: the
                     // paused picture must be a fully inferred frame, so a reused
                     // last frame is re-rendered once when the pause begins.
-                    if(!wasPaused&&graph->nrReuseActive()){
+                    // Not with area frame generation: that picture went in long ago.
+                    if(!wasPaused&&graph->nrReuseActive()&&!graph->areaFgActive()){
                         const bool reusedLast=graph->nrReuseLastFrameReused();
                         if(reusedLast)refreshPausedFrame_=true;
                         veyra::log::info("nr-reuse",std::format("pause began lastFrameReused={}{}",reusedLast,reusedLast?"; re-rendering it with full inference":""));
                     }
                     if(refreshPausedFrame_){
                         refreshPausedFrame_=false;
+                        if(graph->areaFgActive()&&hasOutput){areaRestart=std::max(0.0,out.ptsMs/1000);continue;}
                         if(cachedFrame){
                             pipeline::EnhanceGraph::FrameOutputs refreshed;
                             const double refreshPtsMs=cachedPacket.pts.toDouble()*1000.0;
@@ -4189,7 +4292,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                             }
                         }
                     }
-                    drainLivePresentation();
+                    if(!areaNewest)drainLivePresentation();
                     if(!wasPaused){holdFileAudio();if(frameFlow)frameFlow->resetPace();if(presenter)presenter->resetScanoutPace();if(physicalCapture)captureSource.videoReset();
 #ifdef VEYRA_ENABLE_REMOTEPLAY
                     if(remote)remote->videoReset();
@@ -4215,7 +4318,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                     loopTrace.excludeIdle(Clock::now()-idleStarted);
                     continue;
                 }
-                if(wasPaused&&!paused_){holdFileAudio();audioRebuffering=false;if(audioStarted)audioPipe.setPaused(false);anchor=Clock::now();anchorMs=out.ptsMs;reset=true;pendingResetCause=pipeline::ResetReason::PauseResume;wasPaused=false;resetDisplayLock();if(frameFlow)frameFlow->resetPace();if(presenter)presenter->resetScanoutPace();}
+                if(wasPaused&&!paused_){holdFileAudio();audioRebuffering=false;if(audioStarted)audioPipe.setPaused(false);anchor=Clock::now();anchorMs=out.ptsMs;if(!graph->areaFgActive()||!hasOutput){reset=true;pendingResetCause=pipeline::ResetReason::PauseResume;}if(areaNewest){out=std::move(*areaNewest);areaNewest.reset();areaResumedAt=Clock::now();}wasPaused=false;resetDisplayLock();if(frameFlow)frameFlow->resetPace();if(presenter)presenter->resetScanoutPace();}
                 // Backpressure before reading the capacity-one source mailbox:
                 // when a lease frees we consume the newest available sample.
                 if(liveScheduler&&!transaction){
@@ -4295,11 +4398,12 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                     const auto leaseWaitStart=Clock::now();
                     std::optional<Clock::time_point> displayCapacityWaitStart;
                     Clock::time_point nextDisplayCapacityProbe{};
-                    while((liveScheduler->occupancy()>=2||!graph->nextFrameSlotAvailable()||enhancementPending())&&!stop_&&(!paused_||seekPreviewPending)&&!liveScheduler->failed()){
+                    liveScheduler->setCapacity(areaDepth());
+                    while((liveScheduler->full()||!graph->nextFrameSlotAvailable()||enhancementPending())&&!stop_&&(!paused_||seekPreviewPending)&&!liveScheduler->failed()){
                         networkTick();
                         advanceLive();if(seekSeconds_>=0)break;
                         if(liveScheduler->occupancy()==0&&!graph->nextFrameSlotAvailable()&&elapsedMs(leaseWaitStart)>2000){status(L"等待输出纹理释放超时",true);stop_=true;break;}
-                        if(liveScheduler->occupancy()>=2||!graph->nextFrameSlotAvailable()||enhancementPending()){
+                        if(liveScheduler->full()||!graph->nextFrameSlotAvailable()||enhancementPending()){
                             const auto idleStart=Clock::now();
                             // Only the display queue is outstanding: wake on its latency object
                             // (acquiring it) instead of a 1 ms poll.
@@ -4331,7 +4435,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                         }
                         std::lock_guard lock(mutex_);if(desired_.revision!=options.settings.revision)break;
                     }
-                    if(stop_||seekSeconds_>=0||(paused_&&!seekPreviewPending)||liveScheduler->failed()||liveScheduler->occupancy()>=2||!graph->nextFrameSlotAvailable()||enhancementPending())continue;
+                    if(stop_||seekSeconds_>=0||(paused_&&!seekPreviewPending)||liveScheduler->failed()||liveScheduler->full()||!graph->nextFrameSlotAvailable()||enhancementPending())continue;
                 }
                 if(graph->autoNrPoolReady()&&frameFlow&&!transaction&&!paused_){
                     const auto now=host100ns();
@@ -4418,7 +4522,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                     if(!sourceGapUntil){sourceGapUntil=Clock::now()+std::chrono::milliseconds(400);veyra::log::info("capture-test","inject 400ms Waiting before next source read");}
                     if(Clock::now()<*sourceGapUntil){advanceLive();publishWaitingProgress();waitLive();continue;}
                 }
-                pipeline::FramePacket pkt;const AVFrame* frame=imageFrame;
+                pipeline::FramePacket pkt;const AVFrame* frame=imageFrame;bool areaTailPicture=false;
                 if(cachedFrame&&((initialRemoteFramePending||initialFileFramePending)||(transaction&&(!isCapture||paused_)))){frame=cachedFrame;pkt=cachedPacket;initialRemoteFramePending=false;initialFileFramePending=false;}
                 else if(!isImage){
                     auto rs=readSource(pkt,&frame);
@@ -4433,6 +4537,15 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                     }
                     if(stop_)break;
                     if(rs==source::SourceReadStatus::Waiting){if(isScreen){std::lock_guard lock(mutex_);snapshot_.sourceNotice=screenSource.status();}const auto idleStart=Clock::now();advanceLive();publishWaitingProgress();waitLive(true);loopTrace.excludeIdle(Clock::now()-idleStart);continue;}
+                    if(rs==source::SourceReadStatus::Frame){areaTail=0;areaSteady(pkt);}
+                    else if(rs==source::SourceReadStatus::Eos&&cachedFrame&&graph->areaFgActive()&&!graph->areaComparing()&&areaTail<pipeline::EnhanceGraph::areaDelay()){
+                        // The last pictures come out once as many have followed them: send the last one
+                        // again. The repeats themselves never come out.
+                        ++areaTail;areaTailPicture=true;
+                        frame=cachedFrame;pkt=cachedPacket;++pkt.sequence;pkt.flags&=~pipeline::historyBreakingFlags();
+                        pkt.pts={pkt.pts.to100ns()+liveSourceInterval100ns(pkt.duration,activeSource->info().averageFps),10000000};
+                        cachedPacket=pkt;rs=source::SourceReadStatus::Frame;
+                    }
                     if(rs==source::SourceReadStatus::Eos){
                         fileInputEnded=true;
                         while(liveScheduler&&liveScheduler->occupancy()&&!stop_&&(!paused_||seekPreviewPending)&&!liveScheduler->failed()){const auto idleStart=Clock::now();advanceLive();if(liveScheduler->occupancy())waitLive();loopTrace.excludeIdle(Clock::now()-idleStart);}
@@ -4726,6 +4839,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                 if(vramRecoverStep&&!captureStarting&&!capturePreparation.pending()){
                     // Video memory watchdog (see watchVram): rebuild between frames, measure later.
                     const int step=vramRecoverStep;vramRecoverStep=0;
+                    if(graph->areaFgActive()&&hasOutput)areaRestart=std::max(0.0,areaShownMs()/1000);
                     drainLivePresentation();if(!ring.drainQueue()){status(L"显存回收时排空失败",true);break;}
                     recentGraphCache.evict("memory-recovery");
                     uint64_t budget=0;ctx.videoMemoryInfo(budget,vramRecoverBefore);
@@ -4897,7 +5011,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
 #ifdef VEYRA_ENABLE_XBOX
                 if(xb&&!rereadCached)xboxReconnectBudget.decoded(monotonic100ns());
 #endif
-                if(!rereadCached)++sourceFrames;
+                if(!rereadCached&&!areaTailPicture)++sourceFrames;
                 auto decodeDone=Clock::now();
                 const double decodeMs=std::chrono::duration<double,std::milli>(decodeDone-decodeStart).count();
                 decodeTimes.add(decodeMs);
@@ -4927,7 +5041,14 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                 if(!isCapture&&!isImage&&!transaction&&!fileAwaitingVideo&&!seekPreviewPending){
                     const double previewIntervalMs=double(liveSourceInterval100ns(pkt.duration,activeSource->info().averageFps))/10000.0;
                     bool previewSourceFailed=false;
-                    while(!stop_&&previewCandidateExpired(nowMs(),pts,previewIntervalMs)){
+                    // Area frame generation: this picture comes out much later, and a gap costs it the
+                    // rhythm. Its late pictures go out without the ones between; only far behind, one of two.
+                    unsigned areaSkips=0;
+                    const auto expired=[&]{
+                        if(!graph->areaFgActive()||graph->areaComparing())return previewCandidateExpired(nowMs(),pts,previewIntervalMs);
+                        return !areaTailPicture&&areaSkips++==0&&previewCandidateExpired(nowMs(),graph->areaNextPtsMs(pts),previewIntervalMs*3);
+                    };
+                    while(!stop_&&expired()){
                         // read() can clear the decoder's borrowed AVFrame even
                         // on EOS/EAGAIN. Own this candidate before looking ahead.
                         if(!retainCandidate()){previewSourceFailed=true;break;}
@@ -4936,6 +5057,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                         if(rs==source::SourceReadStatus::Eos)break; // final decoded candidate is kept
                         if(rs==source::SourceReadStatus::Waiting)break; // network buffering: nothing newer yet, keep this candidate
                         if(rs!=source::SourceReadStatus::Frame||next.pts.isUnknown()){previewSourceFailed=true;break;}
+                        areaSteady(next);
                         const double nextPts=next.pts.toDouble()*1000;
                         if(nextPts+0.1<discardBefore){
                             traceSourceSkip(next,"SeekDiscard",options.settings.revision);
@@ -5026,7 +5148,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                     if(host100ns()>=nextPreviewSkipLog){nextPreviewSkipLog=host100ns()+10000000;
                         veyra::log::info("preview-skip",std::format("retained history across a {:.1f} ms gap source={} retainedTotal={} skippedTotal={} (bounded skip; no NR/FG/XeSS reset)",skipGapMs,pkt.sequence,previewSkipRetained,previewSkippedTotal));}
                 }
-                const bool temporalBreak=recoveredDisplay||pipeline::breaksHistory(flagsWithoutDrop)||(gapCandidate&&!boundedSkip);
+                const bool temporalBreak=recoveredDisplay||pipeline::breaksHistory(flagsWithoutDrop)||(gapCandidate&&!boundedSkip&&!graph->areaFgActive());
                 const bool previewOnlyReset=!hardFrameReset&&temporalBreak;
                 if(hardFrameReset)++metricsWindowEpoch;
                 const bool historyReset=hardFrameReset||temporalBreak;
@@ -5037,7 +5159,11 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                 }
                 // A mailbox Drop must reset SR/NR/flow/FG history, but draining
                 // the two-batch presenter here discarded completed real frames.
-                if(liveScheduler&&presentationDrainRequired(reset,pkt.flags))drainLivePresentation();
+                if(liveScheduler&&presentationDrainRequired(reset,pkt.flags)){
+                    // A break in the film: what is made up to there is still shown.
+                    if(graph->areaFgActive()&&!fileAwaitingVideo)while(liveScheduler->occupancy()&&!stop_&&!paused_&&seekSeconds_<0&&!liveScheduler->failed()){advanceLive();if(liveScheduler->occupancy())waitLive();}
+                    drainLivePresentation();
+                }
                 const bool injectedReject=transaction&&!options.nr&&GetEnvironmentVariableW(L"VEYRA_TEST_REJECT_NR_DISABLE",nullptr,0)>0;
                 if(injectedReject)veyra::log::error("settings-test","test-only reject NR-disable transaction before graph process; no driver failure");
                 pipeline::EnhanceGraph::FgAdmission admitFg;
@@ -5786,6 +5912,17 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                         return pipeline::EnhanceGraph::FgDecision::Skip;
                     };
                 }
+                if(graph->areaFgActive())admitFg=[&,queuedGpuMs](const pipeline::FrameBatch& batch,bool first){
+                    if(areaLoad.every()!=graph->areaEvery())areaLoad={};    // another graph
+                    if(first)areaLoad.restart();
+                    // Once the picture itself would be late, it goes out alone.
+                    if(fileAwaitingVideo||seekPreviewPending)return pipeline::EnhanceGraph::FgDecision::Evaluate;
+                    const double interval=1000.0/gd.fgAreaSourceFps,aheadMs=double(batch.b100ns)/10000-nowMs()-queuedGpuMs*playbackRate;
+                    const auto rate=gd.fgAreaRate();const auto every=graph->areaEvery();
+                    graph->setAreaEvery(areaLoad.next(aheadMs/interval,double(areaDepth()),double(host100ns())/1e7,uint32_t(rate.outputFps()/rate.sourceFps)));
+                    if(every!=graph->areaEvery())veyra::log::info("area-fg",std::format("every {} of the outputs is made: {:.1f} fps, {:.1f} pictures ahead",graph->areaEvery(),rate.outputFps()/graph->areaEvery(),aheadMs/interval));
+                    return aheadMs<0?pipeline::EnhanceGraph::FgDecision::Skip:pipeline::EnhanceGraph::FgDecision::Evaluate;
+                };
                 uint64_t processWaitBase=0,processSubmitBase=0;double processWaitMsBase=0,processSlotWaitMs=0;
                 if(resetRecord&&resetRecord->epoch==0)resetStageStart=Clock::now();
                 // Bounded integration-test delay on the owner thread. It
@@ -5807,6 +5944,8 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                 const auto sourceInterval=isCapture?nominalPhaseInterval:liveSourceInterval100ns(pkt.duration,activeSource->info().averageFps);
                 if(!isCapture)fileGpuHeadroom=fileSchedulingHeadroom(sourceInterval);
                 const uint64_t jobGeneration=presentationGeneration.load();
+                const bool areaMode=graph->areaFgActive();
+                pipeline::EnhanceGraph::FrameOutputs areaOut;
                 bool processed=false;{
                     processWaitBase=ring.cpuWaitCount();processWaitMsBase=ring.cpuWaitMilliseconds();processSubmitBase=ring.submitCount();
                     processingGraph=true;
@@ -5825,7 +5964,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                             preblitOrderOk=presenter->orderGraphAfterPreblit(ring.queue());
                     };
                     if(!historyReset)checkpoint();
-                    processed=preblitOrderOk&&!injectedReject&&graph->process(frame,pts,historyReset,out,pkt.sequence,&pkt.colorInfo,&pkt.hardwareSurface,comparisonMode_!=0,admitFg,pairFgMultiplier,(paused_||isImage)&&transaction,checkpoint,pkt.doviEl,&pkt.doviP7,isCapture||fileGpuHeadroom);}
+                    processed=preblitOrderOk&&!injectedReject&&graph->process(frame,pts,historyReset,areaMode?areaOut:out,pkt.sequence,&pkt.colorInfo,&pkt.hardwareSurface,comparisonMode_!=0,admitFg,pairFgMultiplier,(paused_||isImage)&&transaction,checkpoint,pkt.doviEl,&pkt.doviP7,isCapture||fileGpuHeadroom);}
                     presenter->endReflex(currentReflexFrame);
                     if(!preblitOrderOk){status(L"GPU 送显队列等待失败，已停止。详见日志",true);break;}
                     processSlotWaitMs=ring.cpuWaitMilliseconds()-processWaitMsBase;
@@ -5881,7 +6020,13 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                         const bool retryStock=graph->nrModelLabFailed()&&reduced.nrModelLab.enabledModels!=0;
                         if(retryStock)reduced.nrModelLab.enabledModels=0;
                         if(retryVfgLow)lowerVfg(reduced);
-                        if(SUCCEEDED(ctx.device()->GetDeviceRemovedReason())&&(retryStock||retryVfgLow||disableFailedBackend(reduced,failedComponent))){
+                        auto goBack=std::exchange(areaPrevious,std::nullopt);
+                        if(retryStock||retryVfgLow)goBack.reset();
+                        if(goBack)reduced=goBack->settings;
+                        const bool areaBefore=graph->areaFgActive();const double shownMs=areaShownMs();
+                        const bool areaOff=!goBack&&!retryStock&&areaBefore&&failedComponent==FailedBackend::Fg;
+                        if(areaOff)reduced.fgAreas=false;
+                        if(SUCCEEDED(ctx.device()->GetDeviceRemovedReason())&&(goBack||areaOff||retryStock||retryVfgLow||disableFailedBackend(reduced,failedComponent))){
                             const auto attempted=options.snapshot();
                             drainLivePresentation();
                             if(!ring.drainQueue()||!ring.discardRecording()){status(L"增强故障恢复排空失败",true);break;}
@@ -5891,7 +6036,8 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                             if(cudaPoisoned&&reduced.frameGenerationBackend==FrameGenerationBackend::Vfg&&reduced.multiplier>1)
                                 reduced.multiplier=1;
                             {std::lock_guard lock(mutex_);reduced.revision=++nextRevision_;}
-                            options=PlayerOptions::from(reduced,options.nodeOrder,&options);
+                            options=PlayerOptions::from(reduced,goBack?goBack->order:options.nodeOrder,&options);
+                            if(goBack)gd=goBack->desc;
                             describeStages(stageRequest(options),options.snapshot(),gd);
                             {
                                 EngineWatchdog::ScopedGrace recoveryGrace(watchdog_.get(), 35000, "graph-recovery");
@@ -5903,7 +6049,9 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                             const bool mlSrToFsr3=failedComponent==FailedBackend::Sr&&attempted.fsrSrVersion==FsrSrVersion::Fsr4&&
                                 attempted.usesFsrSr()&&options.settings.fsrSrVersion==FsrSrVersion::Fsr31;
                             const bool poisonedNow=cudaPoisoned||pipeline::VfgBackend::cudaProcessPoisoned();
-                            backendRecoveryWarning=(retryStock?std::wstring(L"NR 模型权重运行失败，已使用原权重；详见诊断日志"):
+                            backendRecoveryWarning=(goBack?std::wstring(L"参数执行失败，已整套回滚"):
+                                areaOff?std::wstring(L"分区补帧运行失败，已改用普通补帧（原因见日志）"):
+                                retryStock?std::wstring(L"NR 模型权重运行失败，已使用原权重；详见诊断日志"):
                                 retryVfgLow?vfgFaultWarningText(attempted.vfgQuality==2,poisonedNow):
                                 mlToFsr3?std::wstring(L"FSR 4 ML 运行失败，已改用 FSR 3.1；错误码见日志"):
                                 mlSrToFsr3?std::wstring(L"FSR 4 ML 超分运行失败，已改用 FSR 3.1；错误码见日志"):
@@ -5913,6 +6061,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                             {std::lock_guard lock(mutex_);desired_.rejectVideoRequest(attempted,options.snapshot());snapshot_.desired=desired_;snapshot_.applied=options.snapshot();snapshot_.rejectedRevision=attempted.revision;snapshot_.applying=desired_!=snapshot_.applied;snapshot_.backendWarning=backendRecoveryWarning;}
                             veyra::log::warn("backend-recovery",std::format("runtime component={} disabled; rebuilt revision={} nr={} sr={} multiplier={}; retry next source frame",unsigned(failedComponent),options.settings.revision,options.nr,options.sr,options.snapshot().multiplier));
                             finishReset(diagnostics::ResetOutcome::Failed);reset=true;pendingResetCause=pipeline::ResetReason::Settings;
+                            if(areaBefore)areaRestart=std::max(0.0,shownMs/1000);
                             holdFileAudio();fileAudioAlignPending=true;
                             continue;
                         }
@@ -5957,6 +6106,17 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                     }
                 }
                 if(veyra::log::verboseFrameLogs())veyra::log::info("source-identity",std::format("source={} totalRead={} graphProcessed={} cached={} revision={} nvofStandalone={}",pkt.sequence,sourceFrames,frames+1,rereadCached,options.settings.revision,gd.enableNvofStandalone));
+                if(areaMode){
+                    if(historyReset)areaPackets.clear();
+                    areaPackets.push_back(pkt);
+                    areaPackets.back().hardwareSurface={};areaPackets.back().doviEl=nullptr;
+                    if(!areaOut.batch.count){reset=false;advanceLive();continue;}   // still filling
+                    // From here on it is about the picture that came out, not the one that went in.
+                    out=std::move(areaOut);
+                    while(areaPackets.size()>1&&areaPackets.front().sequence!=out.batch.identity.sourceFrameId)areaPackets.pop_front();
+                    pkt=std::move(areaPackets.front());areaPackets.pop_front();
+                    pts=out.ptsMs;
+                }
                 // Custom: hand this source frame's Dolby Vision level 1 to the
                 // presenter, which will show this batch next. The value only
                 // moves the highlight curve, and only when the follow switch is
@@ -6244,10 +6404,14 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                         &xb,
 #endif
                         appFg=options.fg&&!presentSinkFrameGeneration(options.settings.frameGenerationBackend),
+                        areaStep100ns=areaMode?int64_t(1e7*graph->areaEvery()/gd.fgAreaRate().outputFps()):0,
                         vfgQuality=options.settings.frameGenerationBackend==FrameGenerationBackend::Vfg?int(options.settings.vfgQuality):-1,
-                        &seekDecoded,&seekStarted,&seekDemuxDone,&audio,&audioPipe,&audioStarted,&cadence,&ctx,&fileAudioAlignPending,&fileAwaitingVideo,&fileInputEnded,&generatedDropCap,&generatedDropCapacity,&generatedDropDeadline,&playbackRate,&frameFlow,&graph,&host100ns,&isCapture,&isImage,isLiveStream,&liveArrival,&livePresent,&liveScheduler,&nextFgDeadlineLog,&nowMs,&options,&pauseReached,&pendingCompletions,&physicalCapture,&processingGraph,&presentEntryDeviation,&presentReturnDeviation,&presentationEffective,&presentationGeneration,&presentationPaced,&liveDisplayCapacityStalled,&liveDisplayHistoryResetPending,cardCapacityRecovery,liveDisplayCapacityTimeout,&presentationSkippedGenerated,&presenter,&ring,&runSessionId,&seekPreviewPending,&observeFrameReady,&traceSubframe,&traceCpu,&captureStarting,&rawFirstPresent,&lastRawPresent,&firstEnhancedRevision,&retiredCapturePreview,&capturePreviewWindow,&rawSurfaceRevealed,privateTrace,traceSubframes,watch,step,timeline,captureArrival,sourceArrivalHost=pkt.arrivalHost100ns,baselineReady,delayEnhanced,activeSeekId,lineage,jobGeneration,rereadCached,recoveredDisplay,sourceIntervalMs,fileGpuHeadroom,submitThenPresent,generatedGrace=liveGeneratedGrace,smoothedCapacity=smoothTransportAnchor||smoothContentAnchor,halfRate,dedupActive,pairFgHeld,loadRatioNow,ultraLowLatency,smoothLatency,legacyLateGenerated,captureClockCorrected,hasDriverPts,driverPts100ns,flow=frameFlow,&deadlineMargin,learnDeadlineMargin=marginPair&&!precedingHalfRatePair,pairExtra,vrrFrameInterval=nominalPhaseInterval/std::max(1u,previewFgMultiplier),&displayLock,&displayLockAllowance,&displayLockStats,&displayLockActive,&nextDisplayLockLog,&setDisplayLockActive,&resetDisplayLock,sliceGuard,&sliceHoldCount,&slicePrepareSkips,&nextSliceLog](int64_t now)->LiveGpuScheduler::Step{
+                        areaLong100ns=areaMode?int64_t(2.5e7/gd.fgAreaSourceFps):0,
+                        &areaOnScreenMs,&areaResumedAt,&seekDecoded,&seekStarted,&seekDemuxDone,&audio,&audioPipe,&audioStarted,&cadence,&ctx,&fileAudioAlignPending,&fileAwaitingVideo,&fileInputEnded,&generatedDropCap,&generatedDropCapacity,&generatedDropDeadline,&playbackRate,&frameFlow,&graph,&host100ns,&isCapture,&isImage,isLiveStream,&liveArrival,&livePresent,&liveScheduler,&nextFgDeadlineLog,&nowMs,&options,&pauseReached,&pendingCompletions,&physicalCapture,&processingGraph,&presentEntryDeviation,&presentReturnDeviation,&presentationEffective,&presentationGeneration,&presentationPaced,&liveDisplayCapacityStalled,&liveDisplayHistoryResetPending,cardCapacityRecovery,liveDisplayCapacityTimeout,&presentationSkippedGenerated,&presenter,&ring,&runSessionId,&seekPreviewPending,&observeFrameReady,&traceSubframe,&traceCpu,&captureStarting,&rawFirstPresent,&lastRawPresent,&firstEnhancedRevision,&retiredCapturePreview,&capturePreviewWindow,&rawSurfaceRevealed,privateTrace,traceSubframes,watch,step,timeline,captureArrival,sourceArrivalHost=pkt.arrivalHost100ns,baselineReady,delayEnhanced,activeSeekId,lineage,jobGeneration,rereadCached,recoveredDisplay,sourceIntervalMs,fileGpuHeadroom,submitThenPresent,generatedGrace=liveGeneratedGrace,smoothedCapacity=smoothTransportAnchor||smoothContentAnchor,halfRate,dedupActive,pairFgHeld,loadRatioNow,ultraLowLatency,smoothLatency,legacyLateGenerated,captureClockCorrected,hasDriverPts,driverPts100ns,flow=frameFlow,&deadlineMargin,learnDeadlineMargin=marginPair&&!precedingHalfRatePair,pairExtra,vrrFrameInterval=nominalPhaseInterval/std::max(1u,previewFgMultiplier),&displayLock,&displayLockAllowance,&displayLockStats,&displayLockActive,&nextDisplayLockLog,&setDisplayLockActive,&resetDisplayLock,sliceGuard,&sliceHoldCount,&slicePrepareSkips,&nextSliceLog](int64_t now)->LiveGpuScheduler::Step{
 
                         using State=LiveGpuScheduler::State;auto& batch=watch->output;auto& s=*step;
+                        // It waited in the queue during a pause: that was no waiting for its time.
+                        if(s.deadlineStart&&*s.deadlineStart<areaResumedAt){s.deadlineStart.reset();s.capacityStart.reset();s.realCapacityStart.reset();}
                         // The graph may have started this capture frame before an older batch
                         // timed out at a presentation checkpoint. Keep its GPU completion watch.
                         if(liveDisplayCapacityStalled)return {State::DiscardQueued};
@@ -6279,7 +6443,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                             if(privateTrace)traceCpu("ReadyWait",batch.batch,host100ns(watch->readyObserved),s.readyMs);
                         }
                         if(!isCapture&&fileAwaitingVideo&&!seekPreviewPending&&!fileInputEnded&&
-                           (liveScheduler->occupancy()<2||!pendingCompletions.empty()))return {State::Pending,now+2000};
+                           (liveScheduler->occupancy()<2||(!pendingCompletions.empty()&&(!areaStep100ns||liveScheduler->occupancy()<kAreaFew))))return {State::Pending,now+2000};
                         if(!isCapture&&audioStarted&&fileAudioAlignPending){
                             if(audioPipe.endpointRecovering())return {State::Pending,now+10000};
                             const double ptsMs=double(batch.batch.b100ns)/10000,media=audio.mediaTimeMs();
@@ -6307,7 +6471,9 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                             fileAudioAlignPending=false;
                         }
                         while(s.next<batch.batch.count){auto& item=batch.batch.frames[s.next];const bool generated=item.kind==pipeline::FrameKind::Generated;
-                            if(stop_||(pauseReached()&&!seekPreviewPending)||seekSeconds_>=0)return {State::Complete};
+                            const bool halt=pauseReached()&&!seekPreviewPending;
+                            if(stop_||(halt&&!areaStep100ns)||seekSeconds_>=0)return {State::Complete};
+                            if(halt)return {State::Pending};      // goes on after the pause
                             const double itemPtsMs=double(item.pts100ns)/10000;
                             const auto decisionTime=host100ns();
                             // Smart VFG expiry guard: under 80-90% load or hitch pairs, do NOT
@@ -6405,6 +6571,12 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                             const auto& pairFrames=batch.batch;
                             const int64_t fileSpan100ns=!legacyFileCadence&&pairFrames.a100ns>=0&&pairFrames.b100ns>pairFrames.a100ns&&
                                 pairFrames.b100ns-pairFrames.a100ns<10000000?pairFrames.b100ns-pairFrames.a100ns:int64_t(sourceIntervalMs*10000);
+                            // The time between two pictures of this batch. The outputs of area frame
+                            // generation lie on their own even grid, not evenly in every batch.
+                            const auto fileInterval=[&]{
+                                const auto even=int64_t(double(fileSpan100ns)/playbackRate)/std::max(1u,batch.batch.count);
+                                return std::max<int64_t>(1,areaStep100ns?std::min(even,int64_t(double(areaStep100ns)/playbackRate)):even);
+                            };
                             // Fixed-refresh display-locked pacing (DisplayLockedPacing.h):
                             // PERMANENT INVARIANT (AGENTS.md — 60/120 Hz fixed-refresh frame pacing & 1% low):
                             // Strict scope enforced by DisplayLockedPacing::eligible(): live FG streams in
@@ -6555,7 +6727,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                             }
                             const auto optionalNow=host100ns();
                             if(!isCapture&&!fileAwaitingVideo&&options.fg&&!presentSinkFrameGeneration(options.settings.frameGenerationBackend)){
-                                const auto interval=std::max<int64_t>(1,int64_t(double(fileSpan100ns)/playbackRate)/std::max(1u,batch.batch.count));
+                                const auto interval=fileInterval();
                                 const auto due=cadence.due(optionalNow+int64_t((itemPtsMs-nowMs())*10000/playbackRate),interval,20);
                                 if(optionalNow<due){
                                     prepareAhead(item,generated);
@@ -6568,7 +6740,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                             // A display-locked frame goes out in its refresh; the low-queue media deadline below
                             // would otherwise hold it back until its deadline (near the latch).
                             if(!lockDecision&&(presentationEffective.enabled||presentationEffective.outputRate==OutputRateMode::Custom)){
-                                const auto interval=std::max<int64_t>(1,(isCapture?int64_t(sourceIntervalMs*10000/playbackRate):int64_t(double(fileSpan100ns)/playbackRate))/std::max(1u,batch.batch.count));
+                                const auto interval=std::max<int64_t>(1,isCapture?int64_t(sourceIntervalMs*10000/playbackRate)/std::max(1u,batch.batch.count):fileInterval());
                                 const auto mediaDeadline=isCapture?timeline.cadenceDeadline(item.pts100ns,optionalNow):fileAwaitingVideo?optionalNow:optionalNow+int64_t((itemPtsMs-nowMs())*10000/playbackRate);
                                 // Media time is the deadline. The old "even" mode
                                 // added a spacing floor on top; it measured as a
@@ -6797,6 +6969,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                             }
                             if(didPresent&&!isCapture){
                                 lastFilePresentedMs=itemPtsMs;lastFilePresentLateness=returnDeviation;
+                                areaOnScreenMs=!areaLong100ns?-1:item.pts100ns<batch.batch.b100ns&&batch.batch.b100ns-batch.batch.a100ns>areaLong100ns?batch.fromPtsMs:itemPtsMs;
                                 {std::lock_guard lock(mutex_);if(snapshot_.sessionId==runSessionId&&snapshot_.applied.revision==item.identity.settingsRevision){
                                     // Split the wait so the log says where the time went:
                                     // drain+demux is the network re-position, the rest is
@@ -6886,6 +7059,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                         return {State::Complete};
                     },[&,watch,step,flow=frameFlow]{
                         const auto& batch=watch->output;const auto& s=*step;
+                        if(areaPausing&&s.count)areaShown=batch;
                         flow->update([&](auto& m){m.pendingOutputFrames-=std::min(m.pendingOutputFrames,s.remaining);});
                         if(s.handled<batch.batch.count)++presentationCancelledJobs;
                         if(s.handled<batch.batch.count)traceFrame(diagnostics::TraceKind::Cancelled,batch.batch.identity,batch.batch.batchId,0,batch.batch.b100ns,0,batch.batch.count-s.handled,0);
@@ -7172,6 +7346,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                 const auto vrrInfo=presenter->displayVrr();
                 const auto autoExtent=graph->autoNrExtent();
                 const auto smartExtent=graph->smartSrExtent();
+                gfx::setGpuPriorityAreaFgCap(graph->areaFgActive());
                 ++frames;{std::lock_guard lock(mutex_);snapshot_.metrics=measured;snapshot_.nrPreparing=graph->nrPreparing();
                     snapshot_.scanoutStatsSupported=scanoutTelemetry.supported;
                     snapshot_.scanoutComposed=scanoutTelemetry.composed;
@@ -7253,8 +7428,12 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                     snapshot_.audioRebuffering=audioRebuffering;
                     snapshot_.audioVideoWaits=audioPipe.videoWaitCount();
                     snapshot_.srActive=gd.enableSr&&graphStats.srEvaluateCount>0;
+                    snapshot_.fgAreaState=!options.fg||!options.settings.fgAreas||!fgAreasWith(options.settings.frameGenerationBackend)?0:
+                        graph->areaFgActive()?1:graph->areaFgBlockedByCard()?5:!gd.fgAreas?2:graph->areaFgBlockedByProtection()?4:3;
+                    snapshot_.fgAreaWantedFps=graph->areaFgActive()?gd.fgAreaRate().outputFps():0.0;snapshot_.fgAreaOutputFps=snapshot_.fgAreaWantedFps/graph->areaEvery();snapshot_.fgAreaReduced=graph->areaFgActive()&&graph->areaEvery()>1;
                     snapshot_.fgActive=options.fg&&(graph->xessEnabled()?presenter->xessActive()&&graphStats.fgGeneratedFrames>0:graph->fgEnabled()&&measured.flow.counters.fgReadyValid>0);
-                    if(transaction&&backendRecoveryWarning.empty()&&nvidiaAdapter&&(!graph->xessEnabled()||presenter->xessActive()))snapshot_.backendWarning.clear();
+                    if((transaction||areaPrevious)&&backendRecoveryWarning.empty()&&nvidiaAdapter&&(!graph->xessEnabled()||presenter->xessActive()))snapshot_.backendWarning.clear();
+                    areaPrevious.reset();
                     snapshot_.captureHalfRateSuggested=dedupActive&&contentDedup.suggestHalfRate();
                     snapshot_.flowPerf=graph->actualFlowPerf();snapshot_.contentFps=isCapture&&!legacyCadence&&dedupContent(options.settings.content)&&contentDedup.contentFps()>0?int(std::lround(contentDedup.contentFps())):out.measuredContentRate;
                     snapshot_.nrEvaluated=graphStats.nrEvaluateCount;snapshot_.nvofExecuted=graphStats.nvofExecuteCount;

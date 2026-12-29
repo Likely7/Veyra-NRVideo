@@ -59,6 +59,10 @@ constexpr bool fsrFrameGeneration(FrameGenerationBackend backend) {
 constexpr bool twoXFrameGeneration(FrameGenerationBackend backend) {
     return fsrFrameGeneration(backend) || backend == FrameGenerationBackend::AmdFrc;
 }
+// Area frame generation (分区补帧) needs pictures at any time between any two of the film.
+constexpr bool fgAreasWith(FrameGenerationBackend backend) {
+    return backend == FrameGenerationBackend::Dlss || backend == FrameGenerationBackend::Vfg || backend == FrameGenerationBackend::AmdVfg;
+}
 // Not NVIDIA-only (AMD FRC and AMD VFG run on AMD GPUs only and refuse others;
 // RIFE runs on any DirectML GPU).
 constexpr bool crossVendorFrameGeneration(FrameGenerationBackend backend) {
@@ -644,6 +648,11 @@ struct EnhancementSettings {
     // UI "DLSS 性能模式": NVIDIA's DLSS-G performance mode (ngx/DlssgLite.h),
     // DLSS frame generation only. A global control kept in shell preferences.
     bool dlssgLite=false;
+    // UI "分区补帧" (pipeline/AreaFg.h): DLSS or VFG frame generation of local video files where
+    // every area of a drawn film is brought to the output rate from its own rhythm.
+    // Global controls kept in shell preferences.
+    bool fgAreas=false;
+    uint32_t fgTargetFps=0; // with it: output frame rate; 0 follows the multiplier
     // UI "VFG 自动调控": live 2X VFG runs a pair with the next faster model when the
     // chosen one would miss its refresh or the budget (LivePresentationTiming.h).
     // A global control kept in shell preferences.
@@ -793,6 +802,8 @@ struct EnhancementSettings {
             active.fgAntiFlicker=defaults.fgAntiFlicker;
         }
         if(!(multiplier>1&&frameGenerationBackend==FrameGenerationBackend::Dlss))active.dlssgLite=defaults.dlssgLite;
+        if(!(multiplier>1&&fgAreasWith(frameGenerationBackend)))active.fgAreas=defaults.fgAreas;
+        if(!active.fgAreas)active.fgTargetFps=defaults.fgTargetFps;
         if(!(multiplier>1&&frameGenerationBackend==FrameGenerationBackend::Vfg)){
             active.vfgAutoRegulate=defaults.vfgAutoRegulate;
             active.vfgPerfOptimized=defaults.vfgPerfOptimized;
@@ -980,6 +991,7 @@ struct EnhancementSettings {
         // The XeSS provider reports its own generated-frame ceiling at session
         // start; the engine clamps/rejects above it, so validation only guards
         // the absolute API range here.
+        if(fgTargetFps&&(fgTargetFps<48||fgTargetFps>360))return "invalid frame generation output rate";
         if(frameGenerationBackend==FrameGenerationBackend::XeSS&&multiplier>4)return "XeSS frame generation supports up to 4X";
         // The AMD 3.1.x provider delivers one generated frame per present; the
         // probe measured the same count for 2/3/4 requested frames.

@@ -13,6 +13,7 @@
 #include "veyra/diagnostics/FrameTrace.h"
 #include "veyra/pipeline/Lanczos2Reduce.h"
 #include "veyra/engine/ProtectionCodec.h"
+#include "AreaFg.h"
 #include "BorderGuard.h"
 #include "FgAntiFlicker.h"
 #include "HudProtect.h"
@@ -191,6 +192,25 @@ EnhanceGraph::EnhanceGraph(gfx::D3D12DeviceContext& context, gfx::CommandSlotRin
     , ring_(&ring)
     , coreCache_(coreCache)
 {
+}
+
+namespace {
+bool areaFgRequested(const EnhanceGraphDesc& d){
+    return d.fgAreas&&d.enableFg&&engine::fgAreasWith(d.frameGenerationBackend)&&!d.stillImage&&!d.noFeatures&&!d.liveSource;
+}
+} // namespace
+
+bool areaFgCard(uint32_t vendor,uint32_t device){return vendor==0x10DE&&!ngx::FgCompatibilitySession::requested(vendor,device);}
+
+std::filesystem::path locateAreaFgModel(){
+    wchar_t exe[32768]{};
+    const DWORD length=GetModuleFileNameW(nullptr,exe,DWORD(std::size(exe)));
+    const auto beside=length&&length<std::size(exe)?std::filesystem::path(exe).parent_path():std::filesystem::current_path();
+    const auto root=runtime::applicationRoot();
+    std::error_code ec;
+    for(const auto& folder:{root/"runtime"/"models",root/"runtime_local"/"models",beside/"models"})
+        if(std::filesystem::is_regular_file(folder/"areafg.bin",ec))return folder/"areafg.bin";
+    return {};
 }
 
 EnhanceGraph::~EnhanceGraph()
@@ -1048,7 +1068,7 @@ bool EnhanceGraph::initialize(const EnhanceGraphDesc& desc, const std::atomic<bo
     const bool vfgDml=vfgShouldUseDml();
     const bool vfg=fgEnabled_&&desc_.frameGenerationBackend==engine::FrameGenerationBackend::Vfg&&!vfgDml;
     const uint64_t vfgSharedBytes=vfg?uint64_t((workW_*4u+255u)&~255u)*workH_*(2u+2u*(desc_.fgMultiplier-1u)):0;
-    const uint32_t dmlVfgQuality=(desc_.frameGenerationBackend==engine::FrameGenerationBackend::Vfg&&desc_.vfgQuality==1u)?1u:2u;
+    const uint32_t dmlVfgQuality=(desc_.frameGenerationBackend==engine::FrameGenerationBackend::Vfg&&desc_.vfgQuality!=2u)?1u:2u;
     const uint32_t dmlVfgFlowRes=(dmlVfgQuality==1u)?desc_.vfgFlowResolution:desc_.vfgHighFlowResolution;
     const uint64_t amdVfgBytes=vfgDml&&!desc_.ngxCoreOnly?VfgAmdDmlBackend::estimatedVramBytes(workW_,workH_,dmlVfgFlowRes,dmlVfgQuality):0;
     const unsigned generatedTextures=fgEnabled_?(fsrEnabled()?2u:(vfg||vfgDml)?2u*(desc_.fgMultiplier-1u):10u):0;
@@ -1220,6 +1240,8 @@ bool EnhanceGraph::initialize(const EnhanceGraphDesc& desc, const std::atomic<bo
         veyra::log::error("backend-recovery-test","test-only NR initialization rejection before SDK call; not a hardware failure");return false;
     }
     if (!initNgxFeatures(rdna3StartupCancel)) return false;
+    // After NR and SR, whose memory it has to leave alone. With DLSS it is made among the NGX features.
+    if (areaFgRequested(desc_) && desc_.frameGenerationBackend != engine::FrameGenerationBackend::Dlss && !initAreaFg()) return false;
     // A parked session this graph did not take although it runs NR (other model or
     // runtime) would otherwise hold its model and buffers in VRAM until playback
     // closes. With NR switched off it stays parked: turning NR straight back on (A/B)
@@ -2276,7 +2298,7 @@ bool EnhanceGraph::initBorderGuard() {
         veyra::log::info("fg-border", "skipped backend=xess reason=\"present-sink FG unsupported\"");
         return true;
     }
-    if (!fgEnabled_ || !fgCreated()) return true;
+    if (!fgEnabled_ || !fgCreated() || areaFg_) return true;
     if (amdVfgBackend_) {
         veyra::log::info("fg-border", "handled natively by DirectML VFG final merge (rim-inset warp); skipping external NVOF splat");
         return true;
@@ -2322,7 +2344,7 @@ bool EnhanceGraph::initFgAntiFlicker() {
         veyra::log::info("fg-antiflicker", "skipped backend=xess reason=\"present-sink FG unsupported\"");
         return true;
     }
-    if (!fgEnabled_ || !fgCreated()) return true;
+    if (!fgEnabled_ || !fgCreated() || areaFg_) return true;
     const char* backendName = vfgBackend_ ? "vfg" : amdVfgBackend_ ? "amd-vfg" : fsrFgBackend_ ? "fsr" : amfFrc_ ? "amf-frc" : rife_ ? "rife"
         : desc_.frameGenerationBackend == engine::FrameGenerationBackend::Anr ? "anr" : "dlss";
     auto pass = std::make_unique<FgAntiFlicker>();
@@ -2351,6 +2373,8 @@ void EnhanceGraph::composeFgAntiFlicker(ID3D12GraphicsCommandList* list, unsigne
 bool EnhanceGraph::initHudLock() {
     hudLock_.reset();
     if((!desc_.hudLock&&!desc_.dynamicHud)||(!desc_.hudAllEffects&&(!fgEnabled_||presentSinkFg())))return true;
+    // Area frame generation leaves whatever stands still as it is.
+    if(areaFgRequested(desc_)&&areaFgMissing().empty())return true;
     auto pass=std::make_unique<HudLock>();
     ID3D12Resource* shared[2]={hudProtect_?hudProtect_->input(0):nullptr,hudProtect_?hudProtect_->input(1):nullptr};
     // A VFG pair can contain different masks (a disappearing prompt, a rotating minimap).
@@ -2383,6 +2407,9 @@ bool EnhanceGraph::vfgShouldUseDml() const
     if(!fgEnabled_||desc_.noFeatures||desc_.stillImage)return false;
     if(desc_.frameGenerationBackend==engine::FrameGenerationBackend::AmdVfg)return true;
     if(desc_.frameGenerationBackend!=engine::FrameGenerationBackend::Vfg)return false;
+    // Area frame generation asks for any time between two pictures, and only this engine has that: Medium for
+    // every tier but High. Where the player chose the original engine it does not run (areaFgMissing).
+    if(areaFgRequested(desc_)&&areaFgMissing().empty())return true;
     if(context_.adapter().vendorId==0x1002u)return desc_.vfgQuality==1u||desc_.vfgQuality==2u;
     // NVIDIA: when Perf Optimized ("性能优化版") is ON, route High (2) and Medium (1) to DirectML + HLSL.
     // Low (0) and Mixed (3/4/5) remain on native CUDA VfgBackend.
@@ -2394,11 +2421,11 @@ bool EnhanceGraph::initVfg()
     if(!fgEnabled_||desc_.frameGenerationBackend!=engine::FrameGenerationBackend::Vfg)return true;
     failedBackend_=engine::FailedBackend::Fg;
     if(vfgShouldUseDml()){
-        const uint32_t dmlQuality=(desc_.vfgQuality==1u)?1u:2u;
+        const uint32_t dmlQuality=(desc_.vfgQuality==2u)?2u:1u;
         const uint32_t dmlFlowRes=(dmlQuality==1u)?desc_.vfgFlowResolution:desc_.vfgHighFlowResolution;
         amdVfgBackend_=std::make_unique<VfgAmdDmlBackend>();
         if(amdVfgBackend_->initialize(context_,ring_->queue(),desc_.runtimeAbsPath,workW_,workH_,outputFormat(),desc_.fgMultiplier,dmlFlowRes,dmlQuality)){
-            fgCapsAvailable_=true;fgMultiFrameMax_=int(FrameBatch::Capacity)-1;
+            fgCapsAvailable_=true;fgMultiFrameMax_=int(FrameBatch::MaxMultiplier)-1;
             failedBackend_=engine::FailedBackend::None;
             return true;
         }
@@ -2412,7 +2439,7 @@ bool EnhanceGraph::initVfg()
     }
     vfgBackend_=std::make_unique<VfgBackend>();
     if(!vfgBackend_->initialize(context_,desc_.runtimeAbsPath,workW_,workH_,outputFormat(),desc_.fgMultiplier,desc_.vfgQuality,desc_.vfgAsyncSubmission,desc_.vfgFastFallback,desc_.vfgFlowResolution,desc_.vfgHighFlowResolution))return false;
-    fgCapsAvailable_=true;fgMultiFrameMax_=int(FrameBatch::Capacity)-1;
+    fgCapsAvailable_=true;fgMultiFrameMax_=int(FrameBatch::MaxMultiplier)-1;
     failedBackend_=engine::FailedBackend::None;
     return true;
 }
@@ -2429,7 +2456,7 @@ bool EnhanceGraph::initAmdVfg()
     }
     amdVfgBackend_=std::make_unique<VfgAmdDmlBackend>();
     if(!amdVfgBackend_->initialize(context_,ring_->queue(),desc_.runtimeAbsPath,workW_,workH_,outputFormat(),desc_.fgMultiplier,desc_.vfgHighFlowResolution))return false;
-    fgCapsAvailable_=true;fgMultiFrameMax_=int(FrameBatch::Capacity)-1;
+    fgCapsAvailable_=true;fgMultiFrameMax_=int(FrameBatch::MaxMultiplier)-1;
     failedBackend_=engine::FailedBackend::None;
     return true;
 }
@@ -2460,6 +2487,204 @@ bool EnhanceGraph::initRife()
     return true;
 }
 
+// ---- Area frame generation (AreaFg.h) ----
+int EnhanceGraph::areaDelay(){return AreaFg::kDelay;}
+double EnhanceGraph::areaNextPtsMs(double fallback)const{
+    return areaFg_&&areaWaiting_.size()>=size_t(AreaFg::kDelay)?areaWaiting_.front().ptsMs:fallback;
+}
+
+static constexpr const char* kProtectedAreas="protected areas";
+static constexpr const char* kOlderCard="with DLSS made for RTX 50; the older cards' frame generation runs in one shared session";
+bool EnhanceGraph::areaFgBlockedByProtection()const{return areaFgUnavailable_==kProtectedAreas;}
+bool EnhanceGraph::areaFgBlockedByCard()const{return areaFgUnavailable_==kOlderCard;}
+
+std::string EnhanceGraph::areaFgMissing()const
+{
+    if(desc_.frameGenerationBackend==engine::FrameGenerationBackend::Dlss&&!areaFgCard(context_.adapter().vendorId,context_.adapter().deviceId))return kOlderCard;
+    if(desc_.frameGenerationBackend==engine::FrameGenerationBackend::Vfg&&context_.adapter().vendorId==0x10DEu&&!desc_.vfgPerfOptimized)return "VFG is set to its original engine";
+    if(locateAreaFgModel().empty())return "models/areafg.bin not found";
+    if(desc_.hdrOutput&&!hdr10Output())return "scRGB output";
+    if(desc_.writesProtectedOutput()||desc_.subtitleHold||hudProtect_)return kProtectedAreas;
+    return {};
+}
+
+// False only for a failed device or list; anything else leaves the ordinary frame generation in place.
+bool EnhanceGraph::initAreaFg()
+{
+    const bool dlss=desc_.frameGenerationBackend==engine::FrameGenerationBackend::Dlss;
+    areaFgUnavailable_=areaFgMissing();
+    if(areaFgUnavailable_.empty()&&dlss&&fgCompatibility_)areaFgUnavailable_=kOlderCard;
+    if(areaFgUnavailable_.empty()&&dlss&&fgMultiFrameMax_<5)areaFgUnavailable_="this driver cannot place five pictures between two";
+    if(areaFgUnavailable_.empty()&&!dlss&&!amdVfgActive())areaFgUnavailable_="VFG through DirectML did not start";
+    if(areaFgUnavailable_.empty()){
+        auto run=[&](const std::function<bool(ID3D12GraphicsCommandList*)>& record){
+            Status st=Status::Ok;auto* list=ring_->acquire(0,st);
+            if(!list)return false;
+            const bool recorded=record(list);
+            return ring_->submitAndSignal(0)&&ring_->waitIdle()&&recorded;
+        };
+        AreaFg::Desc d;d.core=coreHost_.get();d.width=workW_;d.height=workH_;d.format=outputFormat();d.hdr=hdr10Output();d.model=locateAreaFgModel();
+        // Five instances of DLSS (eight, if pictures are made in two rounds) rarely have to change to another
+        // pair of pictures, two do so for half of their work. They take no more than half of the free video memory.
+        uint64_t budget=0,usage=0;context_.videoMemoryInfo(budget,usage);
+        const uint64_t each=(140ull<<20)+uint64_t(workW_)*workH_*48;
+        d.most=desc_.fgAreaRate().outputs();
+        d.lanes=int(std::clamp<uint64_t>(budget>usage?(budget-usage)/2/each:0,2,d.most>6?8:5));
+        if(!dlss)d.vfg=amdVfgBackend_.get();
+        areaFg_=std::make_unique<AreaFg>();
+        bool ok=areaFg_->create(context_.device(),d,run);
+        // Preview works ahead (EnhanceGraphDesc::fgAreaBatches), with no more than a quarter of the free
+        // video memory.
+        const unsigned generated=desc_.fgAreaRate().outputs()-1;
+        const uint64_t batchBytes=uint64_t(workW_)*workH_*(outputFormat()==DXGI_FORMAT_R16G16B16A16_FLOAT?8:4)*(generated+1);
+        areaBatches_=std::clamp(desc_.fgAreaBatches,2u,kAreaBatches);areaNext_=0;
+        if(context_.videoMemoryInfo(budget,usage))areaBatches_=unsigned(std::clamp<uint64_t>((budget>usage?budget-usage:0)/4/batchBytes,2,areaBatches_));
+        unsigned spare=0;                       // what the ordinary one would have used
+        const auto output=[&](ComPtr<ID3D12Resource>& to){
+            if(spare<10&&genFrame_[spare]&&genFrame_[spare]->GetDesc().Width==workW_)to=genFrame_[spare++];
+            else to=makeTexture(context_.device(),workW_,workH_,outputFormat(),true);
+            ok=ok&&to;
+        };
+        for(unsigned batch=0;ok&&batch<areaBatches_;++batch){output(areaPool_[batch].real);for(unsigned i=0;i<generated;++i)output(areaPool_[batch].generated[i]);}
+        // Beyond its budget Windows moves textures to the main memory instead of refusing them.
+        const bool fits=!context_.videoMemoryInfo(budget,usage)||usage<=budget;
+        if(!ok||!fits){
+            uint32_t removed=0;areaFg_.reset();for(auto& batch:areaPool_)batch={};
+            if(!context_.checkDeviceAlive(removed)){failedBackend_=engine::FailedBackend::Fg;return false;}
+            areaFgUnavailable_=ok?std::format("not enough video memory ({} of {} MiB)",usage>>20,budget>>20):"could not be created";
+        }
+    }
+    if(!areaFg_){
+        desc_.fgAreas=false;veyra::log::warn("area-fg",std::format("ordinary frame generation instead: {}",areaFgUnavailable_));
+        if(amdVfgBackend_&&!vfgShouldUseDml()){amdVfgBackend_.reset();if(!initVfg())return false;}
+        return hudLock_||initHudLock();
+    }
+    fgBackend_.reset();
+    const auto rate=desc_.fgAreaRate();const auto ratio=rate.ratio();
+    veyra::log::info("area-fg",std::format("sourceFps={:.3f} targetFps={:.3f} outputFps={:.3f} ratio={}/{} most={}",
+        rate.sourceFps,rate.targetFps,rate.outputFps(),ratio.num,ratio.den,rate.outputs()));
+    return true;
+}
+
+bool EnhanceGraph::processAreas(ID3D12GraphicsCommandList* list,uint32_t slot,uint32_t parity,bool first,bool references,double ptsMs,uint64_t sourceFrameId,
+                                const FgAdmission& admitFg,const std::function<void()>& checkpoint,FrameOutputs& out)
+{
+    failedBackend_=engine::FailedBackend::Fg;
+    Status st=Status::Ok;
+    auto* picture=fgInput(parity);
+    if(areaComparing_){
+        auto& target=areaPool_[parity];auto& states=areaFg_->gpu().states();
+        tracker_.transition(list,picture,D3D12_RESOURCE_STATE_COPY_SOURCE);
+        states.transition(list,target.real.Get(),D3D12_RESOURCE_STATE_COPY_DEST);
+        list->CopyResource(target.real.Get(),picture);
+        states.transition(list,target.real.Get(),D3D12_RESOURCE_STATE_COMMON);
+        tracker_.transition(list,picture,D3D12_RESOURCE_STATE_COMMON);
+        gpuTimer_.resolve(list);
+        if(!submitGraph(slot))return false;
+        gpuTimer_.submitted(ring_->lastSignaledValue());
+        if(activeGpuDirectFrame_){activeGpuDirectFrame_->gpuRead(context_.fence(),ring_->lastSignaledValue());activeGpuDirectFrame_=nullptr;}
+        out.videoFenceValue=ring_->lastSignaledValue();out.videoFenceObject=ring_->fence();out.ptsMs=ptsMs;out.videoSlot=out.genSlot=parity;
+        prevPtsMs_=ptsMs;prevValid_=true;uploadFences_[parity]=out.videoFenceValue;
+        ++realFrameIndex_;out.realFrameIndex=realFrameIndex_;areaNext_=unsigned(realFrameIndex_%2);
+        BatchFrame real;real.identity=out.batch.identity;real.pts100ns=out.batch.b100ns;
+        real.lease=std::make_shared<FrameLease>();real.lease->texture=target.real;real.lease->slot=parity;
+        real.lease->sourceReference=sourceReferences_[parity];real.lease->baseReference=baseReferences_[parity];
+        real.lease->referencesValid=references&&sourceReferences_[parity]&&baseReferences_[parity];
+        real.lease->readyFence=out.videoFenceValue;real.lease->readyFenceObject=out.videoFenceObject;target.realLease=real.lease;out.batch.append(std::move(real));
+        failedBackend_=engine::FailedBackend::None;
+        return true;
+    }
+    gpuTimer_.mark(list,GpuStage::FgBatch);gpuTimer_.mark(list,GpuStage::Fg1);
+    tracker_.transition(list,picture,D3D12_RESOURCE_STATE_COPY_SOURCE);
+    if(!areaFg_->push(list,picture,first))return false;
+    tracker_.transition(list,picture,D3D12_RESOURCE_STATE_COMMON);
+    if(first){areaWaiting_.clear();areaTimes_.clear();}
+    AreaPicture entry;entry.identity={epoch_,desc_.settingsRevision,sourceFrameId};entry.ptsMs=ptsMs;entry.pts100ns=std::llround(ptsMs*10000);
+    entry.first=first;entry.cause=out.detectedReset;
+    if(first){areaGrid_.reset(entry.pts100ns);areaOutputs_=0;}
+    areaWaiting_.push_back(entry);
+    const bool gives=areaFg_->interval()>=0;
+    if(!gives){gpuTimer_.mark(list,GpuStage::Fg1,true);gpuTimer_.mark(list,GpuStage::FgBatch,true);gpuTimer_.resolve(list);}
+    if(!submitGraph(slot))return false;
+    areaFg_->submitted(ring_->fence(),ring_->lastSignaledValue());
+    if(!gives)gpuTimer_.submitted(ring_->lastSignaledValue());
+    if(activeGpuDirectFrame_){activeGpuDirectFrame_->gpuRead(context_.fence(),ring_->lastSignaledValue());activeGpuDirectFrame_=nullptr;}
+
+    // What this call gives out belongs to an earlier picture.
+    out.batch={};out.historyReset=false;out.detectedReset=ResetReason::None;
+    out.videoFenceValue=ring_->lastSignaledValue();out.videoFenceObject=ring_->fence();
+    prevPtsMs_=ptsMs;prevValid_=true;uploadFences_[parity]=ring_->lastSignaledValue();
+    ++realFrameIndex_;out.realFrameIndex=realFrameIndex_;
+    if(!gives){failedBackend_=engine::FailedBackend::None;return true;}
+
+    auto now=areaWaiting_.front();areaWaiting_.pop_front();
+    now.identity.settingsRevision=desc_.settingsRevision;   // settings may have changed while it waited
+    const uint32_t pool=areaNext_;auto& target=areaPool_[pool];
+    out.batch.batchId=realFrameIndex_;out.batch.identity=now.identity;
+    gpuTimer_.identity(out.batch.identity);          // the measured time belongs to the batch it makes
+    out.batch.a100ns=now.first?now.pts100ns:areaLast_.pts100ns;out.batch.b100ns=now.pts100ns;out.fromPtsMs=now.first?now.ptsMs:areaLast_.ptsMs;
+    out.historyReset=now.first;out.detectedReset=now.cause;out.ptsMs=now.ptsMs;out.videoSlot=pool;out.genSlot=pool;
+    const auto before=now.first?std::vector<double>{}:std::move(areaTimes_);
+    areaTimes_=areaGrid_.between(desc_.fgAreaRate(),now.pts100ns,areaWaiting_.front().pts100ns);
+    std::erase_if(areaTimes_,[&](double){return areaOutputs_++%areaEvery_!=0;});
+    const bool onPicture=areaTimes_.empty()||areaTimes_.front()==0.0;
+    if(areaTimes_.empty())areaTimes_.push_back(0.0);
+    const std::vector<double> onlyPicture{0.0};
+    // The last output up to this picture is the real one of the batch (before is empty for a first picture).
+    auto [between,realFrom]=areaFgBatch(before,areaTimes_,desc_.fgAreaRate().outputs()-1);
+    out.fgCandidates=uint32_t(between.size());
+    const auto decision=admitFg?admitFg(out.batch,now.first):FgDecision::Evaluate;
+    const bool make=decision!=FgDecision::Skip&&decision!=FgDecision::Seed;
+    if(!make){out.fgSkippedBeforeEval=out.fgCandidates;between.clear();realFrom.reset();}
+    const int64_t length=out.batch.b100ns-out.batch.a100ns;
+    bool timed=false;
+    auto compose=[&](ID3D12Resource* target,const std::vector<double>& times,size_t i,bool last,bool prepareFirst,bool plain){
+        AreaFgList flist{ring_->acquireNext(slot,st),{},{}};if(!flist)return false;
+        flist.pause=[&]{if(checkpoint&&!now.first)checkpoint();};
+        flist.apart=[&](const std::function<bool()>& work)->ID3D12GraphicsCommandList*{
+            if(!submitGraph(slot))return nullptr;
+            flist.pause();
+            return work()?ring_->acquireNext(slot,st):nullptr;
+        };
+        auto& states=areaFg_->gpu().states();
+        if(prepareFirst&&!areaFg_->prepare(flist,areaTimes_,make))return false;
+        if(plain){
+            states.transition(flist,target,D3D12_RESOURCE_STATE_COPY_DEST);
+            if(!areaFg_->plain(flist,target))return false;
+        }else{
+            states.transition(flist,target,D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
+            if(!areaFg_->compose(flist,times,i,target))return false;
+        }
+        states.transition(flist,target,D3D12_RESOURCE_STATE_COMMON);
+        if(last&&!prepareFirst&&!areaFg_->prepare(flist,areaTimes_,make))return false;
+        if(!timed){gpuTimer_.mark(flist,GpuStage::Fg1,true);timed=true;}
+        if(last){gpuTimer_.mark(flist,GpuStage::FgBatch,true);gpuTimer_.resolve(flist);}
+        if(!submitGraph(slot))return false;
+        if(last){gpuTimer_.submitted(ring_->lastSignaledValue());areaFg_->submitted(ring_->fence(),ring_->lastSignaledValue());}
+        return true;
+    };
+    uint32_t sub=0;
+    for(const size_t i:between){
+        const uint32_t generatedSlot=pool+sub*areaBatches_;auto& texture=target.generated[sub];auto& leased=target.generatedLeases[sub];++sub;
+        if(!compose(texture.Get(),before,i,false,false,false))return false;
+        if(checkpoint&&!now.first)checkpoint();
+        ++out.fgEvaluated;++metrics_.fgSubmittedCandidates;out.hasGenerated=true;
+        out.genFenceValue=ring_->lastSignaledValue();out.genFenceObject=ring_->fence();
+        BatchFrame f;f.identity=out.batch.identity;f.kind=FrameKind::Generated;f.validity=GenerationValidity::Pending;f.subframe=sub;
+        f.pts100ns=out.batch.a100ns+std::llround(before[i]*double(length));out.generatedPtsMs=double(f.pts100ns)/10000;
+        f.lease=std::make_shared<FrameLease>();f.lease->texture=texture;f.lease->slot=generatedSlot;
+        f.lease->readyFence=out.genFenceValue;f.lease->readyFenceObject=out.genFenceObject;leased=f.lease;out.batch.append(std::move(f));
+    }
+    if(realFrom?!compose(target.real.Get(),before,*realFrom,true,false,false):!compose(target.real.Get(),onPicture?areaTimes_:onlyPicture,0,true,true,!make))return false;
+    out.videoFenceValue=ring_->lastSignaledValue();out.videoFenceObject=ring_->fence();uploadFences_[parity]=out.videoFenceValue;
+    BatchFrame real;real.identity=out.batch.identity;real.pts100ns=realFrom?out.batch.a100ns+std::llround(before[*realFrom]*double(length)):out.batch.b100ns;
+    real.lease=std::make_shared<FrameLease>();real.lease->texture=target.real;real.lease->slot=pool;
+    real.lease->readyFence=out.videoFenceValue;real.lease->readyFenceObject=out.videoFenceObject;target.realLease=real.lease;out.batch.append(std::move(real));
+    areaLast_=now;areaNext_=(areaNext_+1)%areaBatches_;
+    failedBackend_=engine::FailedBackend::None;
+    return true;
+}
+
 bool EnhanceGraph::initNgxFeatures(const std::atomic<bool>* rdna3StartupCancel)
 {
     const bool anr=fgEnabled_&&desc_.frameGenerationBackend==engine::FrameGenerationBackend::Anr;
@@ -2478,7 +2703,9 @@ bool EnhanceGraph::initNgxFeatures(const std::atomic<bool>* rdna3StartupCancel)
     // DLSS-G performance mode: its runtime directory is searched before the
     // default one, so the NGX core (and its cache key) depends on it.
     dlssgLiteState_=0;dlssgDirectory_.clear();
-    if(dlssFg&&desc_.dlssgLite){
+    // Area frame generation gives DLSS no motion vectors; without them the performance mode shows both
+    // pictures at once.
+    if(dlssFg&&desc_.dlssgLite&&!(areaFgRequested(desc_)&&areaFgMissing().empty())){
         const auto vendor=context_.adapter().vendorId;
         const auto device=context_.adapter().deviceId;
         // Official Ada frame generation is 2x. Higher multipliers, and every
@@ -2951,7 +3178,8 @@ bool EnhanceGraph::initNgxFeatures(const std::atomic<bool>* rdna3StartupCancel)
     // FG create + warm-up evaluate BEFORE descriptor views (the runtime
     // allocates internals at the first evaluate and would fail after views
     // exist on this system).
-    if (fgEnabled_ && (desc_.frameGenerationBackend==engine::FrameGenerationBackend::Dlss||anr)) {
+    if(areaFgRequested(desc_)&&desc_.frameGenerationBackend==engine::FrameGenerationBackend::Dlss&&!initAreaFg())return false;
+    if (fgEnabled_ && !areaFg_ && (desc_.frameGenerationBackend==engine::FrameGenerationBackend::Dlss||anr)) {
         ngx::DlssFgBackend::CreateDesc fd{};
         fd.width = workW_; fd.height = workH_;
         fd.renderWidth = workW_; fd.renderHeight = workH_;
@@ -4397,17 +4625,23 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
         veyra::log::error("graph", "HDR input requires an explicit YUV HDR contract; RGB/YUY2 HDR ingress is unsupported"); return false;
     }
     if(std::abs(ptsMs)>9e13){veyra::log::error("timeline","PTS outside representable range");return false;}
+    const bool longPicture=!reset&&prevValid_&&ptsMs-prevPtsMs_>1000;
+    const bool keepPictures=std::exchange(historyBreak_,false)&&areaFg_&&!reset;
+    if(keepPictures)reset=true;
     if(prevValid_&&(std::llround(ptsMs*10000)-std::llround(prevPtsMs_*10000)<4||ptsMs-prevPtsMs_>1000)){
         out.detectedReset=ResetReason::PtsDiscontinuity;
         reset=true;veyra::log::info("timeline","non-monotonic or discontinuous PTS; atomic history reset");
     }
     if (reset) { prevValid_ = false; scene_.reset(); sceneLastSourceId_=0; previousLuma_.clear();cadence_.reset(); }
+    // Area frame generation finds new shots itself: only a real break of the source starts it over,
+    // which gives up the pictures it holds.
+    const bool areaFirst=(reset&&!longPicture&&!keepPictures)||(areaFg_&&areaWaiting_.empty());
 
     const uint32_t parity = static_cast<uint32_t>(realFrameIndex_ % 2);
-    if(!realLeases_[parity].expired()||!generatedLeases_[parity].expired()){
-        veyra::log::error("frame-pool",std::format("slot={} still leased; refusing overwrite, batch={}",parity,realFrameIndex_+1));return false;
+    if(areaFg_?!areaPool_[areaNext_].available(false):!realLeases_[parity].expired()||!generatedLeases_[parity].expired()){
+        veyra::log::error("frame-pool",std::format("slot={} still leased; refusing overwrite, batch={}",areaFg_?areaNext_:parity,realFrameIndex_+1));return false;
     }
-    for(unsigned i=parity;i<kGeneratedPoolSlots;i+=2)if(!generatedLeases_[i].expired()){veyra::log::error("frame-pool","generated subframe still leased; refusing overwrite");return false;}
+    if(!areaFg_)for(unsigned i=parity;i<kGeneratedPoolSlots;i+=2)if(!generatedLeases_[i].expired()){veyra::log::error("frame-pool","generated subframe still leased; refusing overwrite");return false;}
     if (graphOff) {
         if (amdPyr_) { amdPyr_->resetHistory(); amdPyrFrames_ = 0; }
         prevPtsMs_ = ptsMs;
@@ -4425,18 +4659,19 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
     if(!uploadComplete)return false;
     // Presentation returns the shared output to COMMON before this parity
     // can be written again. Direct graph callers also need the GPU dependency.
-    const bool traceDependency=presentationFences_[parity]&&diagnostics::detailedTimingTraceActive();
-    const auto completedPresent=traceDependency?presentationFences_[parity]->GetCompletedValue():0;
+    auto* presentedFence=areaFg_?areaPool_[areaNext_].presented.Get():presentationFences_[parity].Get();
+    const uint64_t presentedValue=areaFg_?areaPool_[areaNext_].presentedValue:presentationValues_[parity];
+    const bool traceDependency=presentedFence&&diagnostics::detailedTimingTraceActive();
+    const auto completedPresent=traceDependency?presentedFence->GetCompletedValue():0;
     const auto waitBegin=traceDependency?diagnostics::traceHostNow():0;
-    const HRESULT presentWait=presentationFences_[parity]?
-        ring_->queue()->Wait(presentationFences_[parity].Get(),presentationValues_[parity]):S_OK;
+    const HRESULT presentWait=presentedFence?ring_->queue()->Wait(presentedFence,presentedValue):S_OK;
     cpuTrace.mark("presentFenceEnqueue");
     if(traceDependency){
         diagnostics::FrameTraceEvent event{};
         event.kind=diagnostics::TraceKind::GpuDependency;
         event.identity={epoch_,desc_.settingsRevision,sourceFrameId};
         event.stage="GraphWaitPresent";
-        event.fence=presentationValues_[parity];
+        event.fence=presentedValue;
         event.sourceA=completedPresent;
         event.host100ns=waitBegin;
         event.processHost=diagnostics::traceHostNow();
@@ -5125,7 +5360,9 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
         !gpuDis_ && !amdOf_ && !nvofStandalone_ && !desc_.fgUsesFlow() &&
         !(nrEnabled_ && (desc_.nrUsesFlow() || nrReusePass_ != nullptr)) &&
         !(srEnabled_ && desc_.srUsesFlow() && temporalSrPass(desc_)) && !dlaaRequested();
-    const bool runMotion = nvofStandalone_ || (presentSinkFg()&&effectiveFgUsesFlow()) || (fgEnabled_&&effectiveFgUsesFlow()) || borderGuardFlow || (srEnabled_&&desc_.srUsesFlow()&&temporalSrPass(desc_)) || dlaaRequested();
+    // Area frame generation measures its own movement; only the reuse of NR results still wants this one.
+    const bool fgFlow = fgEnabled_ && effectiveFgUsesFlow() && (!areaFg_ || nrReusePass_);
+    const bool runMotion = nvofStandalone_ || (presentSinkFg()&&effectiveFgUsesFlow()) || fgFlow || borderGuardFlow || (srEnabled_&&desc_.srUsesFlow()&&temporalSrPass(desc_)) || dlaaRequested();
     // The pair straddling a cut is not dispatched. Drop CPU history as soon
     // as it is skipped so the first pair in the new scene never reads it.
     if(amdPyr_&&(reset||!prevValid_||!runMotion)){
@@ -5476,7 +5713,8 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
             }
         }else nrReuseScheduler_.next(false);
     }
-    if(reset){++metrics_.resetCount;++epoch_;}
+    // The pictures waiting in area frame generation outlast a scene cut.
+    if(reset){++metrics_.resetCount;if(!areaFg_||areaFirst)++epoch_;}
     out.historyReset=reset;
     out.batch.batchId=realFrameIndex_+1;out.batch.identity={epoch_,desc_.settingsRevision,sourceFrameId};
     out.batch.a100ns=static_cast<int64_t>(std::llround(prevPtsMs_*10000));
@@ -6251,6 +6489,7 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
         motionPreviousSource_[parity]=previousSource_;
     }
     previousSource_=sourceFrameId;
+    if(areaFg_)return processAreas(list,slot,parity,areaFirst,retainReferences,ptsMs,sourceFrameId,admitFg,previewCheckpoint,out);
     const bool fgBackendAvailable=fgEnabled_&&fgCreated();
     const unsigned fgMultiplier=previewMultiplier&&fgBackendAvailable?std::clamp(previewMultiplier,2u,desc_.fgMultiplier):desc_.fgMultiplier;
     out.fgCandidates=fgBackendAvailable?fgMultiplier-1:0;
@@ -6743,6 +6982,7 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
 
 ID3D12Fence* EnhanceGraph::presentationReadyFenceObject(unsigned slot,bool generated)const
 {
+    if(areaFg_){auto lease=areaPool_[slot%areaBatches_].lease(slot/areaBatches_,generated);return lease?lease->readyFenceObject.Get():ring_->fence();}
     if(generated&&slot<kGeneratedPoolSlots){if(auto lease=generatedLeases_[slot].lock())return lease->readyFenceObject.Get();}
     if(!generated){if(auto lease=realLeases_[slot%2].lock())if(lease->readyFence&&lease->readyFenceObject)return lease->readyFenceObject.Get();}
     return context_.fence();
@@ -6766,7 +7006,7 @@ bool EnhanceGraph::resolveFrame(FrameOutputs& out,uint32_t index)
         frame.validity=GenerationValidity::Failed;failedBackend_=engine::FailedBackend::Fg;
         return true;
     }
-    if(fsrActive()||vfgBackend_||amdVfgBackend_||amfFrc_||rife_){
+    if(fsrActive()||vfgBackend_||amdVfgBackend_||amfFrc_||rife_||areaFg_){
         frame.validity=GenerationValidity::Valid;++metrics_.fgGeneratedFrames;
         return true;
     }
@@ -6820,7 +7060,7 @@ bool EnhanceGraph::applySettings(const engine::EnhancementSettings& s,const Enha
     const auto nextFgMotion=(nextAmdPlane&&(nextAmdPyrSupported||!desc_.fgMotionFallback))
         ?s.effectiveFgMotion(amdAdapter):s.fgMotion;
     if(nextAmdObject!=desc_.amdFlowObject||s.hdrOutputMode!=desc_.hdrOutputMode||
-       (desc_.enableFg&&nextFgMotion!=desc_.fgMotion)||
+       (desc_.enableFg&&!desc_.fgAreas&&nextFgMotion!=desc_.fgMotion)||
        (desc_.enableSr&&s.srMotion!=desc_.srMotion)||
        (desc_.enableNr&&s.nrMotion!=desc_.nrMotion))return false;
     // These change the admitted split topology/reference contract. Refuse
@@ -7102,7 +7342,7 @@ uint32_t EnhanceGraph::actualFlowPerf()const{return nvof_?nvof_->caps().actualPe
 bool EnhanceGraph::vfgFastReady() const { return vfgBackend_&&vfgBackend_->fastReady(); }
 bool EnhanceGraph::fgCreated() const
 {
-    return (vfgBackend_&&vfgBackend_->created()) || amdVfgActive() || fsrActive() || amfFrcActive() || rifeActive() || (fgBackend_ && fgBackend_->created());
+    return (vfgBackend_&&vfgBackend_->created()) || amdVfgActive() || fsrActive() || amfFrcActive() || rifeActive() || areaFg_ || (fgBackend_ && fgBackend_->created());
 }
 
 uint64_t EnhanceGraph::lastNvofSignal() const
@@ -7124,11 +7364,13 @@ uint64_t EnhanceGraph::nvofNextOutValue() const
 
 ID3D12Resource* EnhanceGraph::videoFrameResource(uint32_t slot) const
 {
+    if(areaFg_)return slot<areaBatches_?areaPool_[slot].real.Get():nullptr;
     return slot<2?(exclusionVideo_[slot]?exclusionVideo_[slot].Get():videoFrame_[slot].Get()):nullptr;
 }
 
 ID3D12Resource* EnhanceGraph::generatedFrameResource(uint32_t slot) const
 {
+    if(areaFg_)return slot/areaBatches_<FrameBatch::Capacity-1?areaPool_[slot%areaBatches_].generated[slot/areaBatches_].Get():nullptr;
     return slot < kGeneratedPoolSlots ? genFrame_[slot].Get() : nullptr;
 }
 
@@ -7230,6 +7472,8 @@ void EnhanceGraph::shutdown()
             const HRESULT hr=ring_->queue()->Wait(presentationFences_[i].Get(),presentationValues_[i]);
             if(FAILED(hr))veyra::log::error("graph",std::format("presentation teardown wait hr=0x{:X}",unsigned(hr)));
         }
+        for(auto& batch:areaPool_)if(batch.presented&&FAILED(ring_->queue()->Wait(batch.presented.Get(),batch.presentedValue)))
+            veyra::log::error("graph","presentation teardown wait failed");
         queueDrained = ring_->drainQueue();
         deviceAlive = context_.checkDeviceAlive(removedReason);
         if (!queueDrained && deviceAlive) {
@@ -7321,6 +7565,8 @@ void EnhanceGraph::shutdown()
     rife_.reset();
     amfSrCodedInput_={};amfSrCodedOutput_={};amfSrTransfer_={};
     nisSr_={};
+    if (areaFg_&&deferBusyGpuTeardown) (void)areaFg_.release();   // still in use by the GPU
+    areaFg_.reset();areaWaiting_.clear();areaTimes_.clear();areaNext_=0;areaComparing_=false;for(auto& batch:areaPool_)batch={};
     if (fgBackend_) featuresReleased=fgBackend_->release()&&featuresReleased;
     if(firstVideoSrBackend_){featuresReleased=firstVideoSrBackend_->release()&&featuresReleased;firstVideoSrBackend_.reset();}
     if(videoSrBackend_){featuresReleased=videoSrBackend_->release()&&featuresReleased;videoSrBackend_.reset();}

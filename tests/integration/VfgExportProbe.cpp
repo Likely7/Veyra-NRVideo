@@ -17,6 +17,9 @@ int wmain(int argc,wchar_t** argv){
         if(flag==L"--anr")s.frameGenerationBackend=FrameGenerationBackend::Anr;
         else if(flag==L"--dlss")s.frameGenerationBackend=FrameGenerationBackend::Dlss;
         else if(flag==L"--nr")s.nr=true;
+        else if(flag==L"--zero-motion")s.fgMotion=MotionSource::Zero;
+        else if(flag==L"--areas")s.fgAreas=true;
+        else if(flag==L"--target-fps"&&i+1<argc)s.fgTargetFps=std::stoul(argv[++i]);
         else if(flag==L"--sr"){s.sr=true;s.videoSrQuality=4;s.srTarget=veyra::pipeline::SrTarget::Uhd4K;}
         else if(flag==L"--dynamic-hud")s.dynamicHud=true;
         else if(flag==L"--hud-lock")s.hudLock=true;

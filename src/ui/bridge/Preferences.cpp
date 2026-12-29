@@ -220,6 +220,7 @@ QString QmlPlayerBridge::gpuPriorityStatus() const {
     if(status.state==gfx::GpuPriorityState::Rejected)return tr("系统未接受设置，当前：%1").arg(status.actual<0?tr("未知"):name(status.actual));
     const QString actualText=status.actual<0?tr("未知"):name(status.actual);
     if(status.computeCapped)return tr("已生效：%1（AMD 计算兼容）").arg(actualText);
+    if(status.areaFgCapped&&!status.coRunningCapped)return tr("已生效：%1（分区补帧）").arg(actualText);
     if(status.coRunningCapped){
         const auto obsRaw=impl_->prefString("obsCompat").toStdString();
         const auto obsLegacy=impl_->prefs.value(QStringLiteral("obsGameCapture"));

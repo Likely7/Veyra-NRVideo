@@ -107,6 +107,7 @@ bool exportVideo(const std::wstring& input,const std::wstring& output,PlayerOpti
         // whether NR/FG are available) come from the same place the preview uses.
         StageRequest stages;stages.nr=options.nr;stages.sr=options.sr;stages.fg=options.fg;stages.fgMultiplier=options.fgMultiplier;
         stages.width=info.width;stages.height=info.height;stages.exportJob=true;stages.nvidiaAdapter=nvidiaAdapter;stages.amdNr=amdNrExport;stages.amdAdapter=amdAdapter;
+        stages.fileFps=pipeline::AreaFgRate::ofFile(1.0/sourceInterval,info.averageFps);stages.fileEven=pipeline::AreaFgRate::evenFile(1.0/sourceInterval,info.averageFps);
         if(options.sr&&amdVideoSr(options.settings.videoSrQuality)&&!amdAdapter){
             failureReason=L"AMD VideoSR 需要在 AMD 显卡上处理";break;
         }
@@ -167,8 +168,20 @@ bool exportVideo(const std::wstring& input,const std::wstring& output,PlayerOpti
         if(!graphReady){if(failureReason.empty())failureReason=L"增强管线初始化失败，请查看诊断";break;}
         if(cancel)break;
         if(gd.hdrOutput&&!hevc){hevc=true;fgNote+=fgNote.empty()?L"HDR 视频自动使用 HEVC Main10 编码":L"；HDR 视频自动使用 HEVC Main10 编码";}
+        const bool areaAsked=options.fg&&options.settings.fgAreas&&fgAreasWith(options.settings.frameGenerationBackend);
+        if(areaAsked&&!graph.areaFgActive()){
+            const wchar_t* note=gd.fgAreas?L"分区补帧未能启用，本次使用普通补帧（原因见日志）":L"分区补帧不适用于此片源，本次使用普通补帧";
+            fgNote+=fgNote.empty()?note:std::wstring(L"；")+note;
+        }
         if(!fgNote.empty())progress(0,fgNote);
-        const AVRational rate=av_mul_q({rateNum,rateDen},{int(options.fg?options.fgMultiplier:1),1});
+        // Area frame generation gives out each picture areaDelay() pictures later, with the times
+        // of the pictures between in the batch.
+        const bool areaFg=options.fg&&graph.areaFgActive();
+        const auto areaRatio=areaFg?gd.fgAreaRate().ratio():pipeline::AreaFgRate::Ratio{};
+        const bool byAverage=areaFg&&stages.fileFps!=1.0/sourceInterval;
+        const double pictureInterval=byAverage?1.0/stages.fileFps:sourceInterval;
+        const AVRational rate=areaFg&&!areaRatio.den?AVRational{int(std::lround(gd.fgAreaTargetFps)),1}:
+            av_mul_q(byAverage?av_d2q(stages.fileFps,100000):AVRational{rateNum,rateDen},areaFg?AVRational{int(areaRatio.num),int(areaRatio.den)}:AVRational{int(options.fg?options.fgMultiplier:1),1});
         constexpr AVRational mediaTimeBase{1,1000000};
         veyra::log::info("export-timeline",std::format("source-timed export nominal={}/{} encoder={}/{} fg={} backend={} note={} (no CFR preflight or output decode verification)",rateNum,rateDen,rate.num,rate.den,options.fg?options.fgMultiplier:1,frameGenerationBackendName(options.settings.frameGenerationBackend),utf8(fgNote)));
         if(avformat_alloc_output_context2(&mux,nullptr,options.exportMedia.container==ExportContainer::Matroska?"matroska":"mp4",utf8(partial).c_str())<0||!mux)break;
@@ -334,11 +347,27 @@ bool exportVideo(const std::wstring& input,const std::wstring& output,PlayerOpti
             if(!waitCompleted(old.output,old.submitted,old.source,old.consumerFence))return false;
             pendingFrames.pop_front();return true;
         };
-        const uint32_t multiplier=options.fg?options.fgMultiplier:1u;
+        const uint32_t multiplier=areaRatio.den==1?areaRatio.num:options.fg?options.fgMultiplier:1u;
+        const double outputSeconds=areaFg?1.0/gd.fgAreaRate().outputFps():sourceInterval/multiplier;
         auto encodeAt=[&](unsigned slot,bool generated,double seconds){
             const int64_t timeUs=std::max(lastOutputUs+1,int64_t(std::llround(seconds*1000000)));
             timestamps.emplace_back(outputIndex,timeUs);lastOutputUs=timeUs;
             return encoder->encode(slot,generated,outputIndex++);
+        };
+        const auto freeFrame=[](AVFrame* f){av_frame_free(&f);};
+        std::unique_ptr<AVFrame,decltype(freeFrame)> areaLast(nullptr,freeFrame);pipeline::FramePacket areaLastPacket;
+        double areaPts=0;       // when the last picture that went in is due, seconds from the start
+        // What one call of the graph gave out, in order; the real picture is the last of its batch.
+        auto encodeAreas=[&](pipeline::EnhanceGraph::FrameOutputs& out,double end=std::numeric_limits<double>::infinity()){
+            for(uint32_t k=0;k<out.batch.count;++k){
+                if(double(out.batch.frames[k].pts100ns)/1e7-videoOriginSeconds>=end)break;
+                auto& item=out.batch.frames[k];const bool generated=item.kind==pipeline::FrameKind::Generated;
+                if(!encodeAt(item.lease->slot,generated,double(item.pts100ns)/1e7-videoOriginSeconds))return false;
+                item.lease->consumerFence=ring.lastSignaledValue();
+                if(generated)++generatedCount;else lastReal=item.lease;
+            }
+            if(out.batch.count&&end==std::numeric_limits<double>::infinity())previousPts=double(out.batch.b100ns)/1e7-videoOriginSeconds;
+            return true;
         };
         while(!cancel){if(frameBoundary&&!frameBoundary()){error=true;break;}pipeline::FramePacket packet;const AVFrame* frame=nullptr;
             if(pendingFrames.size()>=2&&!finishOldest())break;
@@ -353,7 +382,7 @@ bool exportVideo(const std::wstring& input,const std::wstring& output,PlayerOpti
             const bool unknownPts=packet.pts.isUnknown()||!std::isfinite(sourcePts-videoOriginSeconds);
             bool steppedBack=false;
             double pts=timeline.map(unknownPts?std::numeric_limits<double>::quiet_NaN():sourcePts-videoOriginSeconds,
-                                    sourceCount?previousPts+sourceInterval:0,&steppedBack);
+                                    sourceCount?(areaFg?areaPts:previousPts)+pictureInterval:0,&steppedBack);
             if(requestedEnd>0&&pts+videoOriginSeconds>=requestedEnd)break;
             const bool repairPts=unknownPts||steppedBack;
             if(repairPts){
@@ -364,10 +393,16 @@ bool exportVideo(const std::wstring& input,const std::wstring& output,PlayerOpti
                 Microsoft::WRL::ComPtr<ID3D12Device5> device5;
                 if(SUCCEEDED(ctx.device()->QueryInterface(IID_PPV_ARGS(&device5)))){device5->RemoveDevice();veyra::log::warn("export","test hook: D3D12 device removed at this frame");}
             }
-            pipeline::EnhanceGraph::FrameOutputs out;if(!graph.process(frame,(pts+videoOriginSeconds)*1000,sourceCount==0||repairPts||pipeline::breaksHistory(packet.flags),out,packet.sequence,&packet.colorInfo,&packet.hardwareSurface,false)){error=true;break;}
+            const bool sourceBreak=repairPts||pipeline::breaksHistory(packet.flags);
+            if(areaFg&&sourceBreak&&sourceCount)graph.breakHistory();     // the pictures it holds stay
+            pipeline::EnhanceGraph::FrameOutputs out;if(!graph.process(frame,(pts+videoOriginSeconds)*1000,sourceCount==0||(!areaFg&&sourceBreak),out,packet.sequence,&packet.colorInfo,&packet.hardwareSurface,false)){error=true;break;}
             const auto readyStart=std::chrono::steady_clock::now();
-            if(!asyncNvenc&&!waitCompleted(out,readyStart,sourceCount))break;
-            if(sourceCount>0&&options.fg){
+            if(!asyncNvenc&&(!areaFg||out.batch.count)&&!waitCompleted(out,readyStart,sourceCount))break;
+            if(areaFg){
+                if(!encodeAreas(out)){error=true;break;}
+                areaLast.reset(av_frame_clone(frame));areaLastPacket=packet;areaPts=pts;
+                if(!areaLast){error=true;break;}
+            }else if(sourceCount>0&&options.fg){
                 for(uint32_t j=1;j<options.fgMultiplier;++j){
                     pipeline::BatchFrame* item=nullptr;
                     for(uint32_t k=0;k<out.batch.count;++k)if(out.batch.frames[k].subframe==j&&out.batch.frames[k].validity==pipeline::GenerationValidity::Valid)item=&out.batch.frames[k];
@@ -377,6 +412,7 @@ bool exportVideo(const std::wstring& input,const std::wstring& output,PlayerOpti
                 }
             }
             if(error)break;
+            if(!areaFg){
             auto& real=out.batch.frames[out.batch.count-1];
             if(!encodeAt(real.lease->slot,false,pts)){error=true;break;}
             real.lease->consumerFence=ring.lastSignaledValue();lastReal=real.lease;
@@ -386,10 +422,21 @@ bool exportVideo(const std::wstring& input,const std::wstring& output,PlayerOpti
                 maxInFlight=std::max(maxInFlight,unsigned(pendingFrames.size()));
             }
             previousPts=pts;
+            }
             ++sourceCount;if(counts)counts({sourceCount,generatedCount,holdCount,uint64_t(written)});const double clipDuration=requestedEnd>0?requestedEnd-requestedStart:std::max(0.001,info.duration.toDouble()-videoOriginSeconds);progress(clipDuration>0?std::clamp(pts/clipDuration,0.0,.99):0,std::format(L"正在导出：{}张源帧 / {}张编码帧（{}）",sourceCount,outputIndex,encoderName));
             if(maxFrames&&sourceCount>=maxFrames)break;
         }
         while(!pendingFrames.empty()&&!error&&!cancel)if(!finishOldest())break;
+        // The last pictures come out once as many have followed them: the last one again.
+        // Where the outputs do not fall on every picture, once more: those after the last picture show it.
+        const int areaExtra=areaRatio.den!=1?1:0;
+        for(int i=1;areaLast&&i<=pipeline::EnhanceGraph::areaDelay()+areaExtra&&!error&&!cancel;++i){
+            pipeline::EnhanceGraph::FrameOutputs out;
+            if(!graph.process(areaLast.get(),(areaPts+pictureInterval*i+videoOriginSeconds)*1000,false,out,areaLastPacket.sequence+uint64_t(i),&areaLastPacket.colorInfo,&areaLastPacket.hardwareSurface,false)){error=true;break;}
+            if(!out.batch.count)continue;
+            if(!waitCompleted(out,std::chrono::steady_clock::now(),sourceCount))break;
+            if(i<=pipeline::EnhanceGraph::areaDelay()?!encodeAreas(out):!encodeAreas(out,previousPts+pictureInterval-outputSeconds*0.5))error=true;
+        }
         // Submission or encoding can also be the first call to see the reset.
         if(error&&!cancel&&!deviceLost&&!ctx.checkDeviceAlive(removedReason)){
             ctx.reportDeviceFailure("export-frame",ring.lastSignaledValue());
@@ -400,7 +447,7 @@ bool exportVideo(const std::wstring& input,const std::wstring& output,PlayerOpti
             // Close what the encoder already returned into a valid file; the lost device is
             // not asked to drain. The next part starts half a frame after the last written
             // frame, so the following source frame is neither repeated nor lost to rounding.
-            const double frameSeconds=sourceInterval/multiplier;
+            const double frameSeconds=outputSeconds;
             const int64_t endUs=pendingVideo->size?pendingVideo->pts+std::max<int64_t>(1,std::llround(frameSeconds*1000000)):std::llround(audioEndSeconds*1000000);
             if(flushVideo(endUs)&&writeAudioUntil(audioEndSeconds,true)&&av_write_trailer(mux)>=0){
                 resume->resumable=true;resume->originSeconds=videoOriginSeconds;
@@ -411,14 +458,18 @@ bool exportVideo(const std::wstring& input,const std::wstring& output,PlayerOpti
             } else veyra::log::error("export-resume","the part written before the device loss could not be closed; not resumable");
         }
         if(error||cancel)break;
-        if(options.fg&&lastReal)for(uint32_t j=1;j<multiplier;++j){if(!encodeAt(lastReal->slot,false,previousPts+sourceInterval*j/multiplier)){error=true;break;}++holdCount;}
+        if(areaFg&&lastReal&&areaRatio.den!=1){
+            // The last picture until its time is over, at the output rate.
+            const double step=outputSeconds,end=previousPts+pictureInterval-step*0.5;
+            for(double t=double(lastOutputUs)/1e6+step;t<end;t+=step){if(!encodeAt(lastReal->slot,false,t)){error=true;break;}++holdCount;}
+        }else if(options.fg&&lastReal)for(uint32_t j=1;j<multiplier;++j){if(!encodeAt(lastReal->slot,false,previousPts+pictureInterval*j/multiplier)){error=true;break;}++holdCount;}
         if(error)break;
         veyra::log::info("export-counts",std::format("slowFrames={} source={} generated={} hold={} output={} multiplier={} repairedTimestamps={} backend={} vfgQuality={} encoder={} bitrateMbps={} note={} (holds are not generated frames)",slowFrames,sourceCount,generatedCount,holdCount,outputIndex,multiplier,repairedTimestamps,frameGenerationBackendName(options.settings.frameGenerationBackend),options.settings.vfgQuality,std::string(sink::encoderBackendName(encoder->backend())),options.settings.exportBitrateMbps,utf8(fgNote)));
         progress(.99,L"正在收尾：等待编码器输出剩余帧");
         if(!encoder->finish()){if(failureReason.empty())failureReason=L"编码器收尾失败，请查看编码器诊断";break;}
         veyra::log::info("export-pipeline",std::format("source={} pipelineMs={:.3f} completionWaitMs={:.3f} mode={} fenceEvents={} maxInFlight={}",
             sourceCount,std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-pipelineStart).count(),completionWaitMs,asyncNvenc?"async":"serial",fenceEvents,maxInFlight));
-        const int64_t estimatedEnd=lastOutputUs+std::max<int64_t>(1,int64_t(std::llround(sourceInterval*1000000/multiplier)));
+        const int64_t estimatedEnd=lastOutputUs+std::max<int64_t>(1,int64_t(std::llround(outputSeconds*1000000)));
         const int64_t finalEnd=requestedEnd>0?std::min(estimatedEnd,int64_t(std::llround((requestedEnd-videoOriginSeconds)*1000000))):estimatedEnd;
         if(!headerWritten){if(failureReason.empty())failureReason=L"编码器未输出视频参数集（SPS/PPS）";break;}
         if(!flushVideo(finalEnd))break;

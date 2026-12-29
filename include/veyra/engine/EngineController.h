@@ -239,6 +239,11 @@ struct PlayerSnapshot {
     unsigned fgStepDownRequested=0,fgStepDownEffective=0;
     int fgStepDownEffectiveVfgQuality=-1;
     double fgStepDownFullMs=-1,fgStepDownBudgetMs=-1;
+    // Area frame generation: 0 off, 1 running, else ordinary DLSS runs: 2 not with this source,
+    // 3 could not start, 4 not with protected areas, 5 not with this card.
+    int fgAreaState=0;
+    bool fgAreaReduced=false;                    // every second or fourth output is left out: the card cannot keep up
+    double fgAreaWantedFps=0,fgAreaOutputFps=0;  // before and after that
     // Frame pacing repair (FramePacingRepair.h): kept frames seen and re-timed.
     uint64_t pacingFrames=0,pacingRepaired=0;
     // Live HUD Lock (EnhanceGraph::hudLockState): 0 off, 1 running, 2 unavailable, 3 not with this frame generation.

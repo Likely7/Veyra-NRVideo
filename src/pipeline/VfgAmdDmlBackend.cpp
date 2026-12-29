@@ -1982,7 +1982,7 @@ bool VfgAmdDmlBackend::initializeImpl(gfx::D3D12DeviceContext& context, ID3D12Co
         return false;
     }
 
-    if (!queue || width < 64u || height < 64u || multiplier < 2u || multiplier > FrameBatch::Capacity ||
+    if (!queue || width < 64u || height < 64u || multiplier < 2u || multiplier > FrameBatch::MaxMultiplier ||
         (format != DXGI_FORMAT_R8G8B8A8_UNORM && format != DXGI_FORMAT_R10G10B10A2_UNORM)) {
         log::error("amd-vfg", std::format("unsupported parameters size={}x{} format={} multiplier={}",
             width, height, unsigned(format), multiplier));
@@ -2883,7 +2883,7 @@ bool VfgAmdDmlBackend::capture(ID3D12GraphicsCommandList* list,
         return true;
     }
 
-    const bool canCompare = (mode == CaptureMode::ComparePair) && p.haveFrame;
+    const bool canCompare = (mode == CaptureMode::ComparePair || mode == CaptureMode::GivenPair) && p.haveFrame;
     // Ensure previous texture is also in NON_PIXEL_SHADER_RESOURCE if comparing
     const unsigned prevIdx = 1u - parity;
     if (canCompare && p.inputStates[prevIdx] != D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE) {
@@ -2893,7 +2893,7 @@ bool VfgAmdDmlBackend::capture(ID3D12GraphicsCommandList* list,
         p.inputStates[prevIdx] = D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE;
     }
 
-    p.recordShotChange(list, parity, canCompare);
+    p.recordShotChange(list, parity, canCompare && mode != CaptureMode::GivenPair);
 
     if (!canCompare) {
         p.haveFrame = true;
@@ -2947,7 +2947,7 @@ bool VfgAmdDmlBackend::capture(ID3D12GraphicsCommandList* list,
 }
 
 bool VfgAmdDmlBackend::generate(unsigned parity, unsigned subframe, unsigned multiplier, bool reset,
-                                const std::function<void()>& checkpoint) {
+                                const std::function<void()>& checkpoint, float time) {
     if (!hasPair()) return false;
     auto& p = *impl_;
     if (p.failed || reset || parity != p.lastPairParity ||
@@ -2955,7 +2955,7 @@ bool VfgAmdDmlBackend::generate(unsigned parity, unsigned subframe, unsigned mul
         return false;
     }
 
-    const float timestep = float(subframe) / float(multiplier);
+    const float timestep = time > 0.0f ? time : float(subframe) / float(multiplier);
 
     if (p.useNativeDml) {
         if (checkpoint) checkpoint();
@@ -3371,7 +3371,7 @@ bool VfgAmdDmlBackend::hasPair() const { return false; }
 bool VfgAmdDmlBackend::failed() const { return false; }
 bool VfgAmdDmlBackend::capture(ID3D12GraphicsCommandList*, ID3D12Resource*, unsigned, CaptureMode) { return false; }
 bool VfgAmdDmlBackend::refreshInputRegion(ID3D12GraphicsCommandList*, ID3D12Resource*, unsigned, const D3D12_BOX&) { return false; }
-bool VfgAmdDmlBackend::generate(unsigned, unsigned, unsigned, bool, const std::function<void()>&) { return false; }
+bool VfgAmdDmlBackend::generate(unsigned, unsigned, unsigned, bool, const std::function<void()>&, float) { return false; }
 bool VfgAmdDmlBackend::copyOutput(ID3D12GraphicsCommandList*, ID3D12Resource*, unsigned, bool, ID3D12Resource*) { return false; }
 ID3D12Resource* VfgAmdDmlBackend::shotChangeResults() const { return nullptr; }
 void VfgAmdDmlBackend::reset() {}

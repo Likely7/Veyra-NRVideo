@@ -896,6 +896,7 @@ bool requiresGraphRebuild(const EnhancementSettings& savedPrevious, const Enhanc
     if (previous.fgBorderGuard != next.fgBorderGuard) return true;
     if (previous.fgAntiFlicker != next.fgAntiFlicker) return true;
     if (previous.dlssgLite != next.dlssgLite) return true;
+    if (previous.fgAreas != next.fgAreas || (next.fgAreas && previous.fgTargetFps != next.fgTargetFps)) return true;
     if (previous.vfgAutoRegulate != next.vfgAutoRegulate) return true;
     if (previous.fgSmooth != next.fgSmooth) return true;
     if (previous.vfgPerfOptimized != next.vfgPerfOptimized) return true;

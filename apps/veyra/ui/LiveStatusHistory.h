@@ -41,6 +41,8 @@ inline OutputRateAssessment assessOutputRate(const engine::PlayerSnapshot& s,con
     }
     result.comparison=context.comparison&&s.applied.multiplier>1;
     result.requestedFps=result.contentFps*(result.comparison?1u:s.applied.multiplier);
+    // Area frame generation has a rate of its own, not always a multiple of the film's.
+    if(s.fgAreaState==1&&!result.comparison)result.requestedFps=s.fgAreaWantedFps*(result.speedAdjusted?s.playbackRate:1.0);
     result.targetFps=result.requestedFps;
     const auto& effective=s.presentationEffective;
     if(effective.outputRate==engine::OutputRateMode::Custom&&effective.customFps>0&&std::isfinite(effective.customFps)){

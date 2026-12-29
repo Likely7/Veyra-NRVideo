@@ -68,6 +68,7 @@ bool sameSnapshot(const veyra::engine::PlayerSnapshot& a, const veyra::engine::P
         a.fgStepDownEffective == b.fgStepDownEffective && a.fgStepDownFasterModel == b.fgStepDownFasterModel &&
         a.fgStepDownMixed == b.fgStepDownMixed && a.fgStepDownAutoRegulate == b.fgStepDownAutoRegulate &&
         a.fgStepDownEffectiveVfgQuality == b.fgStepDownEffectiveVfgQuality &&
+        a.fgAreaState == b.fgAreaState && a.fgAreaReduced == b.fgAreaReduced && a.fgAreaOutputFps == b.fgAreaOutputFps && a.fgAreaWantedFps == b.fgAreaWantedFps &&
         a.smartSrActive == b.smartSrActive && a.smartSrSettled == b.smartSrSettled && a.smartSrBlocked == b.smartSrBlocked &&
         a.smartSrWidth == b.smartSrWidth && a.smartSrHeight == b.smartSrHeight &&
         a.volume == b.volume && a.muted == b.muted && a.selectedAudioTrack == b.selectedAudioTrack &&
@@ -140,6 +141,16 @@ PlayerUiFacade::Frame PlayerUiFacade::poll() {
         for(uint32_t i=0;i<pending_.nrLayerCount&&i<pending_.nrLayers.size();++i)
             pending_.nrLayers[i].runtime=pending_.nrRuntime;
         veyra::log::info("ui-nr-rollback",std::format("rejectedRevision={} restoredRuntime={}",snapshot.rejectedRevision,veyra::engine::nrRuntimeName(pending_.nrRuntime)));
+    }
+    // Area frame generation that failed while playing, or a request that was undone. Not older than the latest edit.
+    if(snapshot.rejectedRevision!=0&&snapshot.rejectedRevision!=lastHandledAreaRejection_&&snapshot.rejectedRevision>=pendingFgRevision_){
+        lastHandledAreaRejection_=snapshot.rejectedRevision;
+        if(pending_.fgAreas!=snapshot.desired.fgAreas||pending_.fgTargetFps!=snapshot.desired.fgTargetFps){
+            pending_.fgAreas=snapshot.desired.fgAreas;pending_.fgTargetFps=snapshot.desired.fgTargetFps;
+            lastAcceptedSettings_.reset();
+            veyra::log::info("ui-fg-rollback",std::format("rejectedRevision={} restoredAreas={} restoredTargetFps={}",
+                snapshot.rejectedRevision,pending_.fgAreas?1:0,pending_.fgTargetFps));
+        }
     }
     // A GPU/provider failure arrives after command admission. Match the exact
     // accepted revision so a stale rejection cannot overwrite a newer choice.

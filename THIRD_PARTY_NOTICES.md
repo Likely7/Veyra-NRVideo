@@ -1466,6 +1466,10 @@ validates malformed cube LUTs, clears failed LUT selections, samples LUT texel
 centres and preserves premultiplied transparency. OBS's public colour-filter
 shader was consulted for the alpha contract; no OBS DLL is bundled here.
 
+## Area frame generation network (2026-12-28)
+
+Not a third-party component: `areafg.bin` (4,746,432 bytes, SHA256 `5b8705573848068f2c3287768cc59ae40d5d6006743ef5232743bf3a2e63d2bd`) was trained for Veyra by the contributor of the feature, on clips drawn by a program; no film, recording or other network's output was used. GPL-3.0-only like the rest of Veyra. Weights only, loaded at run time from `runtime/models`, `runtime_local/models` or `models` next to the program; never in source Git. The network runs as Veyra's own D3D12 compute shaders (`shaders/AreaFg*.hlsl`, `src/pipeline/AreaFgGpu.cpp`).
+
 ## AMD foreground motion for frame generation (Issue #391)
 
 Motion search, per-tile planes, thin-foreground tracking and frame-generation

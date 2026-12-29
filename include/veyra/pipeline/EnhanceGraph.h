@@ -1,5 +1,6 @@
 #pragma once
 #include "veyra/engine/EffectChain.h"
+#include <deque>
 #include <atomic>
 #include <optional>
 #include "veyra/engine/BackendRecovery.h"
@@ -46,6 +47,7 @@
 #include "veyra/pipeline/GpuPassUtils.h"
 #include "veyra/core/SceneCadenceAnalyzer.h"
 #include "veyra/pipeline/FrameBatch.h"
+#include "veyra/pipeline/AreaFgTimes.h"
 #include "veyra/engine/EnhancementSettings.h"
 #include "veyra/engine/ContentCadence.h"
 #include "veyra/diagnostics/GpuTimer.h"
@@ -84,16 +86,27 @@ class NvOfSession;
 namespace veyra::pipeline {
 struct CaptureUploadFrame;
 class BorderGuard;
+class AreaFg;
+// The model of area frame generation beside the others: runtime/models, runtime_local/models
+// or models next to the program. Empty when this package has none.
+std::filesystem::path locateAreaFgModel();
+// The older cards share one session of DLSS frame generation (FgCompatibilitySession.h); area frame
+// generation needs several instances of its own.
+bool areaFgCard(uint32_t vendor, uint32_t device);
 class FgAntiFlicker;
 class HudProtect;
 struct ColorDescription;
 // Decoded-surface view for the D3D11VA ingress (defined in FramePacket.h).
 struct HardwareSurfaceInput;
 
-// One generated texture per (parity, subframe), through seven subframes at 8X.
+// One generated texture per (parity, subframe), through nine subframes (FrameBatch::Capacity).
 // Each backend keeps its own supported multiplier and resource requirements.
 inline constexpr unsigned kGeneratedPoolSlots=2*(FrameBatch::Capacity-1);
 inline constexpr unsigned kOutputPoolSlots=2+kGeneratedPoolSlots;
+// Area frame generation: so many batches of pictures can wait for their time.
+inline constexpr unsigned kAreaBatches=12;
+// Places for everything a graph can give out (EnhanceGraph::outputIndex).
+inline constexpr unsigned kPresentableSlots=std::max(kOutputPoolSlots,kAreaBatches*FrameBatch::Capacity);
 
 struct EnhanceGraphDesc {
     uint32_t sourceWidth = 0;
@@ -228,6 +241,13 @@ struct EnhanceGraphDesc {
     bool borderGuardOwnHalfFlow=false;
     // DLSS-G performance mode (ngx/DlssgLite.h): DLSS frame generation only.
     bool dlssgLite=false;
+    // Area frame generation (AreaFg.h): every area of a drawn film reaches the output
+    // rate from its own rhythm. Local files only; DLSS or VFG makes the pictures between.
+    bool fgAreas=false;
+    bool fgAreaSourceEven=true;
+    double fgAreaSourceFps=0,fgAreaTargetFps=0;  // target 0: fgMultiplier pictures per source picture
+    unsigned fgAreaBatches=2;                    // batches of pictures that can wait for their time
+    AreaFgRate fgAreaRate()const{return {fgAreaSourceFps,fgAreaTargetFps,fgMultiplier,FrameBatch::Capacity,fgAreaSourceEven};}
     engine::ContentRate contentRate=engine::ContentRate::Transport;
     engine::NrSettings model;
     engine::ResidualSettings residual;
@@ -725,6 +745,7 @@ public:
         ResetReason detectedReset=ResetReason::None;
         int measuredContentRate=0;
         double ptsMs = 0.0;
+        double fromPtsMs = -1;             // area frame generation: in the file, the picture the batch starts from
         uint32_t videoSlot = 0;            // videoFrame[videoSlot] holds this real frame
         uint64_t videoFenceValue = 0;      // ring fence covering the video work
         bool hasGenerated = false;
@@ -764,7 +785,36 @@ public:
     // lease's status and recording its consumer fence are allowed. Never retained.
     bool process(const AVFrame* frame, double ptsMs, bool reset, FrameOutputs& out, uint64_t sourceFrameId = 0, const ColorDescription* color = nullptr, const HardwareSurfaceInput* hardwareSurface = nullptr, bool retainReferences = true, const FgAdmission& admitFg = {}, unsigned previewMultiplier = 0, bool pausedResidualRefresh = false, const std::function<void()>& previewCheckpoint = {}, const AVFrame* doviEl = nullptr, const DoviP7Constants* doviP7 = nullptr,
                  bool deferVfgBorderFlow = true);
+    // Area frame generation gives out the picture areaDelay() pictures back; the first calls
+    // after a reset return an empty batch.
+    bool areaFgActive()const{return areaFg_!=nullptr;}
+    static int areaDelay();
+    // PTS of the picture the next call gives out; `fallback` while there is none waiting.
+    double areaNextPtsMs(double fallback)const;
+    size_t areaWaiting()const{return areaWaiting_.size();}
+    // While the picture is compared with its source only real pictures are shown: each then comes out at
+    // once with its references. Every change starts over (reset).
+    bool areaComparing()const{return areaComparing_;}
+    void setAreaComparing(bool on){areaComparing_=on;areaWaiting_.clear();areaTimes_.clear();if(on)areaNext_=unsigned(realFrameIndex_%2);}
+    // 2 leaves out every second output from the next picture on (AreaFgLoad), 4 three of four.
+    void setAreaEvery(uint32_t every){areaEvery_=std::max(1u,every);}
+    uint32_t areaEvery()const{return areaEvery_;}
+    // Set when area frame generation was asked for and the ordinary one runs instead.
+    const std::string& areaFgUnavailable()const{return areaFgUnavailable_;}
+    bool areaFgBlockedByProtection()const;
+    bool areaFgBlockedByCard()const;
+    // The next picture does not follow from the last one: NR, SR and flow start over with it. Unlike a
+    // reset, the pictures waiting in area frame generation stay.
+    void breakHistory(){historyBreak_=true;}
+    // Batches that can wait for their time at once.
+    unsigned outputBatches()const{return areaFg_?areaBatches_:2u;}
+    // Its pictures in one row: the real ones first, then the generated ones.
+    unsigned outputIndex(unsigned slot,bool generated)const{return slot+(generated?outputBatches():0u);}
+    ID3D12Resource* outputResource(unsigned index)const{
+        return index<outputBatches()?videoFrameResource(index):generatedFrameResource(index-outputBatches());
+    }
     bool nextFrameSlotAvailable()const {
+        if(areaFg_)return areaPool_[areaNext_].available(true);
         const unsigned slot=unsigned(realFrameIndex_%2);
         if(presentationFences_[slot]&&presentationFences_[slot]->GetCompletedValue()<presentationValues_[slot])return false;
         if(!realLeases_[slot].expired())return false;
@@ -772,12 +822,14 @@ public:
         return true;
     }
     uint64_t presentationReadyFence(unsigned slot,bool generated)const {
+        if(areaFg_){auto lease=areaPool_[slot%areaBatches_].lease(slot/areaBatches_,generated);return lease?lease->readyFence:0;}
         if(generated&&slot<kGeneratedPoolSlots){if(auto lease=generatedLeases_[slot].lock())return lease->readyFence;}
         if(!generated){if(auto lease=realLeases_[slot%2].lock())if(lease->readyFence&&lease->readyFenceObject)return lease->readyFence;}
         return uploadFences_[slot%2];
     }
     ID3D12Fence* presentationReadyFenceObject(unsigned slot,bool generated)const;
     void presentationSubmitted(unsigned slot,ID3D12Fence* fence,uint64_t value){
+        if(areaFg_){auto& batch=areaPool_[slot%areaBatches_];batch.presented=fence;batch.presentedValue=value;return;}
         presentationFences_[slot%2]=fence;presentationValues_[slot%2]=value;
     }
     // Nonblocking. The scheduler polls at a GPU-ready/deadline boundary; no
@@ -924,11 +976,11 @@ public:
     DXGI_FORMAT outputFormat() const { return hdr10Output()?DXGI_FORMAT_R10G10B10A2_UNORM:desc_.hdrOutput?DXGI_FORMAT_R16G16B16A16_FLOAT:DXGI_FORMAT_R8G8B8A8_UNORM; }
     bool highQualityPresentation() const { return desc_.highQualityPresentation; }
     // Live HUD Lock: 0 off, 1 running, 2 asked for but its passes could not be created,
-    // 3 asked for with a frame generation that presents on its own (XeSS) or none.
-    int hudLockState() const { if(!desc_.hudLock)return 0; if(hudLock_)return 1; if(!desc_.hudAllEffects&&(!fgEnabled_||presentSinkFg()))return 3; return 2; }
+    // 3 asked for with a frame generation that presents on its own (XeSS), the area-wise one or none.
+    int hudLockState() const { if(!desc_.hudLock)return 0; if(hudLock_)return 1; if(areaFg_||(!desc_.hudAllEffects&&(!fgEnabled_||presentSinkFg())))return 3; return 2; }
     int dynamicHudState() const {
         if (!desc_.dynamicHud) return 0;
-        if (!desc_.hudAllEffects && (!fgEnabled_ || presentSinkFg())) return 3;
+        if (areaFg_ || (!desc_.hudAllEffects && (!fgEnabled_ || presentSinkFg()))) return 3;
         return hudLock_ && hudLock_->dynamicActive() ? 1 : 2;
     }
     bool xessEnabled() const { return desc_.enableFg && !desc_.noFeatures && !desc_.stillImage && desc_.frameGenerationBackend==engine::FrameGenerationBackend::XeSS; }
@@ -1452,6 +1504,36 @@ private:
     std::unique_ptr<HudProtect> hudProtect_;
     bool initHudProtect();
     void composeHudProtect(ID3D12GraphicsCommandList*,unsigned slot,unsigned parity,unsigned subframe,unsigned multiplier);
+    struct AreaPicture { FrameIdentity identity; double ptsMs=0; int64_t pts100ns=0; bool first=false; ResetReason cause=ResetReason::None; };
+    std::unique_ptr<AreaFg> areaFg_;
+    std::deque<AreaPicture> areaWaiting_;       // the front one is given out next
+    AreaPicture areaLast_;
+    AreaFgTimes areaGrid_;
+    uint32_t areaEvery_=1;uint64_t areaOutputs_=0;
+    std::vector<double> areaTimes_;             // places of the outputs after areaLast_, 0 = itself
+    // The pictures of one batch: `real` the last of them, slot n, the others slot n + i * areaBatches_.
+    struct AreaBatch {
+        ComPtr<ID3D12Resource> real,generated[FrameBatch::Capacity-1];
+        std::weak_ptr<FrameLease> realLease,generatedLeases[FrameBatch::Capacity-1];
+        ComPtr<ID3D12Fence> presented;uint64_t presentedValue=0;
+        std::shared_ptr<FrameLease> lease(unsigned index,bool isGenerated)const{
+            return !isGenerated?realLease.lock():index<FrameBatch::Capacity-1?generatedLeases[index].lock():nullptr;
+        }
+        bool available(bool withPresentation)const{
+            if(withPresentation&&presented&&presented->GetCompletedValue()<presentedValue)return false;
+            for(const auto& waiting:generatedLeases)if(!waiting.expired())return false;
+            return realLease.expired();
+        }
+    };
+    std::array<AreaBatch,kAreaBatches> areaPool_;
+    unsigned areaBatches_=2,areaNext_=0;
+    bool areaComparing_=false;
+    std::string areaFgUnavailable_;
+    bool historyBreak_=false;
+    std::string areaFgMissing()const;           // what is known before anything is created
+    bool initAreaFg();
+    bool processAreas(ID3D12GraphicsCommandList* list,uint32_t slot,uint32_t parity,bool first,bool references,double ptsMs,uint64_t sourceFrameId,
+                      const FgAdmission& admitFg,const std::function<void()>& checkpoint,FrameOutputs& out);
     std::unique_ptr<BorderGuard> borderGuard_;
     bool initBorderGuard();
     void composeBorderGuard(ID3D12GraphicsCommandList*,unsigned generatedSlot,unsigned parity,unsigned subframe,unsigned multiplier,

@@ -1,5 +1,6 @@
 // QML bridge: FrameGeneration responsibilities.
 #include "veyra/base/NvidiaPowerProfile.h"
+#include "veyra/pipeline/EnhanceGraph.h"
 #include "veyra/engine/DisplayFgBudget.h"
 #include "veyra/pipeline/VfgAmdDmlBackend.h"
 #include "../QmlPlayerBridge_p.h"
@@ -436,6 +437,57 @@ void QmlPlayerBridge::setDlssgLite(bool value) {
     if (!impl_->savePrefs()) veyra::log::warn("ui-prefs", "DLSS performance mode not saved");
     emit settingsChanged();
 }
+bool QmlPlayerBridge::fgAreas() const { return settings().fgAreas; }
+void QmlPlayerBridge::setFgAreas(bool value) {
+    auto s = settings();
+    if (s.fgAreas == value) return;
+    s.fgAreas = value;
+    if (!impl_->commit(std::move(s))) { emit notice(tr("引擎未接受分区补帧，原设置保留"), true); return; }
+    impl_->prefs[QStringLiteral("fgAreas")] = value;
+    if (!impl_->savePrefs()) veyra::log::warn("ui-prefs", "area frame generation not saved");
+    emit settingsChanged();
+}
+int QmlPlayerBridge::fgTargetFps() const { return int(settings().fgTargetFps); }
+void QmlPlayerBridge::setFgTargetFps(int value) {
+    auto s = settings();
+    if (value < 0 || int(s.fgTargetFps) == value) return;
+    s.fgTargetFps = uint32_t(value);
+    if (!impl_->commit(std::move(s))) { emit notice(tr("引擎未接受输出帧率，原设置保留"), true); return; }
+    impl_->prefs[QStringLiteral("fgTargetFps")] = value;
+    if (!impl_->savePrefs()) veyra::log::warn("ui-prefs", "frame generation output rate not saved");
+    emit settingsChanged();
+}
+QVariantList QmlPlayerBridge::fgTargetFpsChoices() const {
+    QVariantList out{QVariantMap{{"id", "0"}, {"label", tr("按倍率")}}};
+    for (const int fps : {60, 72, 90, 96, 120, 144, 165, 180, 240})
+        out << QVariantMap{{"id", QString::number(fps)}, {"label", tr("%1 帧/秒").arg(fps)}};
+    return out;
+}
+// With DLSS not every card: the chosen one, unless none is known yet.
+static bool fgAreasCard(engine::FrameGenerationBackend backend) {
+    const auto gpu = effectGpu();
+    return backend != engine::FrameGenerationBackend::Dlss || !gpu.vendor || pipeline::areaFgCard(gpu.vendor, gpu.deviceId);
+}
+bool QmlPlayerBridge::fgAreasAvailable() const {
+    static const bool present = !pipeline::locateAreaFgModel().empty();
+    return present && fgAreasCard(settings().frameGenerationBackend);
+}
+QString QmlPlayerBridge::fgAreasHint() const {
+    const auto& s = impl_->snapshot;
+    const auto wanted = settings();
+    const bool vfg = wanted.frameGenerationBackend == engine::FrameGenerationBackend::Vfg, asMedium = vfg && wanted.vfgQuality != 1 && wanted.vfgQuality != 2;
+    if (!fgAreasCard(wanted.frameGenerationBackend) || (s.running && s.fgAreaState == 5)) return tr("搭配 DLSS 需要 RTX 50 系列显卡，其他显卡请改用 VFG");
+    if (!fgAreasAvailable()) return tr("此软件包没有附带分区补帧模型");
+    if (vfg && !vfgPerfOptimized()) return tr("搭配 VFG 需要打开「性能优化版」，目前使用普通补帧");
+    if (s.running && s.fgAreaState == 1 && impl_->compareMode != 0) return tr("补帧暂停");
+    if (s.running && s.fgAreaState == 1 && s.fgAreaReduced) return tr("显卡跟不上，先输出 %1 帧/秒；跟得上时自动恢复").arg(QString::number(s.fgAreaOutputFps, 'f', s.fgAreaOutputFps == std::floor(s.fgAreaOutputFps) ? 0 : 2));
+    if (s.running && s.fgAreaState == 1) return (asMedium ? tr("生效中：输出 %1 帧/秒，VFG 按中档运行") : tr("生效中：输出 %1 帧/秒")).arg(QString::number(s.fgAreaOutputFps, 'f', s.fgAreaOutputFps == std::floor(s.fgAreaOutputFps) ? 0 : 2));
+    if (s.running && s.fgAreaState == 2) return tr("当前片源使用普通补帧：分区补帧只用于 50 帧以内的本地视频");
+    if (s.running && s.fgAreaState == 4) return tr("补帧保护或保护区域开着时不能用，已改用普通补帧");
+    if (s.running && s.fgAreaState == 3) return tr("未能启动，已改用普通补帧；原因见日志");
+    if (asMedium) return tr("动画用：人物、近景、远景补到同一帧率。VFG 只有高档和中档可用，其余档位按中档运行");
+    return tr("动画用：人物、近景、远景各按自己的作画节奏，补到同一帧率。只用于本地视频");
+}
 bool QmlPlayerBridge::vfgAutoRegulate() const { return settings().vfgAutoRegulate; }
 void QmlPlayerBridge::setVfgAutoRegulate(bool value) {
     auto s = settings();
@@ -554,6 +606,7 @@ QString QmlPlayerBridge::dlssgLiteHint() const {
     if (s.running && s.dlssgLiteState == 3) return tr("RTX 40 的 3 倍及以上、以及 RTX 30，继续使用原版运行库：多帧解锁只适用于它。RTX 40 的 2 倍可以打开性能模式");
     if (s.running && s.dlssgLiteState == 4) return tr("性能模式运行库未能在这张显卡上启动，已改回原版 DLSS 补帧");
     if (s.running && s.dlssgLiteState == 1) return tr("生效中：NVIDIA DLSS 帧生成性能模式（测试版）");
+    if (s.running && s.fgAreaState == 1) return tr("分区补帧使用标准模式：性能模式在那里会出现重影");
     return tr("NVIDIA 的 DLSS 补帧性能模式（测试版）：补帧更省 GPU，画质可能略降。RTX 40 仅在 2 倍时使用这份运行库，3 倍及以上仍用原版；导出仍用标准模式");
 }
 int QmlPlayerBridge::contentRate() const { return int(engine::currentContentRate(settings().content)); }
@@ -711,7 +764,10 @@ QString QmlPlayerBridge::fgDowngradeLabel() const {
     if (!fgOverBudget()) return {};
     const auto s = settings();
     const int mult = fgMultiplier();
-    if (s.frameGenerationBackend == engine::FrameGenerationBackend::AmdVfg ||
+    if (impl_->snapshot.running && impl_->snapshot.fgAreaState == 1) {
+        if (s.frameGenerationBackend == engine::FrameGenerationBackend::Vfg && s.vfgQuality == 2) return tr("一键降档：VFG 高 → 中");
+        return tr("一键省载：改用普通补帧");
+    } else if (s.frameGenerationBackend == engine::FrameGenerationBackend::AmdVfg ||
         (s.frameGenerationBackend == engine::FrameGenerationBackend::Vfg && primaryGpuVendor() == 0x1002u)) {
         const bool amdMedium = s.frameGenerationBackend == engine::FrameGenerationBackend::Vfg && s.vfgQuality == 1u;
         if (amdMedium) {
@@ -764,7 +820,16 @@ bool QmlPlayerBridge::applyFgDowngrade() {
     };
     const auto s = settings();
     const int mult = fgMultiplier();
-    if (s.frameGenerationBackend == engine::FrameGenerationBackend::AmdVfg ||
+    if (impl_->snapshot.running && impl_->snapshot.fgAreaState == 1) {
+        if (s.frameGenerationBackend == engine::FrameGenerationBackend::Vfg && s.vfgQuality == 2) {
+            setVfgQuality(1);
+            emit notice(tr("已将 VFG 降为中档以保流畅"), false);
+        } else {
+            setFgAreas(false);
+            emit notice(tr("已关闭分区补帧，改用普通补帧"), false);
+        }
+        return finish();
+    } else if (s.frameGenerationBackend == engine::FrameGenerationBackend::AmdVfg ||
         (s.frameGenerationBackend == engine::FrameGenerationBackend::Vfg && primaryGpuVendor() == 0x1002u)) {
         const bool amdMedium = s.frameGenerationBackend == engine::FrameGenerationBackend::Vfg && s.vfgQuality == 1u;
         if (amdMedium) {
