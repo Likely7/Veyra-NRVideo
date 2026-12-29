@@ -15,6 +15,7 @@
 #include <string_view>
 #include <cmath>
 #include <array>
+#include <numbers>
 #include <d3d12sdklayers.h>
 extern "C" {
 #include <libavutil/hwcontext.h>
@@ -269,8 +270,14 @@ int gpuMotionFollows(){
     // may count for the colour (else -1); on the fine regular patterns of the other cases its guess is
     // no better than BWDIF's at one line per field, only not much worse (caption -0.4 to -0.6 dB,
     // without the network +1.1 dB). lettering: bright lines of text that rise one line per
-    // field, where every field must be guessed alike, although some look like a scene cut. red:
-    // a strong colour in thin lines, as in a station's logo. From line to line it alternates almost
+    // field, where every field must be guessed alike, although some look like a scene cut.
+    // sparse: a bright letter now and then on a dark ground, which looks like a cut where it scrolls in (else 4.5).
+    // railing: bars that repeat, so that a motion half a period off finds them again as well, between our
+    // lines (-10 to -16 if that counts as proof). slant: samples per line; slanted ones stand out less then.
+    // The wide one has a half period between two samples. Where it enters, little of it is seen: at the rim (worst 2.4 if
+    // that goes wrong, luma 4.1) or from behind the black side bars of a 4:3 programme (worst 10.7). side: their width. At the
+    // border of the last one the motion is found wrong, but right beside it (luma 4.6).
+    // red: a strong colour in thin lines, as in a station's logo. From line to line it alternates almost
     // like a comb and must not be given up for that (red rings: 2.6 dB if it is, on film 1.3).
     // Half a sample: what A and B lose between two samples comes back from our own lines (else 0.6),
     // along the slant if there is one (else 3.3; along the opposite one, which fits as well, 1.1). Uneven step: the rims differ although they are in
@@ -280,7 +287,7 @@ int gpuMotionFollows(){
     // one field against BWDIF; not the first one of the credits, where the film still has BWDIF as well and
     // the caption alone counts (up to 1.34).
     enum class Red { None,Rings,Slants,Weave,Strokes };
-    struct Case { const char* name;int hold;double dx,dy;double luma,chroma;int cut=pictures;std::string_view stream="IIIIIIIIIIIIII";double caption=0;bool still=false;int width=256;double captionX=0,captionY=0;bool colourOnly=false,bars=false;double worst=1.05;bool lettering=false;Red red=Red::None;double fine=1.35;bool apart=false; };
+    struct Case { const char* name;int hold;double dx,dy;double luma,chroma;int cut=pictures;std::string_view stream="IIIIIIIIIIIIII";double caption=0;bool still=false;int width=256;double captionX=0,captionY=0;bool colourOnly=false,bars=false;double worst=1.05;bool lettering=false;Red red=Red::None;double fine=1.35;bool apart=false,sparse=false;double railing=0,slant=0,side=0; };
     const Case cases[]{{"50 moments",1,3,0,4,1},{"25 moments",2,3,0,4,1},{"up and sideways",1,1,2,4,-.5},{"fine pattern, one line",1,0,-1,-.6,-.5,pictures,"IIIIIIIIIIIIII",0,false,256,0,0,false,false,1.1},
                        {"half a line",1,0,-.5,-.1,-.5},{"slanted bars rising",1,0,-1,4.7,-.5,pictures,"IIIIIIIIIIIIII",0,false,260,0,0,false,true},{"slanted bars sinking",1,1,1,4.1,-.5,pictures,"IIIIIIIIIIIIII",0,false,260,0,0,false,true},
                        {.name="lettering, one line",.hold=1,.dx=0,.dy=-1,.luma=1.4,.chroma=-.5,.lettering=true},
@@ -291,6 +298,12 @@ int gpuMotionFollows(){
                        {"held for two",4,3,0,4,1},{"held for three",6,3,0,4,1},{"scene cut",1,3,0,4,1,8},
                        {"progressive between",2,3,0,4,1,pictures,"IIIIIPPIIIIIII"},{"caption over film",2,3,0,1.5,1,pictures,"IIIIIIIIIIIIII",2,false,256,4},
                        {"credits, one line",2,3,0,1,1,pictures,"IIIIIIIIIIIIII",-1,false,256,0,-1,false,false,1.1},{"credits, two lines",2,3,0,1,1,pictures,"IIIIIIIIIIIIII",-.5,false,256,0,-2,false,false,1.1},
+                       {.name="letters far apart",.hold=1,.dx=-6,.dy=0,.luma=5.8,.chroma=-.5,.sparse=true},
+                       {.name="railing",.hold=1,.dx=4,.dy=0,.luma=6,.chroma=-.5,.railing=12},
+                       {.name="slanted railing",.hold=1,.dx=5,.dy=0,.luma=4.5,.chroma=-.5,.railing=16,.slant=1.5},
+                       {.name="wide slanted railing",.hold=1,.dx=8.5,.dy=0,.luma=5.2,.chroma=-.5,.railing=29,.slant=3},
+                       {.name="railing behind side bars",.hold=1,.dx=8.5,.dy=0,.luma=4.4,.chroma=-.5,.railing=29,.slant=3,.side=44},
+                       {.name="border of a railing",.hold=1,.dx=-10,.dy=0,.luma=5.3,.chroma=-.5,.railing=46,.slant=2.5},
                        {"colour alone",1,3,0,4,-3,pictures,"IIIIIIIIIIIIII",0,false,256,0,0,true},
                        {"still part",1,3,0,4,1,pictures,"IIIIIIIIIIIIII",0,true,720}};
     bool passed=true;
@@ -307,10 +320,18 @@ int gpuMotionFollows(){
                 const double letters=std::sin((at-test.captionX*moment)*.45)*std::sin((y-test.captionY*moment)*.9);
                 return component?top/2:int(std::lround(top*(.5+.4*std::clamp(3*letters,-1.0,1.0))));
             }
+            if(at<test.side||at>=width-test.side)return component?top/2:top/16;
             const bool frozen=test.colourOnly&&!component;
             const int shown=frozen||(test.still&&at<stillEnd)?0:moment-moment%test.hold;
             const double scene=moment/2<test.cut?0:2.1,row=y-test.dy*shown/(component?2:1);
             if(test.bars&&!component)return int(std::lround(top*(.5+.35*std::clamp(4*std::sin((at-test.dx*shown)*.09+row*.4),-1.0,1.0))));
+            if(test.railing&&!component&&std::fmod(at-test.dx*shown+960,192)<96)
+                return int(std::lround(top*(.5+.35*std::clamp(2*std::sin((at-test.dx*shown+test.slant*row)*2*std::numbers::pi/test.railing),-1.0,1.0))));
+            if(test.sparse){
+                const double along=at-test.dx*moment;
+                const bool ink=std::fmod(along,200)<12&&std::sin(y*.8+3*std::sin(along*.5))>-.5;
+                return component?top/2:int(std::lround(top*(ink?.92:.05)));
+            }
             if(test.lettering){
                 const double inLine=std::fmod(row,24);
                 return component?top/2:int(std::lround(top*(inLine<17?.5+.45*std::clamp(4*std::sin(at*.5+inLine*.6),-1.0,1.0):.05)));
