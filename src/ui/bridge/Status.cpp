@@ -91,6 +91,7 @@ QVariantMap QmlPlayerBridge::inputSignal() const {
         ? s.inputVideoBps + s.inputAudioBps : 0;
     return {{QStringLiteral("videoCodec"), codec(s.sourceVideoCodec)},
             {QStringLiteral("deinterlaced"), s.sourceDeinterlaced},
+            {QStringLiteral("evenRhythmFps"), s.evenRhythmFps},
             {QStringLiteral("audioFormat"), audio},
             {QStringLiteral("videoBps"), qulonglong(s.inputVideoBps)},
             {QStringLiteral("audioBps"), qulonglong(s.inputAudioBps)},

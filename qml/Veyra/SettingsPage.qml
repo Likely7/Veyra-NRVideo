@@ -523,6 +523,15 @@ VPage {
                             hint: veyra.deinterlaceAvailable ? qsTr("只处理标记为隔行的视频，优先使用 GPU；软解使用兼容算法。下次打开视频生效。") : qsTr("当前软件包未包含去隔行组件")
                             VSwitch { enabled: veyra.deinterlaceAvailable; checked: veyra.preferences.deinterlace !== false; onToggled: checked => veyra.setPreference("deinterlace",checked) }
                         }
+                        VRow {
+                            label: qsTr("节奏校正")
+                            hint: qsTr("每秒约 50 张以内的本地与网络视频：录屏、多出重复画面或时间不均匀的影片。去掉重复画面，补回平移镜头中漏掉的画面，按均匀的间隔播放；不开补帧也有效，导出时同样生效")
+                            VSwitch {
+                                objectName: "set-even-rhythm"
+                                checked: veyra.preferences.evenRhythm === true
+                                onToggled: checked => veyra.setPreference("evenRhythm", checked)
+                            }
+                        }
                         // Network / server playback (#48). Read when a source opens.
                         VRow {
                             label: qsTr("网络缓冲")

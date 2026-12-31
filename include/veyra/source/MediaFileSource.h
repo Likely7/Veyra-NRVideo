@@ -15,6 +15,7 @@ struct AVCodecParameters;
 struct AVCodecParserContext;
 struct AVFrame;
 struct AVPacket;
+struct IDXGIAdapter3;
 
 #include "veyra/pipeline/DoviCm4.h"   // creative anchors from libdovi
 
@@ -32,6 +33,7 @@ struct AVPacket;
 #include <map>
 #include "veyra/media/FFmpegDeinterlacer.h"
 #include "veyra/source/IFrameSource.h"
+#include "veyra/source/PictureRhythm.h"
 
 // FFmpeg's bitstream filter context (libavcodec/bsf.h). Forward-declared so this
 // header keeps its existing include surface.
@@ -55,6 +57,12 @@ public:
 
     // The preview owner disables speculative packets when its GPU schedule is full.
     void setDecodeAheadAllowed(bool allowed) noexcept { decodeAheadAllowed_ = allowed; }
+
+    // Takes effect with the next picture.
+    void setEvenRhythm(bool on) noexcept { evenRhythm_ = on; if (!on) rhythmFits_ = -1; }
+    // Pictures of the film a second while they are given out evenly; 0: at their own times; -1: not for this file;
+    // -2: too little video memory.
+    double evenRhythmFps() const;
 
     uint64_t framesRead() const { return framesRead_; }
     uint64_t seekCount() const { return seekCount_; }
@@ -177,7 +185,15 @@ private:
     // the ones whose base frame has already gone past.
     bool takeElNear(int64_t pts, AVFrame** outFrame);
     void dropStaleEl(int64_t oldestBasePts);
+    SourceReadStatus readPicture(pipeline::FramePacket& out, const AVFrame** decodedFrame);   // as the file has them
     SourceReadStatus readBase(pipeline::FramePacket& out, const AVFrame** decodedFrame);
+    std::unique_ptr<PictureRhythm> rhythm_;                         // from the first time it is switched on
+    bool evenRhythm_ = false, rhythmReserved_ = false;
+    int rhythmFits_ = -1;                                           // into the video memory; -1: not looked at yet
+    uint32_t rhythmLooks_ = 0;
+    std::shared_ptr<IDXGIAdapter3> rhythmAdapter_;
+    bool rhythmPossible() const;
+    bool rhythmFits();
     void drainElFrames();
     void closeEnhancementLayer();
     bool deinterlaceEnabled_=true,filterDraining_=false;

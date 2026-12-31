@@ -326,6 +326,7 @@ void QmlPlayerBridge::startExport() {
     const QFileInfo target(exportTarget());
     const QString folder=target.isDir()?target.absoluteFilePath():target.absolutePath();
     std::wstring reason;
+    impl_->exportQueue.queue().setEvenRhythm(impl_->prefBool("evenRhythm",false));
     if(!impl_->exportQueue.queue().start(wideOf(folder),*settings,impl_->exportHevc,impl_->exportRateControl,reason)){
         emit notice(uiText(reason),true);emit exportChanged();return;
     }

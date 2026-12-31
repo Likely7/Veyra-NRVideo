@@ -28,6 +28,7 @@ public:
     bool setTrim(uint64_t id,double start,double end);
     bool setTracks(uint64_t id,bool audio,ExportTrackSelection selection);
     void setContainer(ExportContainer container);
+    void setEvenRhythm(bool on){evenRhythm_=on;}     // of the next batch
     bool start(const std::wstring& directory,EnhancementSettings settings,bool hevc,sink::ExportRateControl rate,std::wstring& error);
     void cancel();bool tick();
     bool busy()const{return running_||snapshot_.active();}
@@ -50,7 +51,7 @@ private:
     ExportContainer container_=ExportContainer::Mp4;
     uint64_t nextId_=0,batch_=0,active_=0,successEvent_=0;
     unsigned successes_=0,failures_=0;
-    bool running_=false,interrupted_=false;
+    bool running_=false,interrupted_=false,evenRhythm_=false;
     std::wstring status_=L"添加文件后，点击开始导出",directory_;
     std::future<ExportMediaInfo> probe_;
     std::atomic<bool> stopProbe_{false};

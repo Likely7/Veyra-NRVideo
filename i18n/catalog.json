@@ -31024,6 +31024,36 @@
    "pl": "Włączono automatyczne ponowne użycie klatek NR, aby zmniejszyć obciążenie GPU"
   },
   {
+   "zh": "已开启 · 不适用于此视频",
+   "src": "qml/ProPage.qml",
+   "zh-TW": "已開啟 · 不適用於此影片",
+   "en": "On · not for this video",
+   "ja": "オン · この動画には非対応",
+   "ko": "켜짐 · 이 동영상에는 적용 안 됨",
+   "es": "Activado · no apto para este vídeo",
+   "fr": "Activé · ne convient pas à cette vidéo",
+   "de": "Ein · nicht für dieses Video",
+   "pt-BR": "Ativado · não se aplica a este vídeo",
+   "ru": "Вкл. · не для этого видео",
+   "tr": "Açık · bu videoya uygulanmaz",
+   "pl": "Wł. · nie dotyczy tego filmu"
+  },
+  {
+   "zh": "已开启 · 目前没有校正",
+   "src": "qml/ProPage.qml",
+   "zh-TW": "已開啟 · 目前沒有校正",
+   "en": "On · not correcting now",
+   "ja": "オン · 現在は補正していません",
+   "ko": "켜짐 · 현재 보정하지 않음",
+   "es": "Activado · ahora no corrige",
+   "fr": "Activé · aucune correction en ce moment",
+   "de": "Ein · korrigiert gerade nicht",
+   "pt-BR": "Ativado · sem correção no momento",
+   "ru": "Вкл. · сейчас не корректирует",
+   "tr": "Açık · şu anda düzeltme yapmıyor",
+   "pl": "Wł. · teraz nie koryguje"
+  },
+  {
    "zh": "已开启 · 强度 ",
    "src": "qml/ProPage.qml",
    "zh-TW": "已開啟 · 強度 ",
@@ -45426,6 +45456,21 @@
    "pl": "Niewłączone"
   },
   {
+   "zh": "未启用 · 显存不足",
+   "src": "qml/ProPage.qml",
+   "zh-TW": "未啟用 · 顯示記憶體不足",
+   "en": "Not active · too little video memory",
+   "ja": "無効 · ビデオメモリ不足",
+   "ko": "비활성 · 비디오 메모리 부족",
+   "es": "Inactivo · memoria de vídeo insuficiente",
+   "fr": "Inactif · mémoire vidéo insuffisante",
+   "de": "Nicht aktiv · zu wenig Videospeicher",
+   "pt-BR": "Inativo · memória de vídeo insuficiente",
+   "ru": "Не включено · мало видеопамяти",
+   "tr": "Etkin değil · video belleği yetersiz",
+   "pl": "Nieaktywne · za mało pamięci wideo"
+  },
+  {
    "zh": "未启用子功能",
    "src": "src/ui/bridge/Enhancement.cpp",
    "zh-TW": "未啟用子功能",
@@ -47254,6 +47299,21 @@
    "ru": "Калибровка или замер задержки отменены",
    "tr": "Kalibrasyon ya da gecikme testi iptal edildi",
    "pl": "Kalibracja lub test opóźnienia anulowane"
+  },
+  {
+   "zh": "校正中 · 每秒 %1 张",
+   "src": "qml/ProPage.qml",
+   "zh-TW": "校正中 · 每秒 %1 張",
+   "en": "Correcting · %1 pictures/s",
+   "ja": "補正中 · 毎秒 %1 枚",
+   "ko": "보정 중 · 초당 %1장",
+   "es": "Corrigiendo · %1 imágenes/s",
+   "fr": "Correction en cours · %1 images/s",
+   "de": "Korrigiert · %1 Bilder/s",
+   "pt-BR": "Corrigindo · %1 quadros/s",
+   "ru": "Коррекция · %1 кадр/с",
+   "tr": "Düzeltiliyor · %1 kare/sn",
+   "pl": "Korekcja · %1 klatek/s"
   },
   {
    "zh": "校验更新包",
@@ -50809,6 +50869,21 @@
    "ru": "Каждый кадр · 640 px находит маленькие лица",
    "tr": "Her kare · 640 px, küçük yüzleri de bulur",
    "pl": "Każda klatka · 640 px, wykrywa także małe twarze"
+  },
+  {
+   "zh": "每秒约 50 张以内的本地与网络视频：录屏、多出重复画面或时间不均匀的影片。去掉重复画面，补回平移镜头中漏掉的画面，按均匀的间隔播放；不开补帧也有效，导出时同样生效",
+   "src": "qml/ProPage.qml",
+   "zh-TW": "每秒約 50 張以內的本機與網路影片：螢幕錄影、多出重複畫面或時間不均勻的影片。去掉重複畫面，補回平移鏡頭中漏掉的畫面，按均勻的間隔播放；不開補幀也有效，匯出時同樣生效",
+   "en": "Local and online videos up to about 50 pictures/s: screen recordings and films with repeated pictures or uneven times. Repeated pictures are left out, pictures missing from panning shots are put back, and all are shown at even intervals; works without frame generation and in exports too",
+   "ja": "毎秒約 50 枚までのローカル動画とネットワーク動画：画面録画、重複フレームや不均一な時刻を含む動画。重複フレームを省き、パン中の欠けたフレームを補い、均等な間隔で表示します。フレーム生成なしでも有効で、書き出しにも適用されます",
+   "ko": "초당 약 50장 이하의 로컬 및 네트워크 동영상: 화면 녹화, 중복 화면이 있거나 시간이 고르지 않은 영상. 중복 화면을 빼고, 패닝 장면에서 빠진 화면을 채워 고른 간격으로 재생합니다. 프레임 생성을 켜지 않아도 작동하며 내보내기에도 적용됩니다",
+   "es": "Vídeos locales y en línea de hasta unas 50 imágenes/s: grabaciones de pantalla y películas con imágenes repetidas o tiempos irregulares. Se omiten las imágenes repetidas, se reponen las que faltan en las panorámicas y todas se muestran a intervalos regulares; funciona también sin generación de fotogramas y al exportar",
+   "fr": "Vidéos locales et en ligne jusqu'à environ 50 images/s : captures d'écran et films avec images répétées ou temps irréguliers. Les images répétées sont retirées, celles qui manquent dans les panoramiques sont rétablies et toutes sont affichées à intervalles réguliers ; fonctionne aussi sans génération d'images et à l'export",
+   "de": "Lokale und Online-Videos bis etwa 50 Bilder/s: Bildschirmaufnahmen und Filme mit doppelten Bildern oder ungleichen Zeiten. Doppelte Bilder werden ausgelassen, in Kameraschwenks fehlende ergänzt und alle in gleichen Abständen gezeigt; wirkt auch ohne Zwischenbilder und beim Export",
+   "pt-BR": "Vídeos locais e online de até cerca de 50 imagens/s: gravações de tela e filmes com imagens repetidas ou tempos irregulares. As imagens repetidas são retiradas, as que faltam em panorâmicas são repostas e todas são exibidas em intervalos iguais; funciona também sem geração de quadros e na exportação",
+   "ru": "Локальные и сетевые видео примерно до 50 кадров/с: записи экрана и фильмы с повторяющимися кадрами или неровным временем. Повторы пропускаются, недостающие кадры в панорамах восполняются, и все показываются через равные промежутки; работает и без генерации кадров, и при экспорте",
+   "tr": "Saniyede yaklaşık 50 kareye kadar yerel ve çevrim içi videolar: ekran kayıtları ve yinelenen kareler ya da düzensiz zamanlar içeren filmler. Yinelenen kareler atlanır, kaydırmalı çekimlerde eksik kareler tamamlanır ve hepsi eşit aralıklarla gösterilir; kare üretimi olmadan ve dışa aktarmada da çalışır",
+   "pl": "Filmy lokalne i sieciowe do około 50 klatek/s: nagrania ekranu oraz filmy z powtórzonymi klatkami lub nierównym czasem. Powtórzone klatki są pomijane, brakujące w ujęciach panoramicznych uzupełniane, a wszystkie wyświetlane w równych odstępach; działa też bez generowania klatek i przy eksporcie"
   },
   {
    "zh": "比较源画面与上一帧：没有明显变化的像素沿用上一帧输出，明显变化的位置直接用新结果。",
@@ -60696,6 +60771,21 @@
    "pl": "Zabarwienie (tint)"
   },
   {
+   "zh": "节奏校正",
+   "src": "qml/ProPage.qml",
+   "zh-TW": "節奏校正",
+   "en": "Rhythm correction",
+   "ja": "リズム補正",
+   "ko": "리듬 보정",
+   "es": "Corrección del ritmo",
+   "fr": "Correction du rythme",
+   "de": "Rhythmuskorrektur",
+   "pt-BR": "Correção de ritmo",
+   "ru": "Коррекция ритма",
+   "tr": "Ritim düzeltme",
+   "pl": "Korekcja rytmu"
+  },
+  {
    "zh": "节拍等待",
    "src": "src/ui/PerfDiagnostics.cpp",
    "zh-TW": "節拍等待",
@@ -69559,6 +69649,21 @@
    "ru": "Вписать в окно",
    "tr": "Pencereye sığdır",
    "pl": "Dopasuj do okna"
+  },
+  {
+   "zh": "适用影片",
+   "src": "qml/ProPage.qml",
+   "zh-TW": "適用影片",
+   "en": "For which videos",
+   "ja": "対象の動画",
+   "ko": "적용 영상",
+   "es": "Vídeos adecuados",
+   "fr": "Vidéos concernées",
+   "de": "Geeignete Videos",
+   "pt-BR": "Vídeos indicados",
+   "ru": "Для каких видео",
+   "tr": "Uygun videolar",
+   "pl": "Odpowiednie filmy"
   },
   {
    "zh": "选中",

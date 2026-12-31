@@ -34,6 +34,7 @@
 #include "veyra/engine/CudaSliceGuard.h"
 #include "veyra/engine/LiveContentLagReserve.h"
 #include "veyra/engine/RealtimePreviewScheduling.h"
+#include "veyra/engine/SmoothClock.h"
 #include "veyra/engine/CaptureHalfRate.h"
 #include "veyra/engine/ContentDedup.h"
 #include "veyra/engine/CapturePreviewClock.h"
@@ -1216,6 +1217,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                 source::SourceOpenDesc od;od.path=path;
                 od.cancelled=&stop_;
                 od.deinterlace=options.deinterlace;
+                od.evenRhythm=!isCapture&&evenRhythm_;
                 // Network sources and files on a server (#48): buffer settings, reads that may report
                 // "buffering" instead of blocking the loop, and tolerance for damaged packets. Local
                 // files and capture sources ignore all three.
@@ -3056,17 +3058,30 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
             // stretch of half a second really stops it, while resuming applies at once.
             Clock::time_point audioHoldSince{};
             bool audioHoldPushed=false;
+            // With 节奏校正 on for this file the pictures follow the sound evenly: the device's own position
+            // can move in steps (SmoothClock.h). Otherwise the position is taken as it is.
+            double lastEvenFps=-3;      // as in the snapshot; -3: no picture yet
+            engine::SmoothClock smoothClock;bool evenClock=false;
             auto nowMs=[&](){
                 if(!audioStarted)return anchorMs+std::chrono::duration<double,std::milli>(Clock::now()-anchor).count()*playbackRate;
                 publishAudioStatus();const double a=audio.mediaTimeMs();
+                const double realMs=std::chrono::duration<double,std::milli>(Clock::now().time_since_epoch()).count();
                 // 音频正在等网络重试：让媒体时钟停住，画面跟着停下等声音。不这么做
                 // 画面会一直往前跑，声音补上来时就落后几秒，对不上口型 —— 现场
                 // 2026-10-25：leadMs 到过 -1081 和 -7495。
                 // The audio is between read attempts: freeze the media clock so the picture
                 // waits for the sound. Otherwise the picture runs ahead and the sound comes
                 // back seconds behind (field log 2026-10-25: leadMs -1081, -7495).
-                if(audioPipe.retryingRead()){audioClockExhausted=false;return lastAudioClockMs;}
-                if(std::isfinite(a)){lastAudioClockMs=a;audioClockExhausted=false;return a;}
+                if(audioPipe.retryingRead()){audioClockExhausted=false;smoothClock.stood(realMs);return lastAudioClockMs;}
+                if(std::isfinite(a)){
+                    if(evenClock!=(evenRhythm_&&!isCapture&&lastEvenFps>=0)){
+                        evenClock=!evenClock;smoothClock.reset();
+                        veyra::log::info("source-rhythm",evenClock?"pictures follow the sound evenly":"pictures follow the position of the sound device");
+                    }
+                    if(!evenClock||paused_){smoothClock.reset();lastAudioClockMs=a;}
+                    else lastAudioClockMs=smoothClock.at(realMs,a,playbackRate);
+                    audioClockExhausted=false;return lastAudioClockMs;
+                }
                 // A disconnected endpoint freezes the shared media clock. Only a
                 // fully exhausted audio stream may hand its tail to the wall clock.
                 if(audioPipe.clockExhausted()){
@@ -3075,12 +3090,13 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                     // 缓冲恢复后视频要等很久才追上来 —— 观感就是「画面卡住不恢复」
                     // （现场 2026-10-24：clockMs 8 秒内前进 10 秒，coverage 停在原处）。
                     if(networkHolding.load()){
-                        audioClockExhausted=false;
+                        audioClockExhausted=false;smoothClock.stood(realMs);
                         return lastAudioClockMs;
                     }
-                    if(!audioClockExhausted){audioClockExhausted=true;audioTailAnchor=Clock::now();}
+                    if(!audioClockExhausted){audioClockExhausted=true;audioTailAnchor=Clock::now();smoothClock.reset();}
                     return lastAudioClockMs+std::chrono::duration<double,std::milli>(Clock::now()-audioTailAnchor).count()*playbackRate;
                 }
+                smoothClock.stood(realMs);
                 return lastAudioClockMs;
             };
             // Network sources and files on a server: statistics for the signal panel, and the buffering /
@@ -3335,9 +3351,12 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                     const auto interval=liveSourceInterval100ns(lastFileDuration,activeSource->info().averageFps);
                     fileGpuHeadroom=fileSchedulingHeadroom(interval);
                     source.setDecodeAheadAllowed(fileGpuHeadroom);
+                    source.setEvenRhythm(evenRhythm_);
                 }
                 const auto result=physicalCapture?captureSource.tryRead(packet,frame):activeSource->read(packet,frame);
                 if(!isCapture&&result==source::SourceReadStatus::Frame)lastFileDuration=packet.duration;
+                const double evenFps=isCapture?-1:std::round(source.evenRhythmFps()*100)/100;
+                if(evenFps!=lastEvenFps){lastEvenFps=evenFps;std::lock_guard lock(mutex_);snapshot_.evenRhythmFps=evenFps;}
                 return result;
             };
             auto scheduleCaptureRetry=[&]{
@@ -4130,7 +4149,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                     seekDemuxDone=Clock::now();
                     veyra::log::info("seek-latency",std::format("request={} targetSeconds={:.3f} drainAndDemuxMs={:.3f}",activeSeekId,seek,elapsedMs(seekStarted)));
                     initialFileFramePending=false;av_frame_free(&cachedFrame);out={};hasOutput=false;
-                    discardBefore=seek*1000;seekPreviewPending=true;reset=true;pendingResetCause=pipeline::ResetReason::Seek;anchorMs=discardBefore;anchor=Clock::now();lastAudioClockMs=discardBefore;audioClockExhausted=false;audioRebuffering=false;if(audioStarted){audioPipe.setPaused(paused_);if(!switchedAudio||std::abs(seek-trackPosition)>.001)audioPipe.requestSeek(discardBefore);}
+                    discardBefore=seek*1000;seekPreviewPending=true;reset=true;pendingResetCause=pipeline::ResetReason::Seek;anchorMs=discardBefore;anchor=Clock::now();lastAudioClockMs=discardBefore;smoothClock.reset();audioClockExhausted=false;audioRebuffering=false;if(audioStarted){audioPipe.setPaused(paused_);if(!switchedAudio||std::abs(seek-trackPosition)>.001)audioPipe.requestSeek(discardBefore);}
                     if(frameFlow)frameFlow->resetPace();
                     if(presenter)presenter->resetScanoutPace();
                     bufferingGate.rearm(gateNow());   // 跳转后同理：先清空再填
@@ -5057,7 +5076,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                 // back to the measured/nominal stream rate instead of staying 0.0 forever.
                 // (Fix ported from PushFPS 9d4e61a2.)
                 const double fallbackContentFps=[&]{
-                    const double avg=activeSource->info().averageFps;
+                    const double avg=lastEvenFps>0?lastEvenFps:activeSource->info().averageFps;
                     if(std::isfinite(avg)&&avg>0.01)return avg*(halfRate?0.5:1.0);
                     if(!pkt.duration.isUnknown()&&pkt.duration.num>0&&pkt.duration.den>0){
                         const double durFps=double(pkt.duration.den)/double(pkt.duration.num);
@@ -6219,7 +6238,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
 #endif
                         appFg=options.fg&&!presentSinkFrameGeneration(options.settings.frameGenerationBackend),
                         vfgQuality=options.settings.frameGenerationBackend==FrameGenerationBackend::Vfg?int(options.settings.vfgQuality):-1,
-                        &seekDecoded,&seekStarted,&seekDemuxDone,&audio,&audioPipe,&audioStarted,&cadence,&ctx,&fileAudioAlignPending,&fileAwaitingVideo,&fileInputEnded,&generatedDropCap,&generatedDropCapacity,&generatedDropDeadline,&playbackRate,&frameFlow,&graph,&host100ns,&isCapture,&isImage,isLiveStream,&liveArrival,&livePresent,&liveScheduler,&nextFgDeadlineLog,&nowMs,&options,&pendingCompletions,&physicalCapture,&processingGraph,&presentEntryDeviation,&presentReturnDeviation,&presentationEffective,&presentationGeneration,&presentationPaced,&liveDisplayCapacityStalled,&liveDisplayHistoryResetPending,cardCapacityRecovery,liveDisplayCapacityTimeout,&presentationSkippedGenerated,&presenter,&ring,&runSessionId,&seekPreviewPending,&observeFrameReady,&traceSubframe,&traceCpu,&captureStarting,&rawFirstPresent,&lastRawPresent,&firstEnhancedRevision,&retiredCapturePreview,&capturePreviewWindow,&rawSurfaceRevealed,privateTrace,traceSubframes,watch,step,timeline,captureArrival,sourceArrivalHost=pkt.arrivalHost100ns,baselineReady,delayEnhanced,activeSeekId,lineage,jobGeneration,rereadCached,recoveredDisplay,sourceIntervalMs,fileGpuHeadroom,submitThenPresent,generatedGrace=liveGeneratedGrace,smoothedCapacity=smoothTransportAnchor||smoothContentAnchor,halfRate,dedupActive,pairFgHeld,loadRatioNow,ultraLowLatency,smoothLatency,legacyLateGenerated,captureClockCorrected,hasDriverPts,driverPts100ns,flow=frameFlow,&deadlineMargin,learnDeadlineMargin=marginPair&&!precedingHalfRatePair,pairExtra,vrrFrameInterval=nominalPhaseInterval/std::max(1u,previewFgMultiplier),&displayLock,&displayLockAllowance,&displayLockStats,&displayLockActive,&nextDisplayLockLog,&setDisplayLockActive,&resetDisplayLock,sliceGuard,&sliceHoldCount,&slicePrepareSkips,&nextSliceLog](int64_t now)->LiveGpuScheduler::Step{
+                        &seekDecoded,&seekStarted,&seekDemuxDone,&audio,&audioPipe,&audioStarted,&cadence,&ctx,&fileAudioAlignPending,&fileAwaitingVideo,&fileInputEnded,&generatedDropCap,&generatedDropCapacity,&generatedDropDeadline,&playbackRate,&frameFlow,&graph,&host100ns,&isCapture,&isImage,isLiveStream,&liveArrival,&livePresent,&liveScheduler,&nextFgDeadlineLog,&nowMs,&smoothClock,&options,&pendingCompletions,&physicalCapture,&processingGraph,&presentEntryDeviation,&presentReturnDeviation,&presentationEffective,&presentationGeneration,&presentationPaced,&liveDisplayCapacityStalled,&liveDisplayHistoryResetPending,cardCapacityRecovery,liveDisplayCapacityTimeout,&presentationSkippedGenerated,&presenter,&ring,&runSessionId,&seekPreviewPending,&observeFrameReady,&traceSubframe,&traceCpu,&captureStarting,&rawFirstPresent,&lastRawPresent,&firstEnhancedRevision,&retiredCapturePreview,&capturePreviewWindow,&rawSurfaceRevealed,privateTrace,traceSubframes,watch,step,timeline,captureArrival,sourceArrivalHost=pkt.arrivalHost100ns,baselineReady,delayEnhanced,activeSeekId,lineage,jobGeneration,rereadCached,recoveredDisplay,sourceIntervalMs,fileGpuHeadroom,submitThenPresent,generatedGrace=liveGeneratedGrace,smoothedCapacity=smoothTransportAnchor||smoothContentAnchor,halfRate,dedupActive,pairFgHeld,loadRatioNow,ultraLowLatency,smoothLatency,legacyLateGenerated,captureClockCorrected,hasDriverPts,driverPts100ns,flow=frameFlow,&deadlineMargin,learnDeadlineMargin=marginPair&&!precedingHalfRatePair,pairExtra,vrrFrameInterval=nominalPhaseInterval/std::max(1u,previewFgMultiplier),&displayLock,&displayLockAllowance,&displayLockStats,&displayLockActive,&nextDisplayLockLog,&setDisplayLockActive,&resetDisplayLock,sliceGuard,&sliceHoldCount,&slicePrepareSkips,&nextSliceLog](int64_t now)->LiveGpuScheduler::Step{
 
                         using State=LiveGpuScheduler::State;auto& batch=watch->output;auto& s=*step;
                         // The graph may have started this capture frame before an older batch
@@ -6785,7 +6804,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                                     veyra::log::info("audio-sync",std::format("file lookahead anchor ptsMs={:.3f} queued={} (continuous audio after bounded prefill)",itemPtsMs,liveScheduler->occupancy()));
                                     // Silent playback keeps one wall-clock origin between
                                     // transport changes; per-frame reanchoring hides lateness.
-                                    anchor=Clock::now();anchorMs=itemPtsMs;
+                                    anchor=Clock::now();anchorMs=itemPtsMs;smoothClock.reset();
                                 }
                                 fileAwaitingVideo=false;seekPreviewPending=false;
                             }

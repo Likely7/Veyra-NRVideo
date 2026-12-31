@@ -16,6 +16,9 @@
 #include <string_view>
 #include <vector>
 
+#include <dxgi1_4.h>
+#include <wrl/client.h>
+
 #include "veyra/Log.h"
 
 extern "C" {
@@ -305,6 +308,8 @@ bool MediaFileSource::reopenDecoder(bool software, bool seekBack)
     const bool midStream = framesRead_ != 0;
     const int64_t resumeUs = lastPtsUs_;
     d3d11vaAtKeyframe_ = false;
+    rhythmReserved_ = false;
+    rhythmFits_ = -1;
     deinterlacer_.close();filterDraining_=false;
     resetFieldParser();
     // Custom (P7 fix): the frames held for pairing belong to the hardware decoder
@@ -804,7 +809,7 @@ void MediaFileSource::drainElFrames() {
 // enhancement layer catches up, then deliver it without one. This is the only way
 // to pair them: the EL decoder reorders, so the layer for frame N is only decoded
 // after frame N has already been produced by the base decoder.
-SourceReadStatus MediaFileSource::read(pipeline::FramePacket& out, const AVFrame** decodedFrame) {
+SourceReadStatus MediaFileSource::readPicture(pipeline::FramePacket& out, const AVFrame** decodedFrame) {
     if (decodedFrame != nullptr) *decodedFrame = nullptr;
     // Custom (P7 fix): the caller has finished with the frame it borrowed from
     // the previous call. Releasing it here is what keeps the fixed d3d11va
@@ -1015,6 +1020,7 @@ bool MediaFileSource::open(const SourceOpenDesc& desc)
     preferHardwareDecode_ = desc.preferHardwareDecode && desc.d3d12Device != nullptr && desc.d3d12Queue != nullptr;
     requireHardwareDecode_ = desc.requireHardwareDecode;
     nonBlocking_ = desc.nonBlocking;
+    evenRhythm_ = desc.evenRhythm;
     corruptPolicy_ = desc.network.corrupt;
     resetCorruptionState();
     if (media::sharedDemuxInput(desc.path, desc.nonBlocking)) {
@@ -1132,6 +1138,11 @@ bool MediaFileSource::open(const SourceOpenDesc& desc)
     info_.timestampQuantum = demuxer_.videoTimeBaseDen() > 0 ? double(demuxer_.videoTimeBaseNum()) / demuxer_.videoTimeBaseDen() : 0;
     info_.hardwareDecodeActive = decoder_.hardwareActive();
     info_.videoDecodePath = decoder_.decodePathName();
+    rhythm_.reset();
+    rhythmFits_ = -1;
+    rhythmAdapter_.reset();
+    rhythmReserved_ = evenRhythm_ && info_.videoDecodePath == "d3d12va" && rhythmPossible() && rhythmFits();
+    if (rhythmReserved_) decoder_.setExtraHardwareFrames(PictureRhythm::kHeld);
     info_.containerName = demuxer_.formatName();
     info_.videoCodecName = avcodec_get_name(params->codec_id);
     info_.videoPixelFormatName = params->format >= 0 && av_get_pix_fmt_name(static_cast<AVPixelFormat>(params->format))
@@ -1302,6 +1313,64 @@ bool MediaFileSource::open(const SourceOpenDesc& desc)
     return true;
 }
 
+SourceReadStatus MediaFileSource::read(pipeline::FramePacket& out, const AVFrame** decodedFrame)
+{
+    if (!evenRhythm_ && !rhythm_) return readPicture(out, decodedFrame);
+    const bool even = evenRhythm_ && rhythmPossible() && rhythmFits();
+    if (!rhythm_) {
+        if (!even) return readPicture(out, decodedFrame);
+        rhythm_ = std::make_unique<PictureRhythm>();
+        rhythm_->open(info_.averageFps, nonBlocking_);
+    }
+    const bool spare = !even || rhythm_->gaveUp();
+    if (spare && rhythm_->empty()) decoder_.keepInteropPictures(0);
+    rhythm_->setSurfacesReserved(!spare && (rhythmReserved_ || decoder_.keepInteropPictures(PictureRhythm::kHeld)));
+    rhythm_->setEnabled(even);
+    return rhythm_->read([this](pipeline::FramePacket& packet, const AVFrame** frame) { return readPicture(packet, frame); }, out, decodedFrame);
+}
+
+double MediaFileSource::evenRhythmFps() const
+{
+    if (!evenRhythm_ || !info_.opened) return 0;
+    if (rhythmFits_ == 0) return -2;
+    return rhythmPossible() && (!rhythm_ || !rhythm_->leftAlone()) ? rhythm_ ? rhythm_->evenFps() : 0 : -1;
+}
+
+// The pictures it holds, those it makes and its own buffers may take a quarter of the video memory that is left. What
+// comes after it is made later: now and then it is looked at again whether everything together still has room.
+bool MediaFileSource::rhythmFits()
+{
+    const bool first = rhythmFits_ < 0;
+    if (!first && (rhythmFits_ == 0 || ++rhythmLooks_ % 64)) return rhythmFits_ != 0;
+    rhythmFits_ = 1;
+    if (!d3d12Device_ || !info_.hardwareDecodeActive) return true;
+    if (!rhythmAdapter_) {
+        Microsoft::WRL::ComPtr<IDXGIFactory4> factory; IDXGIAdapter3* adapter = nullptr;
+        if (FAILED(CreateDXGIFactory1(IID_PPV_ARGS(&factory))) || FAILED(factory->EnumAdapterByLuid(d3d12Device_->GetAdapterLuid(), IID_PPV_ARGS(&adapter)))) return true;
+        rhythmAdapter_.reset(adapter, [](IDXGIAdapter3* a) { a->Release(); });
+    }
+    DXGI_QUERY_VIDEO_MEMORY_INFO memory{};
+    if (FAILED(rhythmAdapter_->QueryVideoMemoryInfo(0, DXGI_MEMORY_SEGMENT_GROUP_LOCAL, &memory))) return true;
+    const auto* params = demuxer_.videoCodecParameters();
+    const auto* format = params ? av_pix_fmt_desc_get(static_cast<AVPixelFormat>(params->format)) : nullptr;
+    const uint64_t picture = uint64_t(info_.width) * info_.height * 3 / 2 * (format && format->comp[0].depth > 8 ? 2 : 1), need = picture * (PictureRhythm::kHeld + 3) + (uint64_t(24) << 20);
+    const uint64_t left = memory.Budget > memory.CurrentUsage ? memory.Budget - memory.CurrentUsage : 0;
+    if (first ? need > left / 4 : left == 0) {
+        rhythmFits_ = 0;
+        log::warn("source-rhythm", std::format("off: {} MB needed, {} MB of video memory left", need >> 20, left >> 20));
+    }
+    return rhythmFits_ != 0;
+}
+
+// Up to 50 pictures a second. A live stream without a buffer has no pictures to look ahead at, those of the enhancement
+// layer are only borrowed, and deinterlaced ones come evenly from the filter.
+bool MediaFileSource::rhythmPossible() const
+{
+    const auto& session = demuxer_.session();
+    return !(session && session->live() && !session->plan().holds) && !elLayerEnabled_ && !deinterlacer_.active() && !info_.deinterlaced &&
+        info_.averageFps >= 5 && info_.averageFps <= 50.5;
+}
+
 SourceReadStatus MediaFileSource::readBase(pipeline::FramePacket& out, const AVFrame** decodedFrame)
 {
     if (decodedFrame != nullptr) { *decodedFrame = nullptr; }
@@ -1420,7 +1489,7 @@ readAgain:   // a damaged picture was dropped (corrupt policy WaitKeyframe): fet
             errorMessage_ = L"视频解码失败，已停止处理，请检查源文件是否损坏";
             return SourceReadStatus::Error;
         }
-        const auto got = demuxer_.readVideoPacketEx(nonBlocking_ ? 20 : 50, nonBlocking_);
+        const auto got = demuxer_.readVideoPacketEx(!nonBlocking_ ? 50 : rhythm_ && rhythm_->ready() ? 0 : 20, nonBlocking_);
         if (got == media::FFmpegDemuxer::ReadResult::Waiting) {
             // Playback is paused for buffering (or the next packet has not arrived):
             // nothing is lost, the caller retries and the picture stays on screen.
@@ -1523,7 +1592,7 @@ readAgain:   // a damaged picture was dropped (corrupt policy WaitKeyframe): fet
         }
     } else if (!deinterlacer_.active() && decoder_.hardwareActive() && !decoder_.hardwareFrameImportable()) {
         if (fallbackToSoftware("unsupported-d3d12-surface")) {
-            return read(out, decodedFrame);
+            return readPicture(out, decodedFrame);
         }
         errorMessage_ = L"硬件解码输出格式无法导入，且软件回退失败";
         return SourceReadStatus::Error;
@@ -2147,6 +2216,7 @@ bool MediaFileSource::seek(const pipeline::Rational& targetSeconds)
     deinterlacer_.close();filterDraining_=false;
     resetFieldParser();
     decoder_.flushBuffers();
+    if (rhythm_) rhythm_->restart(targetSeconds);
     // No profile-5 conversion state survives a seek: the next frame has to
     // convert from its own RPU, exactly like the same frame after a fresh open.
     info_.color.dolbyVisionP5 = {};
@@ -2294,6 +2364,7 @@ void MediaFileSource::close() noexcept
     for (auto& held : baseWaiting_) av_frame_free(&held.second);
     baseWaiting_.clear();
     if (deliveredHeld_ != nullptr) av_frame_free(&deliveredHeld_);
+    rhythm_.reset();               // holds pictures of the decoder
     elLayerEnabled_ = false;
     elLayerFrames_ = 0;
     elLayerMisses_ = 0;

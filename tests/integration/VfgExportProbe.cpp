@@ -11,7 +11,7 @@ int wmain(int argc,wchar_t** argv){
     if(m<2||m>8||quality>2)return 2;
     CoInitializeEx(nullptr,COINIT_MULTITHREADED);
     EnhancementSettings s;s.frameGenerationBackend=FrameGenerationBackend::Vfg;s.multiplier=m;s.vfgQuality=quality;
-    bool cancelTest=false;
+    bool cancelTest=false,evenRhythm=false;
     s.exportBitrateMbps=18;
     for(int i=5;i<argc;++i){const std::wstring flag=argv[i];
         if(flag==L"--anr")s.frameGenerationBackend=FrameGenerationBackend::Anr;
@@ -31,11 +31,13 @@ int wmain(int argc,wchar_t** argv){
             s.exportBitrateMbps=rate;
         }
         else if(flag==L"--hud-protect")s.hudProtect=HudProtectMode::Center;
+        else if(flag==L"--even-rhythm")evenRhythm=true;
         else if(flag==L"--cancel")cancelTest=true;
         else return 2;
     }
     s.nrPolicy=veyra::pipeline::NrSizePolicy::Native;
     auto options=PlayerOptions::from(s);options.exportRateControl=veyra::sink::ExportRateControl::Vbr;
+    options.exportMedia.evenRhythm=evenRhythm;
     std::atomic<bool> cancel{false};ExportCounts last;
     const bool ok=exportVideo(argv[1],argv[2],options,true,cancel,
         [](double p,const std::wstring& msg){std::wcout<<int(p*100)<<L"% "<<msg<<L'\n';},0,{},

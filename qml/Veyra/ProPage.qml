@@ -2624,6 +2624,26 @@ VPage {
                         visible: root.tab === "fg"
                         objectName: "list-fg-group"
 
+                        // Works on the file's pictures before every effect, with or without
+                        // frame generation. SettingsPage has the same switch.
+                        VAccordion {
+                            objectName: "list-rhythm-card"
+                            readonly property real evenFps: Number(veyra.inputSignal?.evenRhythmFps || 0)
+                            Layout.fillWidth: true
+                            glyph: "activity"
+                            hue: "#FFC46B"
+                            title: qsTr("节奏校正")
+                            summary: !on ? qsTr("已关闭") : evenFps < -1 ? qsTr("未启用 · 显存不足") : evenFps < 0 ? qsTr("已开启 · 不适用于此视频") : evenFps > 0 ? qsTr("校正中 · 每秒 %1 张").arg(evenFps.toFixed(2)) : qsTr("已开启 · 目前没有校正")
+                            switchObjectName: "list-rhythm-enabled"
+                            on: veyra.preferences.evenRhythm === true
+                            onToggled: on => veyra.setPreference("evenRhythm", on)
+
+                            VRow {
+                                label: qsTr("适用影片")
+                                hint: qsTr("每秒约 50 张以内的本地与网络视频：录屏、多出重复画面或时间不均匀的影片。去掉重复画面，补回平移镜头中漏掉的画面，按均匀的间隔播放；不开补帧也有效，导出时同样生效")
+                            }
+                        }
+
                         VAccordion {
                             id: fgCard
                             objectName: "list-fg-card"

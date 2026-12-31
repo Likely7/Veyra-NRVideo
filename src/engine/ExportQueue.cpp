@@ -68,7 +68,7 @@ bool ExportQueue::start(const std::wstring& directory,EnhancementSettings settin
     for(const auto& item:items_)if(!item.output.empty())reserved.emplace_back(item.output);
     for(auto& item:items_){
         if(item.state!=ExportItemState::Ready&&item.state!=ExportItemState::Cancelled)continue;
-        item.batch=batch_;item.frozen=settings;item.hevc=hevc;item.rate=rate;
+        item.batch=batch_;item.frozen=settings;item.hevc=hevc;item.rate=rate;item.media.evenRhythm=evenRhythm_;
         item.state=ExportItemState::Queued;item.progress=0;item.note.clear();
         if(item.output.empty()){
             const auto stem=std::filesystem::path(item.input).stem().wstring()+L"_veyra";

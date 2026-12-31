@@ -5,6 +5,10 @@
 // expired candidate is dropped.
 #include "veyra/engine/RealtimePreviewScheduling.h"
 #include "veyra/engine/DisplayFgBudget.h"
+#include "veyra/engine/SmoothClock.h"
+#include <cmath>
+#include <limits>
+#include <utility>
 #include <algorithm>
 #include <cstdint>
 #include <iostream>
@@ -173,6 +177,88 @@ int main() {
         check(!gate.update(0, 46000000), "an unchanged decision reports no change");
         gate.reset();
         check(!gate.valid() && gate.update(6, 47000000) && gate.applied() == 6, "reset applies the next decision at once");
+    }
+
+    // SmoothClock: pictures timed against the position of the sound.
+    {
+        constexpr double kPicture = 1001.0 / 24;
+        struct Result { double shortest, longest, apart; bool backwards; };
+        // Real time between pictures that are due every kPicture of film, asked for every so many milliseconds.
+        const auto shown = [&](auto device, double rate, bool even, int every = 1) {
+            SmoothClock clock;
+            double due = kPicture, last = -1, shortest = 1e9, longest = 0, before = -1e9, apart = 0;
+            bool backwards = false;
+            for (int now = 0; now < 30000; now += every) {
+                const double raw = device(now), at = even ? clock.at(now, raw, rate) : raw;
+                backwards |= even && at < before;
+                before = at;
+                if (now > 1000) apart = std::max(apart, std::abs(at - raw));
+                if (at < due) continue;
+                if (last >= 0) { shortest = std::min(shortest, now - last); longest = std::max(longest, now - last); }
+                last = now;
+                while (due <= at) due += kPicture;
+            }
+            return Result{shortest, longest, apart, backwards};
+        };
+        // Steps as measured on a virtual mixer: the position is up to 20 ms ahead or behind, and jumps between the two.
+        const auto uneven = [](int now) { return now + ((now / 1700) % 2 ? 10.0 : -10.0) + (now / 430 % 3 - 1) * 4.0; };
+        const auto steady = [](int now) { return double(now); };
+        const auto raw = shown(uneven, 1, false), even = shown(uneven, 1, true), plain = shown(steady, 1, true);
+        check(raw.shortest < 25 && raw.longest > 55, "the raw position of an uneven device moves pictures by a whole step");
+        check(even.shortest > kPicture - 2.5 && even.longest < kPicture + 2.5, "the smooth clock keeps every picture within 2.5 ms of its place");
+        check(even.apart < 40 && !even.backwards, "it stays within a picture of the sound and never runs backwards");
+        check(plain.apart < 0.01, "an even device is followed exactly");
+        check(shown(steady, 1, true, 16).apart < 0.01, "also when the clock is asked for only every 16 ms");
+        const auto fast = shown([](int now) { return now * 1.5; }, 1.5, true);
+        check(fast.apart < 0.01 && fast.longest <= 28 + 1, "playback at 1.5x is followed exactly");
+        const auto drift = shown([](int now) { return now * 1.0002; }, 1, true);
+        check(drift.apart < 1, "a device clock 200 ppm off does not add up");
+
+        // The device starts to move a while after the film: no lead over the sound comes of it.
+        for (const int late : { 20, 40, 150 }) {
+            SmoothClock starting;
+            double lead = 0;
+            for (int now = 0; now < 5000; ++now) { const double at = std::max(0, now - late); lead = std::max(lead, std::abs(starting.at(now, at, 1) - at)); }
+            check(lead < 0.01, "a device that starts late does not leave the picture ahead");
+        }
+        // A device that stands still again and again: never far ahead, never back.
+        for (const auto [still, period] : { std::pair{ 100, 300 }, std::pair{ 40, 500 }, std::pair{ 20, 200 } }) {
+            SmoothClock halting;
+            double sound = 0, before = 0, ahead = 0; bool back = false;
+            for (int now = 0; now < 20000; ++now) {
+                if (now % period >= still) ++sound;
+                const double at = halting.at(now, sound, 1);
+                back |= at < before; before = at; ahead = std::max(ahead, at - sound);
+            }
+            check(!back && ahead <= SmoothClock::kAheadMs, "standstills do not add up and do not turn the clock back");
+        }
+        // The position is unknown for a while, at any pace: that time is not played.
+        for (const auto [rate, hole] : { std::pair{ 1.5, 100 }, std::pair{ 0.5, 150 }, std::pair{ 0.25, 240 }, std::pair{ 1.0, 40 } }) {
+            SmoothClock holed;
+            double sound = 0, apart = 0;
+            for (int now = 0; now < 5000; ++now) {
+                if (now >= 1000 && now < 1000 + hole) { holed.stood(now); continue; }
+                sound += rate; apart = std::max(apart, std::abs(holed.at(now, sound, rate) - sound));
+            }
+            check(apart < 0.01, "a hole in the sound is not counted as played");
+        }
+        SmoothClock slow;
+        slow.at(0, 1000, 0.25); slow.at(1, 1000.25, 0.25);
+        check(slow.at(2, 1030, 0.25) == 1030, "at a quarter of the pace 30 ms of film are a jump");
+
+        SmoothClock clock;
+        for (int now = 0; now <= 1000; ++now) clock.at(now, now, 1);
+        double held = 0;
+        for (int now = 1001; now <= 1300; ++now) held = clock.at(now, 1000, 1);
+        check(held >= 1000 && held <= 1000 + SmoothClock::kAheadMs, "the picture stands still with the sound");
+        for (int now = 1301; now <= 1350; ++now) check(clock.at(now, now - 300, 1) >= held, "it does not go back when the sound goes on");
+        check(std::abs(clock.at(1351, 1051, 1) - 1051) < 0.01, "it is with the sound again at once");
+        for (int now = 1352; now <= 9000; ++now) clock.at(now, now - 300, 1);
+        check(clock.at(9001, 20000, 1) == 20000, "a jump in the film is followed at once");
+        check(clock.at(9002, 3500, 1) == 3500, "also backwards");
+        clock.reset();
+        check(clock.at(9003, 3510, 1) == 3510, "a reset takes the position of the device");
+        check(clock.at(9503, 3990, 1) == 3990, "so does a pause of half a second without a question");
     }
 
     std::cout << "failures=" << failures << '\n';

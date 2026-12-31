@@ -154,6 +154,7 @@ struct PlayerSnapshot {
     uint64_t seekRequested=0,seekPresented=0;double seekTarget=0;
     double position=0,duration=0,fps=0,lateMs=0,lateP95Ms=0;
     double nominalSourceFps=0;
+    double evenRhythmFps=0; // 节奏校正: pictures a second while it acts, 0 otherwise, -1: not for this file, -2: too little video memory
     // Source geometry for the UI: coded size and the container's display aspect
     // ratio (0 = use coded size). Known at open time, before the first frame.
     uint32_t sourceWidth=0,sourceHeight=0;
@@ -385,6 +386,8 @@ public:
     void setFullscreenMemoryProtection(bool enabled);
     // G2b (deep-perf 2026-11-30): 处理尺寸跟随显示器. Read when a graph is described.
     void setDisplayProcessing(bool enabled){displayProcessing_=enabled;}
+    // 节奏校正, local files. Takes effect with the next picture read.
+    void setEvenRhythm(bool enabled){evenRhythm_=enabled;}
     void setFullscreenFrameStats(int corner){fullscreenFrameStatsCorner_=corner;}
     void observeHdrCoverage(bool on){hdrCoverageObserved_=on;}
     void previewView(PreviewView view){if(!std::isfinite(view.zoom)||!std::isfinite(view.centerX)||!std::isfinite(view.centerY)||!std::isfinite(view.displayAspect)||view.displayAspect<0||view.mode<0||view.mode>PreviewView::kAdaptiveWideMode)return;std::lock_guard lock(mutex_);view.zoom=std::clamp(view.zoom,.05f,64.0f);view.adaptivePreservation=std::clamp(view.adaptivePreservation,0,100);view.adaptiveZoom=std::clamp(view.adaptiveZoom,0,15);if(view.displayAspect==0)view.displayAspect=previewView_.displayAspect;view.rotationDegrees=previewView_.rotationDegrees;view.userQuarterTurns=previewView_.userQuarterTurns;if(previewView_==view)return;previewView_=view;idleWake_.notify();}
@@ -527,6 +530,7 @@ private:
     std::atomic<double> gpuUtilization_{-1.0};
     std::atomic<bool> fullscreenMemoryProtection_{false};
     std::atomic<bool> displayProcessing_{false};
+    std::atomic<bool> evenRhythm_{false};
     std::atomic<int> fullscreenFrameStatsCorner_{-1};
 #ifdef VEYRA_ENABLE_REMOTEPLAY
     std::atomic<bool> remotePlayTouchpadPressOnly_{false};

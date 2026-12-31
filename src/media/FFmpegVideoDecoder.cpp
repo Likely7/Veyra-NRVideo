@@ -18,6 +18,7 @@ extern "C" {
 #include <format>
 #include <algorithm>
 #include <new>
+#include <utility>
 
 #include "veyra/Log.h"
 
@@ -225,9 +226,10 @@ bool FFmpegVideoDecoder::openD3D12VA(const AVCodecParameters* codecParameters,
     return true;
 }
 
-void FFmpegVideoDecoder::releaseInteropSlots()
+void FFmpegVideoDecoder::releaseInteropSlots(uint32_t first)
 {
-    for (auto& slot : interopSlots_) {
+    for (uint32_t i = first; i < kMostInteropSlots; ++i) {
+        auto& slot = interopSlots_[i];
         av_buffer_unref(&slot.frameLease);
         if (slot.resource != nullptr) {
             slot.resource->Release();
@@ -240,6 +242,11 @@ void FFmpegVideoDecoder::releaseInteropSlots()
         slot.lastFenceValue = 0;
         slot.width = slot.height = slot.sourceHeight = 0;
     }
+}
+
+void FFmpegVideoDecoder::releaseInteropSlots()
+{
+    releaseInteropSlots(0);
     interopFrameIndex_ = 0;
     interopSlotIndex_ = 0;
     interopFormat_ = 0;
@@ -253,6 +260,9 @@ void FFmpegVideoDecoder::releaseInterop()
     }
     d3d11Imports_.clear();
     releaseInteropSlots();
+    interopSlotCount_ = kInteropSlotCount;
+    interopSpare_ = 0;
+    interopFull_ = false;
     surfaceOwnership_ = D3D11SurfaceOwnership::Borrowed;
     if (d3d12Fence_ != nullptr) {
         d3d12Fence_->Release();
@@ -328,7 +338,37 @@ bool FFmpegVideoDecoder::createInteropFence(ID3D12Device* d3d12Device)
     return true;
 }
 
-bool FFmpegVideoDecoder::createInteropSlots(const void* sourceDescVoid, uint32_t targetHeight)
+bool FFmpegVideoDecoder::keepInteropPictures(uint32_t pictures)
+{
+    const uint32_t wanted = kInteropSlotCount + pictures;
+    if (wanted == interopSlotCount_ && (pictures == 0 || !interopFull_)) return true;
+    if (wanted < interopSlotCount_) {
+        // The caller is done with the others after as many pictures as the usual ring has.
+        interopSpare_ = interopSlots_[0].texture ? kInteropSlotCount : 0;
+        interopSlotCount_ = wanted;
+        // Fewer pictures than that since the ring grew: the oldest one is where it would have gone on.
+        const bool justGrown = interopFrameIndex_ >= wanted && interopFrameIndex_ - wanted < kInteropSlotCount;
+        interopFrameIndex_ = justGrown ? interopNext_ : interopSlotIndex_ + 1 < wanted ? interopSlotIndex_ + 1 : 0;
+        return true;
+    }
+    if (!hwAccelActive_ || hwAccelKind_ != HardwareDecodeKind::D3D11VA || surfaceOwnership_ != D3D11SurfaceOwnership::Borrowed ||
+        interopFull_ || interopSpare_ || wanted > kMostInteropSlots) return false;
+    const uint32_t before = std::exchange(interopSlotCount_, wanted);
+    interopNext_ = 0;
+    if (interopSlots_[0].texture == nullptr) return true;           // made with the first picture
+    D3D11_TEXTURE2D_DESC desc{};
+    interopSlots_[0].texture->GetDesc(&desc);
+    if (!createInteropSlots(&desc, desc.Height, before)) {
+        interopSlotCount_ = before;
+        interopFull_ = true;
+        return false;
+    }
+    interopNext_ = uint32_t(interopFrameIndex_ % before);
+    interopFrameIndex_ = before;                                    // the new ones first: all others are used later than ever
+    return true;
+}
+
+bool FFmpegVideoDecoder::createInteropSlots(const void* sourceDescVoid, uint32_t targetHeight, uint32_t first)
 {
     if (sourceDescVoid == nullptr || d3d11Device_ == nullptr || d3d12Device_ == nullptr) {
         return false;
@@ -338,7 +378,8 @@ bool FFmpegVideoDecoder::createInteropSlots(const void* sourceDescVoid, uint32_t
     if (sourceDesc.Format == DXGI_FORMAT_NV12 || sourceDesc.Format == DXGI_FORMAT_P010) {
         allocHeight = (allocHeight + 1u) & ~1u;
     }
-    for (auto& slot : interopSlots_) {
+    for (uint32_t i = first; i < interopSlotCount_; ++i) {
+        auto& slot = interopSlots_[i];
         D3D11_TEXTURE2D_DESC desc{};
         desc.Width = sourceDesc.Width;
         desc.Height = allocHeight;
@@ -355,7 +396,7 @@ bool FFmpegVideoDecoder::createInteropSlots(const void* sourceDescVoid, uint32_t
         if (FAILED(createHr) || slot.texture == nullptr) {
             log::error("media", std::format("decoder: shared copy texture {}x{} format={} failed hr={}",
                 desc.Width, desc.Height, static_cast<int>(desc.Format), hrText(createHr)));
-            releaseInteropSlots();
+            releaseInteropSlots(first);
             return false;
         }
         ComPtr<IDXGIResource1> dxgiResource;
@@ -366,7 +407,7 @@ bool FFmpegVideoDecoder::createInteropSlots(const void* sourceDescVoid, uint32_t
         }
         if (FAILED(hr) || shared == nullptr) {
             log::error("media", std::format("decoder: shared copy texture handle failed hr={}", hrText(hr)));
-            releaseInteropSlots();
+            releaseInteropSlots(first);
             return false;
         }
         ComPtr<ID3D12Resource> resource;
@@ -374,14 +415,14 @@ bool FFmpegVideoDecoder::createInteropSlots(const void* sourceDescVoid, uint32_t
         CloseHandle(shared);
         if (FAILED(openHr) || !resource) {
             log::error("media", std::format("decoder: D3D12 open of the shared copy texture failed hr={}", hrText(openHr)));
-            releaseInteropSlots();
+            releaseInteropSlots(first);
             return false;
         }
         slot.resource = resource.Detach();
         if (surfaceOwnership_ == D3D11SurfaceOwnership::RetainedByFrame) {
             auto* lease = new (std::nothrow) D3D11FrameLease;
             if (!lease) {
-                releaseInteropSlots();
+                releaseInteropSlots(first);
                 return false;
             }
             lease->copyTexture = slot.texture;
@@ -391,7 +432,7 @@ bool FFmpegVideoDecoder::createInteropSlots(const void* sourceDescVoid, uint32_t
                 [](void*, uint8_t* data) { delete reinterpret_cast<D3D11FrameLease*>(data); }, nullptr, 0);
             if (!slot.frameLease) {
                 delete lease;
-                releaseInteropSlots();
+                releaseInteropSlots(first);
                 return false;
             }
         }
@@ -401,7 +442,7 @@ bool FFmpegVideoDecoder::createInteropSlots(const void* sourceDescVoid, uint32_t
     }
     interopFormat_ = uint32_t(sourceDesc.Format);
     log::info("media", std::format("decoder: d3d11va interop ring ready slots={} surface={}x{} source={}x{} format={}",
-        kInteropSlotCount, sourceDesc.Width, allocHeight, sourceDesc.Width, sourceDesc.Height, static_cast<int>(sourceDesc.Format)));
+        interopSlotCount_, sourceDesc.Width, allocHeight, sourceDesc.Width, sourceDesc.Height, static_cast<int>(sourceDesc.Format)));
     return true;
 }
 
@@ -841,7 +882,13 @@ const AVFrame* FFmpegVideoDecoder::receiveFrame(DeinterlaceInput deinterlace)
                 static_cast<uint32_t>(reinterpret_cast<intptr_t>(frame_->data[1])),
                 static_cast<int>(desc.Format), desc.BindFlags, desc.MiscFlags));
             if (layoutChanged) releaseInteropSlots();
-            if (!createInteropSlots(&desc, requiredHeight)) {
+            bool created = createInteropSlots(&desc, requiredHeight);
+            if (!created && interopSlotCount_ > kInteropSlotCount) {
+                interopSlotCount_ = kInteropSlotCount;
+                interopFull_ = true;
+                created = createInteropSlots(&desc, requiredHeight);
+            }
+            if (!created) {
                 log::error("media", "decoder: d3d11va interop ring creation failed");
                 if (leased) { receiveStatus_ = DecodeReceiveStatus::Error; return nullptr; }
                 return frame_;
@@ -857,11 +904,11 @@ const AVFrame* FFmpegVideoDecoder::receiveFrame(DeinterlaceInput deinterlace)
         // input, and a paused or cached frame can keep its lease longer.
         uint32_t offset = 0;
         if (leased) {
-            for (; offset < kInteropSlotCount; ++offset) {
-                const auto& slot = interopSlots_[(interopFrameIndex_ + offset) % kInteropSlotCount];
+            for (; offset < interopSlotCount_; ++offset) {
+                const auto& slot = interopSlots_[(interopFrameIndex_ + offset) % interopSlotCount_];
                 if (slot.frameLease && av_buffer_is_writable(slot.frameLease)) break;
             }
-            if (offset == kInteropSlotCount) {
+            if (offset == interopSlotCount_) {
                 receiveStatus_ = DecodeReceiveStatus::SurfaceBusy;
                 return nullptr;
             }
@@ -871,7 +918,7 @@ const AVFrame* FFmpegVideoDecoder::receiveFrame(DeinterlaceInput deinterlace)
                 return nullptr;
             }
         }
-        interopSlotIndex_ = static_cast<uint32_t>((interopFrameIndex_ + offset) % kInteropSlotCount);
+        interopSlotIndex_ = static_cast<uint32_t>((interopFrameIndex_ + offset) % interopSlotCount_);
         interopFrameIndex_ += offset + 1;
         auto& slot = interopSlots_[interopSlotIndex_];
         if (slot.texture == nullptr) {
@@ -927,6 +974,7 @@ const AVFrame* FFmpegVideoDecoder::receiveFrame(DeinterlaceInput deinterlace)
         }
         hardwareSurface_.texture = slot.resource;
         hardwareSurface_.subresourceIndex = 0;
+        if (interopSpare_ && --interopSpare_ == 0) releaseInteropSlots(interopSlotCount_);
         hardwareSurface_.textureWidth = slot.width;
         hardwareSurface_.textureHeight = slot.height;
         if (stats_.framesDecoded <= 3) {

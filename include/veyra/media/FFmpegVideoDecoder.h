@@ -103,6 +103,10 @@ public:
     // d3d11va decoder allocates a FIXED array of surfaces, so retaining more
     // frames than this headroom allows makes the next decode fail with ENOMEM.
     void setExtraHardwareFrames(int frames);
+    // The D3D11VA path, whose pictures are copies in a ring: room for the caller to keep this many of them on top of
+    // what it had so far, from the next picture on. 0 gives the room back, eight pictures later. False: no memory for
+    // it, or not yet.
+    bool keepInteropPictures(uint32_t pictures);
 
     bool opened() const { return context_ != nullptr; }
     int width() const;
@@ -160,7 +164,7 @@ private:
     // The synchronous reader's ring is larger than the graph's command queue.
     // The asynchronous reader uses this same pool and returns slots by AVFrame
     // ownership, independent of how far ahead the decoder can run.
-    static constexpr uint32_t kInteropSlotCount = 8;
+    static constexpr uint32_t kInteropSlotCount = 8, kMostInteropSlots = 20;
     struct InteropSlot {
         ID3D11Texture2D* texture = nullptr;
         ID3D12Resource* resource = nullptr;
@@ -172,9 +176,10 @@ private:
     };
 
     ID3D12Resource* importD3D11Texture(ID3D11Texture2D* texture);
-    bool createInteropSlots(const void* sourceDesc, uint32_t targetHeight = 0);
+    bool createInteropSlots(const void* sourceDesc, uint32_t targetHeight = 0, uint32_t first = 0);
     bool createInteropFence(ID3D12Device* d3d12Device);
     void releaseInteropSlots();
+    void releaseInteropSlots(uint32_t first);
     void releaseInterop();
 
     AVCodecContext* context_ = nullptr;
@@ -207,7 +212,10 @@ private:
     uint64_t interopFrameIndex_ = 0;
     uint32_t interopSlotIndex_ = 0;
     uint32_t interopFormat_ = 0;
-    InteropSlot interopSlots_[kInteropSlotCount];
+    InteropSlot interopSlots_[kMostInteropSlots];
+    uint32_t interopSlotCount_ = kInteropSlotCount, interopSpare_ = 0;     // slots in use; pictures until the others go
+    uint32_t interopNext_ = 0;                                             // where the usual ring was when it grew
+    bool interopFull_ = false;
     D3D11SurfaceOwnership surfaceOwnership_ = D3D11SurfaceOwnership::Borrowed;
     HardwareSurfaceView hardwareSurface_{};
     bool d3d11AdapterIsNvidia_ = false;
