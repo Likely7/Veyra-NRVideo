@@ -33,6 +33,10 @@ struct FakeDriver {
         inspections = repairs = restores = repairStatus = restoreStatus = inspectStatus = 0;
     }
 } driver;
+// On the drive of this program: records of other drives are never cleaned up.
+struct TestDirectory : QTemporaryDir {
+    TestDirectory() : QTemporaryDir(QCoreApplication::applicationDirPath() + "/vrr-test-XXXXXX") {}
+};
 std::filesystem::path path(const QString& value) { return std::filesystem::path(value.toStdWString()); }
 QString record(const QTemporaryDir& directory) {
     QDir folder(directory.filePath("driver-profiles"));
@@ -110,7 +114,7 @@ class ControllerTests final : public QObject {
 private slots:
     void init() { driver.reset(); }
     void constructionDoesNotQueryOrWrite() {
-        QTemporaryDir directory;
+        TestDirectory directory;
         QVERIFY(!addOlderVersion(directory, false).isEmpty());
         ui::NvidiaVrrProfileController controller(path(directory.path()));
         QVERIFY(!controller.busy()); QVERIFY(!controller.canRepair()); QVERIFY(!controller.canRestore());
@@ -119,7 +123,7 @@ private slots:
         QCOMPARE(driver.inspections, 0); QCOMPARE(driver.repairs, 0); QCOMPARE(driver.restores, 0);
     }
     void explicitRepairAndRestore() {
-        QTemporaryDir directory;
+        TestDirectory directory;
         ui::NvidiaVrrProfileController controller(path(directory.path()));
         controller.check(); QTRY_VERIFY_WITH_TIMEOUT(!controller.busy(), 5000);
         QVERIFY(controller.canRepair()); QVERIFY(!controller.canRestore());
@@ -135,7 +139,7 @@ private slots:
         QCOMPARE(driver.state.global[0].value, 2u); QCOMPARE(driver.state.global[1].value, 2u);
     }
     void invalidDataDirectoryNeverReportsASharedProfile() {
-        QTemporaryDir directory;
+        TestDirectory directory;
         QFile obstruction(directory.filePath("not-a-directory"));
         QVERIFY(obstruction.open(QIODevice::WriteOnly)); obstruction.close();
         ui::NvidiaVrrProfileController controller(path(obstruction.fileName()));
@@ -147,7 +151,7 @@ private slots:
         QCOMPARE(driver.inspections, 1); QCOMPARE(driver.repairs, 0);
     }
     void deniedWriteRetainsOriginalAndAllowsRecordCleanup() {
-        QTemporaryDir directory;
+        TestDirectory directory;
         ui::NvidiaVrrProfileController controller(path(directory.path()));
         controller.check(); QTRY_VERIFY_WITH_TIMEOUT(!controller.busy(), 5000);
         { const std::lock_guard lock(driver.mutex); driver.repairStatus = -175; }
@@ -162,7 +166,7 @@ private slots:
         QCOMPARE(driver.state.settings[0].value, 1u); QCOMPARE(driver.state.global[0].value, 2u);
     }
     void failedRecordRemovalCanBeRetried() {
-        QTemporaryDir directory;
+        TestDirectory directory;
         ui::NvidiaVrrProfileController controller(path(directory.path()));
         controller.check(); QTRY_VERIFY_WITH_TIMEOUT(!controller.busy(), 5000);
         controller.repair(); QTRY_VERIFY_WITH_TIMEOUT(!controller.busy(), 5000);
@@ -180,7 +184,7 @@ private slots:
         QCOMPARE(driver.state.settings[0].value, 1u); QCOMPARE(driver.state.global[0].value, 2u);
     }
     void setupIsCarriedOverFromAnOlderVersion() {
-        QTemporaryDir directory;
+        TestDirectory directory;
         QVERIFY(!addOlderVersion(directory, true).isEmpty());
         ui::NvidiaVrrProfileController controller(path(directory.path()));
         controller.carryOver(true); QTRY_VERIFY_WITH_TIMEOUT(!controller.busy(), 5000);
@@ -194,7 +198,7 @@ private slots:
         QVERIFY(controller.detail().contains(QStringLiteral("关闭“可变刷新”不会撤销")));
     }
     void restoredSetupIsNotCarriedOverAgain() {
-        QTemporaryDir directory;
+        TestDirectory directory;
         QVERIFY(!addOlderVersion(directory, true).isEmpty());
         {
             ui::NvidiaVrrProfileController controller(path(directory.path()));
@@ -222,7 +226,7 @@ private slots:
         const std::lock_guard lock(driver.mutex); QCOMPARE(driver.repairs, 1); QVERIFY(driver.state.configured());
     }
     void setupUndoneElsewhereIsNotCarriedOver() {
-        QTemporaryDir directory;
+        TestDirectory directory;
         const auto older = addOlderVersion(directory, false); QVERIFY(!older.isEmpty());
         { const std::lock_guard lock(driver.mutex); driver.older.begin()->second.settings[1] = {0, true}; }
         ui::NvidiaVrrProfileController controller(path(directory.path()));
@@ -236,7 +240,7 @@ private slots:
         QVERIFY(!QFile::exists(older));
     }
     void failedDriverReadKeepsTheOlderRecord() {
-        QTemporaryDir directory;
+        TestDirectory directory;
         const auto older = addOlderVersion(directory, false); QVERIFY(!older.isEmpty());
         ui::NvidiaVrrProfileController controller(path(directory.path()));
         { const std::lock_guard lock(driver.mutex); driver.inspectStatus = -1; }
@@ -247,7 +251,7 @@ private slots:
         const std::lock_guard lock(driver.mutex); QCOMPARE(driver.repairs, 1); QVERIFY(driver.state.configured());
     }
     void undoneSetupIsNotReplacedByAnEvenOlderOne() {
-        QTemporaryDir directory;
+        TestDirectory directory;
         const auto older = addOlderVersion(directory, true); QVERIFY(!older.isEmpty());
         const auto recent = addOlderVersion(directory, false, "recent"); QVERIFY(!recent.isEmpty());
         {
@@ -265,7 +269,7 @@ private slots:
         QVERIFY(!QFile::exists(recent)); QVERIFY(QFile::exists(older));
     }
     void failedCarryOverKeepsTheOlderSetup() {
-        QTemporaryDir directory;
+        TestDirectory directory;
         const auto older = addOlderVersion(directory, false); QVERIFY(!older.isEmpty());
         { const std::lock_guard lock(driver.mutex); driver.repairStatus = -1; }
         ui::NvidiaVrrProfileController controller(path(directory.path()));
@@ -275,7 +279,7 @@ private slots:
         QCOMPARE(driver.repairs, 1); QCOMPARE(driver.restores, 0); QVERIFY(driver.older.begin()->second.configured());
     }
     void sharedCurrentProfileKeepsTheOlderSetup() {
-        QTemporaryDir directory;
+        TestDirectory directory;
         const auto older = addOlderVersion(directory, false); QVERIFY(!older.isEmpty());
         { const std::lock_guard lock(driver.mutex); driver.state.isolated = false; }
         ui::NvidiaVrrProfileController controller(path(directory.path()));
@@ -285,7 +289,7 @@ private slots:
         QCOMPARE(driver.repairs, 0); QCOMPARE(driver.restores, 0); QVERIFY(driver.older.begin()->second.configured());
     }
     void failedCleanupKeepsTheOlderRecord() {
-        QTemporaryDir directory;
+        TestDirectory directory;
         const auto older = addOlderVersion(directory, false); QVERIFY(!older.isEmpty());
         { const std::lock_guard lock(driver.mutex); driver.restoreStatus = -1; }
         ui::NvidiaVrrProfileController controller(path(directory.path()));
@@ -306,7 +310,7 @@ private slots:
             if (own != QLatin1Char(letter) && bool(GetLogicalDrives() & (1u << (letter - 'a'))) == assigned)
                 root = QString(QLatin1Char(letter)) + ":/veyra-test-missing";
         if (root.isEmpty()) QSKIP("No such drive letter");
-        QTemporaryDir directory;
+        TestDirectory directory;
         const auto older = addOlderVersion(directory, false, "older", root); QVERIFY(!older.isEmpty());
         ui::NvidiaVrrProfileController controller(path(directory.path()));
         controller.carryOver(true); QTRY_VERIFY_WITH_TIMEOUT(!controller.busy(), 5000);
@@ -315,7 +319,7 @@ private slots:
         QCOMPARE(driver.repairs, 1); QCOMPARE(driver.restores, 0); QVERIFY(driver.older.begin()->second.configured());
     }
     void restoredSetupStillCleansUpARemovedVersion() {
-        QTemporaryDir directory;
+        TestDirectory directory;
         ui::NvidiaVrrProfileController controller(path(directory.path()));
         controller.check(); QTRY_VERIFY_WITH_TIMEOUT(!controller.busy(), 5000);
         controller.repair(); QTRY_VERIFY_WITH_TIMEOUT(!controller.busy(), 5000);
@@ -328,7 +332,7 @@ private slots:
         QCOMPARE(driver.older.begin()->second.settings[0].value, 1u);
     }
     void nothingIsCarriedOverWithVariableRefreshOff() {
-        QTemporaryDir directory;
+        TestDirectory directory;
         const auto older = addOlderVersion(directory, false); QVERIFY(!older.isEmpty());
         ui::NvidiaVrrProfileController controller(path(directory.path()));
         controller.carryOver(false); QTRY_VERIFY_WITH_TIMEOUT(!controller.busy(), 5000);
@@ -345,7 +349,7 @@ private slots:
         QCOMPARE(driver.older.begin()->second.settings[0].value, 1u);
     }
     void unsavedRestoreChoiceKeepsTheRecord() {
-        QTemporaryDir directory;
+        TestDirectory directory;
         ui::NvidiaVrrProfileController controller(path(directory.path()));
         controller.check(); QTRY_VERIFY_WITH_TIMEOUT(!controller.busy(), 5000);
         controller.repair(); QTRY_VERIFY_WITH_TIMEOUT(!controller.busy(), 5000);
@@ -359,7 +363,7 @@ private slots:
         QCOMPARE(recordCount(directory), 0); QVERIFY(QFile::exists(marker));
     }
     void subsequentUserEditsAndSharedProfilesArePreserved() {
-        QTemporaryDir directory;
+        TestDirectory directory;
         ui::NvidiaVrrProfileController controller(path(directory.path()));
         controller.check(); QTRY_VERIFY_WITH_TIMEOUT(!controller.busy(), 5000);
         controller.repair(); QTRY_VERIFY_WITH_TIMEOUT(!controller.busy(), 5000);
