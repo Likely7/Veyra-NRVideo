@@ -466,6 +466,7 @@ QmlPlayerBridge::QmlPlayerBridge(engine::EngineController& engine, std::filesyst
             pr.variableRefresh = saved.value(QStringLiteral("vrr")).toBool();
             pr.latencyProfile = engine::savedLatencyProfile(saved.value(QStringLiteral("latencyProfile"), 0).toInt());
         }
+        vrrProfile->carryOver(pr.variableRefresh);
         if (pr.valid()) impl_->engine.requestPresentation(pr);
         impl_->aspectMode = std::clamp(impl_->prefs.value(QStringLiteral("aspect")).toInt(), 0, engine::PreviewView::kAdaptiveWideMode);
         impl_->adaptivePreservation = std::clamp(impl_->prefInt("adaptivePreservation", 87), 0, 100);
