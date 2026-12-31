@@ -32,6 +32,9 @@ cbuffer YuvParams : register(b0)
     float4 dv3; float4 dv4; float4 dv5; float4 dv6;
 };
 
+#ifdef VEYRA_FILTERED_CHROMA
+SamplerState linearClamp : register(s1);
+#endif
 Texture2D<float> lumaPlane : register(t0);   // R8_UNORM or R16_UNORM
 Texture2D<float2> chromaPlane : register(t1); // R8G8_UNORM or R16G16_UNORM
 Texture2D<float2> chromaPlane2 : register(t2); // second chroma view (unused for NV12; reserved)
@@ -147,7 +150,12 @@ float3 DoviP5ToPqBt2020(float luma,float2 chroma)
 float2 ReconstructChroma(uint2 pixel)
 {
     uint location=yuvDimensions.w;
-#ifdef VEYRA_P210
+#ifdef VEYRA_FILTERED_CHROMA
+    // Video files: the interpolation below as one filtered read. The Dolby Vision
+    // lanes are free here (EnhanceGraph::packFilteredChroma): dv0 maps the pixel
+    // to the chroma texture, dv1.xy is its last visible sample.
+    return chromaPlane.SampleLevel(linearClamp,min(float2(pixel)*dv0.xy+dv0.zw,dv1.xy),0);
+#elif defined(VEYRA_P210)
     // Horizontal 4:2:2 filtering, with a separate chroma row for every luma row.
     const uint pair = pixel.x / 2;
     const float2 chroma = chromaPlane[uint2(pair, pixel.y)];
@@ -473,7 +481,11 @@ float3 ReconstructP7(float3 sig, uint2 tid, out int3 residualOut)
     return float3(clamp(hh, 0, maxOut)) / float(maxOut);
 }
 
+#ifdef VEYRA_FILTERED_CHROMA
+[numthreads(8, 16, 1)] // costs less than 16x16 with the filtered read
+#else
 [numthreads(16, 16, 1)]
+#endif
 void main(uint3 dispatchThreadId : SV_DispatchThreadID)
 {
     if (dispatchThreadId.x >= yuvDimensions.x || dispatchThreadId.y >= yuvDimensions.y) {
@@ -481,7 +493,7 @@ void main(uint3 dispatchThreadId : SV_DispatchThreadID)
     }
     const float y = lumaPlane[uint2(dispatchThreadId.x, dispatchThreadId.y)];
     const float2 uv = ReconstructChroma(dispatchThreadId.xy);
-#ifdef VEYRA_P210
+#if defined(VEYRA_P210) || defined(VEYRA_FILTERED_CHROMA)
     float3 rgb = YuvToRgb(y, uv);
 #else
     // Custom (P7): dv6.w == 2 rebuilds the 12-bit signal from base + enhancement

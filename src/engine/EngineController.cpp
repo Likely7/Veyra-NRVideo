@@ -1216,6 +1216,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                 source::SourceOpenDesc od;od.path=path;
                 od.cancelled=&stop_;
                 od.deinterlace=options.deinterlace;
+                od.filterChroma=true;
                 // Network sources and files on a server (#48): buffer settings, reads that may report
                 // "buffering" instead of blocking the loop, and tolerance for damaged packets. Local
                 // files and capture sources ignore all three.

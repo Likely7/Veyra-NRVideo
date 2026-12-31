@@ -39,6 +39,16 @@ extern "C" {
 #include <algorithm>
 namespace veyra::source {
 namespace {
+// Only 4:2:0 planes reach the graph unchanged. Other layouts are point sampled
+// down to it, after which their declared colour location no longer applies.
+bool hasNative420Chroma(const AVFrame& frame) {
+    const auto* frames = frame.hw_frames_ctx
+        ? reinterpret_cast<const AVHWFramesContext*>(frame.hw_frames_ctx->data) : nullptr;
+    const auto* layout = av_pix_fmt_desc_get(frames ? frames->sw_format : AVPixelFormat(frame.format));
+    return layout && !(layout->flags & AV_PIX_FMT_FLAG_RGB) && layout->nb_components >= 3
+        && layout->log2_chroma_w == 1 && layout->log2_chroma_h == 1;
+}
+
 // Custom (P5): dump the RPU compositing parameters of the first frames so the
 // BL+EL reconstruction can be prototyped and validated outside the renderer.
 // Gated by VEYRA_DOVI_MAPPING_DUMP=<path>; never on in production.
@@ -1011,6 +1021,7 @@ bool MediaFileSource::open(const SourceOpenDesc& desc)
     path_ = desc.path;
     cancelled_ = desc.cancelled;
     d3d12Device_=static_cast<ID3D12Device*>(desc.d3d12Device);d3d12AdapterLuid_=desc.d3d12AdapterLuid;d3d11vaAtKeyframe_=false;
+    filterChroma_=desc.filterChroma;
     deinterlaceEnabled_=desc.deinterlace;filterDraining_=false;closeFieldParser();
     preferHardwareDecode_ = desc.preferHardwareDecode && desc.d3d12Device != nullptr && desc.d3d12Queue != nullptr;
     requireHardwareDecode_ = desc.requireHardwareDecode;
@@ -1273,6 +1284,9 @@ bool MediaFileSource::open(const SourceOpenDesc& desc)
             if (elSplitterActive_) { elLayerEnabled_ = false; }
         }
         if (elLayerEnabled_) log::info("source-dovi-el", "enhancement layer decode requested");
+        // The layer is added to the stored colour samples. Settled for the whole file:
+        // a layer that turns out to be empty must not change the picture while it plays.
+        filterChroma_ = false;
     }
     // Profile-5 conversion state belongs to the stream position, never to the
     // previous open: a stale value would let a fresh play start from parameters
@@ -1564,6 +1578,8 @@ readAgain:   // a damaged picture was dropped (corrupt policy WaitKeyframe): fet
     out.sourceKind = pipeline::SourceKind::File;
     out.colorInfo = pipeline::resolveFrameColor(*frame,info_.color);
     auto& dv=info_.dolbyVision;
+    // Dolby Vision profile 5 rebuilds the picture from the stored samples.
+    out.colorInfo.filterChroma = filterChroma_ && !(dv.present && dv.profile == 5) && hasNative420Chroma(*frame);
     // Level 1 (per-frame brightness). Read for every Dolby Vision profile and
     // logged under VEYRA_DOVI_TRACE so the wiring is provable.
     // The value belongs to THIS frame: assigning it before the extraction made

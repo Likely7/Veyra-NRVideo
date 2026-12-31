@@ -647,8 +647,8 @@ bool FFmpegVideoDecoder::hardwareFrameImportable() const
             return false;
         }
         // The shared copy keeps the decoder's aligned extent (128 px for HEVC),
-        // which legitimately exceeds the visible size: the ingress samples by
-        // texel index and never reads the pad.
+        // which legitimately exceeds the visible size: the ingress stays
+        // inside the visible size and never reads the pad.
         return context_ != nullptr
             && hardwareSurface_.textureWidth >= static_cast<uint32_t>(context_->width)
             && hardwareSurface_.textureHeight >= static_cast<uint32_t>(context_->height);
@@ -669,7 +669,7 @@ bool FFmpegVideoDecoder::hardwareFrameImportable() const
         return false;
     }
     // D3D12VA surfaces are padded to hardware macroblock/CTU alignment (e.g., 1080p -> 1088
-    // for H.264/VP9/AV1, matching D3D11VA above); ingress samples by visible texel coordinates.
+    // for H.264/VP9/AV1, matching D3D11VA above); ingress stays inside the visible size.
     return context_ != nullptr && desc.Width >= static_cast<UINT64>(context_->width) &&
         desc.Height >= static_cast<UINT>(context_->height);
 }
