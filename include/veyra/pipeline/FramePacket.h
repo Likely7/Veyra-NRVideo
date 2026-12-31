@@ -191,6 +191,8 @@ struct ColorDescription {
     // PS5 opt-in reconstruction; legacy file/capture/export sampling is unchanged.
     ChromaLocation chromaLocation = ChromaLocation::Unknown;
     bool reconstructChroma = false;
+    // Video files: the same interpolation with one filtered read (FileYuvToLinearRgb).
+    bool filterChroma = false;
     // Static HDR metadata in cd/m2; zero means absent/unspecified. These are
     // declarations, not measured frame peaks or dynamic Dolby Vision metadata.
     float hdrMaxCllNits = 0, hdrMaxFallNits = 0, hdrMasteringPeakNits = 0;
@@ -263,8 +265,8 @@ struct GpuTextureHandle {
 // path, whose textures are shared to D3D12 as NT handles). The view is borrowed.
 // An asynchronous source retains the texture and fence through its matching
 // AVFrame. The graph issues one GPU-side queue wait on
-// `waitFence`/`waitValue` and then samples the texture by texel index inside
-// the visible extent, so decoder allocation padding is never read.
+// `waitFence`/`waitValue` and then samples the texture inside the visible
+// extent, so decoder allocation padding is never read.
 struct HardwareSurfaceInput {
     ID3D12Resource* texture = nullptr;
     uint32_t subresourceIndex = 0;

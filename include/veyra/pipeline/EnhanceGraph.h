@@ -1107,6 +1107,7 @@ private:
     bool ampereSpoofed_ = false;
     std::unique_ptr<ngx::FgCompatibilitySession> fgCompatibility_;
     bool createComputePasses();
+    bool filteredYuvReady();
 
     gfx::D3D12DeviceContext& context_;
     gfx::CommandSlotRing* ring_;
@@ -1240,6 +1241,10 @@ private:
     uint8_t* mappedChroma_[2] = {};
     std::vector<uint8_t> nv12Buf_;
 
+    // Video files: yuvPass_ with interpolated colour. Created by the first picture that
+    // asks for it; without it the stored colour samples are repeated as before.
+    ComPtr<ID3D12PipelineState> filteredYuvPso_;
+    bool filteredYuvFailed_=false;
     ComputePass yuvPass_, encPass_, decPass_, blitPass_, uploadPass_, densifyPass_;
     ComputePass amdHdrEncodePass_, amdHdrRestorePass_;
     float toneMapPeakNits_=0; // latched per graph/source; never varies with frame brightness

@@ -3421,7 +3421,7 @@ bool EnhanceGraph::createComputePasses()
     const UINT ingressUavCount = preGradeRgba_ ? 2u : 1u;
     // extraSrvCount covers t8..t14: the five colour-grade tables plus the three
     // Dolby Vision profile 7 enhancement layer planes (luma, chroma, curve).
-    if (!yuvPass_.loadShader(desc_.p210Input?"P210ToLinearRgb.dxil":"YuvToLinearRgb.dxil", cs) || !yuvPass_.create(context_.device(), cs, 16, 2, ingressUavCount, 12+kColorGradeConstantCount+kDolbyVisionP5ConstantCount, 7)) return false;
+    if (!yuvPass_.loadShader(desc_.p210Input?"P210ToLinearRgb.dxil":"YuvToLinearRgb.dxil", cs) || !yuvPass_.create(context_.device(), cs, 16, 2, ingressUavCount, 12+kColorGradeConstantCount+kDolbyVisionP5ConstantCount, 7, true)) return false;
     const char* rgbShader=desc_.packedInput==8?"Y210ToLinearRgb.dxil":
         desc_.packedInput?"PackedCaptureToLinear.dxil":desc_.yuy2Input?"Yuy2ToLinear.dxil":"RgbToLinear.dxil";
     if((desc_.rgbInput||desc_.yuy2Input||desc_.packedInput)&&(!rgbPass_.loadShader(rgbShader,cs)||!rgbPass_.create(context_.device(),cs,12,1,ingressUavCount,(desc_.packedInput?12:8)+kColorGradeConstantCount,4)))return false;
@@ -4109,6 +4109,39 @@ bool EnhanceGraph::uploadElChroma(ID3D12GraphicsCommandList* list, const AVFrame
     return true;
 }
 
+bool EnhanceGraph::filteredYuvReady() {
+    if (filteredYuvPso_ || filteredYuvFailed_) return bool(filteredYuvPso_);
+    std::vector<uint8_t> cs;
+    D3D12_COMPUTE_PIPELINE_STATE_DESC pd{};
+    pd.pRootSignature = yuvPass_.rootSig.Get();
+    HRESULT hr = E_FAIL;
+    if (loadShaderBytes("FileYuvToLinearRgb.dxil", cs)) {
+        pd.CS = {cs.data(), cs.size()};
+        hr = context_.device()->CreateComputePipelineState(&pd, IID_PPV_ARGS(&filteredYuvPso_));
+    }
+    filteredYuvFailed_ = FAILED(hr);
+    if (filteredYuvFailed_) {
+        filteredYuvPso_.Reset();
+        veyra::log::warn("color", std::format("file chroma interpolation unavailable hr=0x{:08X}; stored samples are repeated", unsigned(hr)));
+    }
+    return !filteredYuvFailed_;
+}
+
+// The filtered read of FileYuvToLinearRgb: pixel -> chroma texture coordinate, and
+// the last visible sample, because decoder textures are larger than the picture.
+// Takes the lanes of the Dolby Vision conversion, which that shader does not have.
+static void packFilteredChroma(ChromaLocation location, uint32_t width, uint32_t height, const D3D12_RESOURCE_DESC& texture, bool planar, float* out) {
+    const float w = float(planar ? texture.Width : texture.Width / 2), h = float(planar ? texture.Height : texture.Height / 2);
+    // Sample position in luma pixels; undeclared means left, as in MPEG video.
+    const bool centered = location == ChromaLocation::Center || location == ChromaLocation::Top || location == ChromaLocation::Bottom;
+    const bool top = location == ChromaLocation::TopLeft || location == ChromaLocation::Top;
+    const bool bottom = location == ChromaLocation::BottomLeft || location == ChromaLocation::Bottom;
+    const float x = centered ? 0.5f : 0.0f, y = top ? 0.0f : bottom ? 1.0f : 0.5f;
+    out[0] = 0.5f / w; out[1] = 0.5f / h;
+    out[2] = (0.5f - x * 0.5f) / w; out[3] = (0.5f - y * 0.5f) / h;
+    out[4] = (float((width + 1) / 2) - 0.5f) / w; out[5] = (float((height + 1) / 2) - 0.5f) / h;
+}
+
 bool EnhanceGraph::uploadElCurve(ID3D12GraphicsCommandList* list, uint32_t parity) {
     constexpr uint32_t kWidth = uint32_t(kDoviP7Components * kDoviP7CurveVec4);
     constexpr uint32_t kHeight = 1;
@@ -4567,8 +4600,8 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
         // Two hardware sources feed the same import: D3D12VA hands the surface
         // over inside the AVFrame, D3D11VA through the packet (NT-handle shared
         // texture + D3D11 fence). Both become one NV12/P010 D3D12 texture plus
-        // one GPU-side wait; the shader samples by texel index inside the
-        // visible extent, so decoder allocation padding is never read.
+        // one GPU-side wait; the shaders stay inside the visible extent, so
+        // decoder allocation padding is never read.
         ID3D12Fence* waitFence = nullptr;
         uint64_t waitValue = 0;
         UINT nv12Slice = 0;
@@ -4809,7 +4842,11 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
             stager_.stageSrv(elCurveTexture_.Get(), &elCurveSrvDesc, yuvPass_.heap.Get(), 14);
             p7Bound = true;
         }
+        const bool filteredChroma = resolved.filterChroma && !p7Bound && !resolved.dolbyVisionP5.active && !desc_.p210Input && filteredYuvReady();
+        if (filteredChroma)
+            packFilteredChroma(resolved.chromaLocation, srcW_, srcH_, (nv12Texture ? nv12Texture : chromaTex_.Get())->GetDesc(), nv12Texture == nullptr, constants + 12 + kColorGradeConstantCount);
         yuvPass_.bind(list, constants, gpuHandleOf(yuvPass_, nv12Texture ? 3 + parity * 2 : 0).ptr, gpuHandleOf(yuvPass_, 2+uavSlot).ptr,gpuHandleOf(yuvPass_,8).ptr);
+        if (filteredChroma) list->SetPipelineState(filteredYuvPso_.Get());
         {
             static unsigned p7BoundCount = 0;
             const unsigned before = p7BoundCount;
@@ -4828,7 +4865,8 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
                 veyra::log::info("dovi-el-gpu", std::format("bound={} frames={} ready={} el={}",
                     p7Bound ? 1 : 0, p7BoundCount, p7Ready_ ? 1 : 0, doviElFrame_ ? 1 : 0));
         }
-        list->Dispatch((srcW_ + 15) / 16, (srcH_ + 15) / 16, 1);
+        const UINT groupWidth = filteredChroma ? 8 : 16; // numthreads of the two shaders
+        list->Dispatch((srcW_ + groupWidth - 1) / groupWidth, (srcH_ + 15) / 16, 1);
     }
     tracker_.uavBarrier(list, target);
     };
@@ -7437,7 +7475,7 @@ void EnhanceGraph::shutdown()
     encPass_ = ComputePass{};
     blitPass_ = ComputePass{};hdrVideoSrPass_={};srPrescalePass_={};workReducePass_={};srResolvePass_={};firstSrRestorePass_={};smartSrPass_={};
     smartSrProbeReducePass_={};smartSrProbeResidualPass_={};
-    yuvPass_ = ComputePass{};
+    yuvPass_ = ComputePass{};filteredYuvPso_.Reset();filteredYuvFailed_=false;
     for(auto i=additionalColorInstances_.rbegin();i!=additionalColorInstances_.rend();++i)i->reset();
     for(auto i=nodeColorInstances_.rbegin();i!=nodeColorInstances_.rend();++i)i->reset();
     nodeColorOutputs_={};tailColorActiveCount_=preNrColorActiveCount_=preSrColorActiveCount_=interNrColorActiveCount_=sourcePostColorActiveCount_=0;
