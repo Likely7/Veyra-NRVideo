@@ -5,8 +5,8 @@
 #include <filesystem>
 
 namespace veyra::ui {
-// Explicit, one-shot setup. Independent of the VRR presentation switch;
-// never called from a render thread or a polling timer.
+// Explicit, one-shot setup. Independent of the VRR presentation switch,
+// except for carryOver; never called from a render thread or a polling timer.
 class NvidiaVrrProfileController final : public QObject {
     Q_OBJECT
     Q_PROPERTY(bool busy READ busy NOTIFY changed)
@@ -27,6 +27,10 @@ public:
     bool restartRequired() const { return restartRequired_; }
     QString summary() const;
     QString detail() const;
+    // Once per start: after an update the program runs from a new path, so the
+    // setup made for the older version is repeated for this one. Not with the
+    // VRR switch off, and not after the user restored the original settings.
+    void carryOver(bool variableRefresh);
     Q_INVOKABLE void check();
     Q_INVOKABLE void repair();
     Q_INVOKABLE void restore();
@@ -36,7 +40,7 @@ signals:
 private:
     enum class Operation { Check, Repair, Restore };
     void run(Operation operation);
-    QString executable_, backupPath_;
+    QString executable_, backupPath_, restoredPath_;
     gfx::VrrProfileSnapshot state_;
     gfx::VrrProfileError error_ = gfx::VrrProfileError::None;
     int driverStatus_ = 0;

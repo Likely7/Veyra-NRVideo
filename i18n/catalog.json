@@ -17388,6 +17388,21 @@
    "pl": "Wył."
   },
   {
+   "zh": "关闭“可变刷新”不会撤销这项驱动配置。",
+   "src": "src/ui/NvidiaVrrProfileController.cpp",
+   "zh-TW": "關閉「可變更新」不會撤銷這項驅動程式設定。",
+   "en": "Turning off Variable refresh does not undo this driver setup.",
+   "ja": "「可変リフレッシュ」をオフにしても、このドライバー設定は元に戻りません。",
+   "ko": "‘가변 주사율’을 꺼도 이 드라이버 설정은 취소되지 않습니다.",
+   "es": "Desactivar «Frecuencia variable» no deshace esta configuración del controlador.",
+   "fr": "Désactiver « Rafraîchissement variable » n’annule pas cette configuration du pilote.",
+   "de": "Das Ausschalten von „Variable Bildwiederholrate“ macht diese Treibereinstellung nicht rückgängig.",
+   "pt-BR": "Desativar “Atualização variável” não desfaz esta configuração do driver.",
+   "ru": "Отключение параметра «Переменная частота обновления» не отменяет эту настройку драйвера.",
+   "tr": "“Değişken yenileme”yi kapatmak bu sürücü yapılandırmasını geri almaz.",
+   "pl": "Wyłączenie opcji „Zmienna częstotliwość odświeżania” nie cofa tej konfiguracji sterownika."
+  },
+  {
    "zh": "关闭其他占用同一采集卡的软件",
    "src": "qml/CaptureSourceDialog.qml",
    "zh-TW": "關閉其他占用同一擷取卡的軟體",

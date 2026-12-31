@@ -59,12 +59,12 @@ Backup readBackup(const QString& path, const QString& executable) {
     result.state = std::move(before);
     return result;
 }
-bool saveBackup(const QString& path, const VrrProfileSnapshot& state) {
+bool saveFile(const QString& path, const QByteArray& data) {
     if (!QDir().mkpath(QFileInfo(path).absolutePath())) return false;
     QSaveFile file(path); file.setDirectWriteFallback(false);
-    const auto data = encode(state);
     return file.open(QIODevice::WriteOnly) && file.write(data) == data.size() && file.commit();
 }
+bool saveBackup(const QString& path, const VrrProfileSnapshot& state) { return saveFile(path, encode(state)); }
 struct Outcome {
     gfx::VrrProfileResult read, mutation;
     bool inspected = false, didMutate = false, conflict = false, storageError = false, canRestore = false;
@@ -76,44 +76,62 @@ NvidiaVrrProfileController::NvidiaVrrProfileController(const std::filesystem::pa
     executable_ = QDir::toNativeSeparators(QFileInfo(QCoreApplication::applicationFilePath()).absoluteFilePath()).toLower();
     const auto key = QString::fromLatin1(QCryptographicHash::hash(executable_.toUtf8(), QCryptographicHash::Sha256).toHex());
     backupPath_ = QDir(QString::fromStdWString(dataDirectory.wstring())).filePath(QStringLiteral("driver-profiles/vrr-%1.json").arg(key));
+    // Shared by all versions: an older version's record can still be there after a restore.
+    restoredPath_ = QFileInfo(backupPath_).dir().filePath(QStringLiteral("restored-by-user"));
     auto result = std::make_shared<std::string>();
-    const auto backupDir = QDir(QString::fromStdWString(dataDirectory.wstring())).filePath(QStringLiteral("driver-profiles"));
-    auto* worker = QThread::create([executable = executable_, backupPath = backupPath_, backupDir, result] {
+    auto* worker = QThread::create([executable = executable_.toStdWString(), result] {
+        *result = gfx::nvidiaVsyncProfileDiagnostic(executable);
+    });
+    connect(worker, &QThread::finished, this, [result] { log::info("display-driver-vsync", *result); });
+    connect(worker, &QThread::finished, worker, &QObject::deleteLater);
+    worker->start();
+}
+void NvidiaVrrProfileController::carryOver(bool variableRefresh) {
+    // With the switch off the older record stays for a later start.
+    if (busy_ || !variableRefresh) return;
+    busy_ = true; emit changed();
+    auto* worker = QThread::create([executable = executable_, backupPath = backupPath_, restored = QFileInfo::exists(restoredPath_)] {
+        const auto backupDir = QFileInfo(backupPath).absolutePath();
         // Migrate orphaned NVIDIA VRR DRS profiles left behind by older portable
         // versions\<ver>\veyra_qml_ui.exe paths to the current executable path.
         const QDir dir(backupDir);
         if (!QFileInfo::exists(backupPath) && dir.exists()) {
-            const auto entries = dir.entryList({QStringLiteral("vrr-*.json")}, QDir::Files);
+            // Newest first: the last version used decides.
+            const auto entries = dir.entryList({QStringLiteral("vrr-*.json")}, QDir::Files, QDir::Time);
             for (const auto& name : entries) {
                 const QString oldPath = dir.filePath(name);
                 if (oldPath == backupPath) continue;
                 QFile f(oldPath);
                 if (!f.open(QIODevice::ReadOnly) || f.size() > 32768) continue;
                 const auto obj = QJsonDocument::fromJson(f.readAll()).object();
+                f.close(); // Windows cannot remove an open file; see the cleanup below.
                 const QString oldExe = obj[QStringLiteral("executable")].toString().toLower();
                 if (oldExe.isEmpty() || oldExe == executable || !oldExe.endsWith(QStringLiteral("veyra_qml_ui.exe"))) continue;
                 const auto cur = gfx::inspectVrrProfile(executable.toStdWString());
-                if (cur && !cur.snapshot.configured() && gfx::planVrrProfileRepair(cur.snapshot).allowed) {
-                    if (saveBackup(backupPath, cur.snapshot)) {
+                const auto old = gfx::inspectVrrProfile(oldExe.toStdWString());
+                bool settled = cur && old;
+                // Not a setup that was undone outside this program.
+                if (settled && !restored && old.snapshot.configured()
+                    && !cur.snapshot.configured() && gfx::planVrrProfileRepair(cur.snapshot).allowed) {
+                    settled = saveBackup(backupPath, cur.snapshot);
+                    if (settled) {
                         const auto repaired = gfx::repairVrrProfile(cur.snapshot);
                         log::info("vrr-profile", std::format("migrated orphaned VRR profile from previous version ok={} changed={}",
                             bool(repaired), repaired.changed));
                     }
                 }
                 // Best-effort cleanup of stale backup entry whose exe no longer exists.
-                if (!QFileInfo::exists(oldExe)) {
-                    const auto oldInspect = gfx::inspectVrrProfile(oldExe.toStdWString());
-                    if (const auto oldBackup = readBackup(oldPath, oldExe); oldBackup.state && oldInspect) {
-                        (void)gfx::restoreVrrProfile(*oldBackup.state, oldInspect.snapshot);
-                    }
-                    QFile::remove(oldPath);
+                // After a failed call it stays for the next start.
+                if (settled && !QFileInfo::exists(oldExe)) {
+                    const auto oldBackup = readBackup(oldPath, oldExe);
+                    if (!oldBackup.state || !gfx::planVrrProfileRestore(*oldBackup.state, old.snapshot).allowed
+                        || gfx::restoreVrrProfile(*oldBackup.state, old.snapshot)) QFile::remove(oldPath);
                 }
                 break;
             }
         }
-        *result = gfx::nvidiaVsyncProfileDiagnostic(executable.toStdWString());
     });
-    connect(worker, &QThread::finished, this, [result] { log::info("display-driver-vsync", *result); });
+    connect(worker, &QThread::finished, this, [this] { busy_ = false; emit changed(); });
     connect(worker, &QThread::finished, worker, &QObject::deleteLater);
     worker->start();
 }
@@ -140,7 +158,8 @@ QString NvidiaVrrProfileController::detail() const {
     if (error_ != gfx::VrrProfileError::None)
         return tr("操作结果尚未确认，请重新检查。已有恢复记录会保留，不会自动重试写入。");
     if (restartRequired_) return tr("驱动配置已保存，请手动重启本软件。是否实际生效仍以驱动和显示器报告为准。");
-    return tr("仅为当前软件路径配置窗口和全屏 G-SYNC，可恢复原设置；显示器和驱动的 G-SYNC 总开关仍需开启。");
+    const auto text = tr("仅为当前软件路径配置窗口和全屏 G-SYNC，可恢复原设置；显示器和驱动的 G-SYNC 总开关仍需开启。");
+    return state_.configured() ? text + QLatin1Char('\n') + tr("关闭“可变刷新”不会撤销这项驱动配置。") : text;
 }
 void NvidiaVrrProfileController::check() { run(Operation::Check); }
 void NvidiaVrrProfileController::repair() { if (canRepair()) run(Operation::Repair); }
@@ -148,11 +167,11 @@ void NvidiaVrrProfileController::restore() { if (canRestore()) run(Operation::Re
 void NvidiaVrrProfileController::run(Operation operation) {
     if (busy_) return;
     busy_ = true; emit changed();
-    const auto executable = executable_, path = backupPath_;
+    const auto executable = executable_, path = backupPath_, restoredPath = restoredPath_;
     auto result = std::make_shared<Outcome>();
     // No HWND, graphics device, focus change, automatic restart or per-frame
     // callback. A stalled driver call cannot hold the GUI/render thread.
-    auto* worker = QThread::create([executable, path, operation, result] {
+    auto* worker = QThread::create([executable, path, restoredPath, operation, result] {
         try {
             // Serialize the backup/write pair across player instances too.
             std::unique_ptr<QLockFile> lock;
@@ -179,10 +198,12 @@ void NvidiaVrrProfileController::run(Operation operation) {
                 if (!backup.exists && !saveBackup(path, before)) { result->storageError = true; return; }
                 result->mutation = gfx::repairVrrProfile(before); result->didMutate = true;
                 result->read = gfx::inspectVrrProfile(executable.toStdWString());
+                if (result->read && result->read.snapshot.configured()) QFile::remove(restoredPath);
             } else if (operation == Operation::Restore) {
                 if (!backup.state) { result->conflict = true; return; }
                 result->mutation = gfx::restoreVrrProfile(*backup.state, before); result->didMutate = true;
-                if (result->mutation && !QFile::remove(path)) result->storageError = true;
+                // The record goes last: while it exists, the restore can be repeated.
+                if (result->mutation && (!saveFile(restoredPath, {}) || !QFile::remove(path))) result->storageError = true;
                 result->read = gfx::inspectVrrProfile(executable.toStdWString());
             }
             backup = readBackup(path, executable);
