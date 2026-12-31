@@ -90,7 +90,8 @@ void NvidiaVrrProfileController::carryOver(bool variableRefresh) {
     // With the switch off the older record stays for a later start.
     if (busy_ || !variableRefresh) return;
     busy_ = true; emit changed();
-    auto* worker = QThread::create([executable = executable_, backupPath = backupPath_, restored = QFileInfo::exists(restoredPath_)] {
+    auto* worker = QThread::create([executable = executable_, backupPath = backupPath_, restoredPath = restoredPath_] {
+        const bool restored = QFileInfo::exists(restoredPath);
         const auto backupDir = QFileInfo(backupPath).absolutePath();
         // Migrate orphaned NVIDIA VRR DRS profiles left behind by older portable
         // versions\<ver>\veyra_qml_ui.exe paths to the current executable path.
@@ -107,22 +108,27 @@ void NvidiaVrrProfileController::carryOver(bool variableRefresh) {
                 f.close(); // Windows cannot remove an open file; see the cleanup below.
                 const QString oldExe = obj[QStringLiteral("executable")].toString().toLower();
                 if (oldExe.isEmpty() || oldExe == executable || !oldExe.endsWith(QStringLiteral("veyra_qml_ui.exe"))) continue;
+                if (restored && QFileInfo::exists(oldExe)) break; // Nothing to write and nothing to clean up.
                 const auto cur = gfx::inspectVrrProfile(executable.toStdWString());
                 const auto old = gfx::inspectVrrProfile(oldExe.toStdWString());
                 bool settled = cur && old;
                 // Not a setup that was undone outside this program.
-                if (settled && !restored && old.snapshot.configured()
-                    && !cur.snapshot.configured() && gfx::planVrrProfileRepair(cur.snapshot).allowed) {
-                    settled = saveBackup(backupPath, cur.snapshot);
+                const bool undone = !old.snapshot.configured();
+                if (settled && !restored && !undone && !cur.snapshot.configured()) {
+                    settled = gfx::planVrrProfileRepair(cur.snapshot).allowed && saveBackup(backupPath, cur.snapshot);
                     if (settled) {
                         const auto repaired = gfx::repairVrrProfile(cur.snapshot);
+                        settled = bool(repaired);
                         log::info("vrr-profile", std::format("migrated orphaned VRR profile from previous version ok={} changed={}",
                             bool(repaired), repaired.changed));
                     }
                 }
                 // Best-effort cleanup of stale backup entry whose exe no longer exists.
-                // After a failed call it stays for the next start.
-                if (settled && !QFileInfo::exists(oldExe)) {
+                // It stays after a failed call, and on another drive: that one may be
+                // disconnected, locked or have another letter on another computer.
+                // Once it is gone, an even older one must not bring an undone setup back.
+                if (settled && oldExe.left(3) == executable.left(3) && !QFileInfo::exists(oldExe)
+                    && (restored || !undone || saveFile(restoredPath, {}))) {
                     const auto oldBackup = readBackup(oldPath, oldExe);
                     if (!oldBackup.state || !gfx::planVrrProfileRestore(*oldBackup.state, old.snapshot).allowed
                         || gfx::restoreVrrProfile(*oldBackup.state, old.snapshot)) QFile::remove(oldPath);

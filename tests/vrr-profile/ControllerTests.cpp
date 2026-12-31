@@ -18,7 +18,7 @@ struct FakeDriver {
     std::mutex mutex;
     gfx::VrrProfileSnapshot state;
     std::map<std::wstring, gfx::VrrProfileSnapshot> older; // Other program paths; state is this one's.
-    int inspections = 0, repairs = 0, restores = 0, repairStatus = 0, inspectStatus = 0;
+    int inspections = 0, repairs = 0, restores = 0, repairStatus = 0, restoreStatus = 0, inspectStatus = 0;
     gfx::VrrProfileSnapshot& of(const std::wstring& executable) {
         const auto found = older.find(executable);
         return found == older.end() ? state : found->second;
@@ -30,7 +30,7 @@ struct FakeDriver {
         state.settings = {gfx::VrrProfileValue{1, true}, gfx::VrrProfileValue{1, true}};
         state.global = {gfx::VrrProfileValue{2, true}, gfx::VrrProfileValue{2, true}};
         older.clear();
-        inspections = repairs = restores = repairStatus = inspectStatus = 0;
+        inspections = repairs = restores = repairStatus = restoreStatus = inspectStatus = 0;
     }
 } driver;
 std::filesystem::path path(const QString& value) { return std::filesystem::path(value.toStdWString()); }
@@ -43,15 +43,16 @@ int recordCount(const QTemporaryDir& directory) {
     return int(QDir(directory.filePath("driver-profiles")).entryList({QStringLiteral("vrr-*.json")}, QDir::Files).size());
 }
 // An older version after a repair: its driver setup and its record, with or without its program.
-QString addOlderVersion(const QTemporaryDir& directory, bool programExists) {
-    const auto folder = directory.filePath("versions/older");
+QString addOlderVersion(const QTemporaryDir& directory, bool programExists, const QString& name = "older",
+    const QString& root = {}) {
+    const auto folder = (root.isEmpty() ? directory.path() : root) + "/versions/" + name;
     const auto program = QDir::toNativeSeparators(folder + "/veyra_qml_ui.exe").toLower();
     if (programExists) {
         QFile file(program);
         if (!QDir().mkpath(folder) || !file.open(QIODevice::WriteOnly)) return {};
     }
     const auto value = [](int number) { return QJsonObject{{"value", number}, {"local", true}}; };
-    QFile file(directory.filePath("driver-profiles/vrr-older.json"));
+    QFile file(directory.filePath("driver-profiles/vrr-" + name + ".json"));
     if (!QDir().mkpath(directory.filePath("driver-profiles")) || !file.open(QIODevice::WriteOnly)) return {};
     file.write(QJsonDocument(QJsonObject{{"version", 1}, {"executable", program}, {"profile", "Veyra isolated test"},
         {"exists", true}, {"settingCount", 2}, {"settings", QJsonArray{value(1), value(1)}},
@@ -95,6 +96,7 @@ VrrProfileResult restoreVrrProfile(const VrrProfileSnapshot& original, const Vrr
     const std::lock_guard lock(driver.mutex);
     ++driver.restores;
     VrrProfileResult result;
+    if (driver.restoreStatus) { result.error = VrrProfileError::Driver; result.driverStatus = driver.restoreStatus; return result; }
     auto& state = driver.of(expected.executable);
     const auto plan = planVrrProfileRestore(original, state);
     if (state != expected || !plan.allowed) { result.error = VrrProfileError::Changed; return result; }
@@ -109,8 +111,10 @@ private slots:
     void init() { driver.reset(); }
     void constructionDoesNotQueryOrWrite() {
         QTemporaryDir directory;
+        QVERIFY(!addOlderVersion(directory, false).isEmpty());
         ui::NvidiaVrrProfileController controller(path(directory.path()));
         QVERIFY(!controller.busy()); QVERIFY(!controller.canRepair()); QVERIFY(!controller.canRestore());
+        QTest::qWait(200); // Nothing may start on its own.
         const std::lock_guard lock(driver.mutex);
         QCOMPARE(driver.inspections, 0); QCOMPARE(driver.repairs, 0); QCOMPARE(driver.restores, 0);
     }
@@ -241,6 +245,74 @@ private slots:
         { const std::lock_guard lock(driver.mutex); QCOMPARE(driver.repairs, 0); driver.inspectStatus = 0; }
         controller.carryOver(true); QTRY_VERIFY_WITH_TIMEOUT(!controller.busy(), 5000);
         const std::lock_guard lock(driver.mutex); QCOMPARE(driver.repairs, 1); QVERIFY(driver.state.configured());
+    }
+    void undoneSetupIsNotReplacedByAnEvenOlderOne() {
+        QTemporaryDir directory;
+        const auto older = addOlderVersion(directory, true); QVERIFY(!older.isEmpty());
+        const auto recent = addOlderVersion(directory, false, "recent"); QVERIFY(!recent.isEmpty());
+        {
+            QFile file(older); QVERIFY(file.open(QIODevice::ReadWrite));
+            QVERIFY(file.setFileTime(QDateTime::currentDateTime().addDays(-1), QFileDevice::FileModificationTime));
+            const std::lock_guard lock(driver.mutex);
+            for (auto& [program, setup] : driver.older)
+                if (program.find(L"recent") != std::wstring::npos) setup.settings[1] = {0, true};
+        }
+        for (int start = 0; start < 2; ++start) {
+            ui::NvidiaVrrProfileController controller(path(directory.path()));
+            controller.carryOver(true); QTRY_VERIFY_WITH_TIMEOUT(!controller.busy(), 5000);
+            const std::lock_guard lock(driver.mutex); QCOMPARE(driver.repairs, 0); QVERIFY(!driver.state.configured());
+        }
+        QVERIFY(!QFile::exists(recent)); QVERIFY(QFile::exists(older));
+    }
+    void failedCarryOverKeepsTheOlderSetup() {
+        QTemporaryDir directory;
+        const auto older = addOlderVersion(directory, false); QVERIFY(!older.isEmpty());
+        { const std::lock_guard lock(driver.mutex); driver.repairStatus = -1; }
+        ui::NvidiaVrrProfileController controller(path(directory.path()));
+        controller.carryOver(true); QTRY_VERIFY_WITH_TIMEOUT(!controller.busy(), 5000);
+        QVERIFY(QFile::exists(older));
+        const std::lock_guard lock(driver.mutex);
+        QCOMPARE(driver.repairs, 1); QCOMPARE(driver.restores, 0); QVERIFY(driver.older.begin()->second.configured());
+    }
+    void sharedCurrentProfileKeepsTheOlderSetup() {
+        QTemporaryDir directory;
+        const auto older = addOlderVersion(directory, false); QVERIFY(!older.isEmpty());
+        { const std::lock_guard lock(driver.mutex); driver.state.isolated = false; }
+        ui::NvidiaVrrProfileController controller(path(directory.path()));
+        controller.carryOver(true); QTRY_VERIFY_WITH_TIMEOUT(!controller.busy(), 5000);
+        QVERIFY(QFile::exists(older)); QCOMPARE(recordCount(directory), 1);
+        const std::lock_guard lock(driver.mutex);
+        QCOMPARE(driver.repairs, 0); QCOMPARE(driver.restores, 0); QVERIFY(driver.older.begin()->second.configured());
+    }
+    void failedCleanupKeepsTheOlderRecord() {
+        QTemporaryDir directory;
+        const auto older = addOlderVersion(directory, false); QVERIFY(!older.isEmpty());
+        { const std::lock_guard lock(driver.mutex); driver.restoreStatus = -1; }
+        ui::NvidiaVrrProfileController controller(path(directory.path()));
+        controller.carryOver(true); QTRY_VERIFY_WITH_TIMEOUT(!controller.busy(), 5000);
+        QVERIFY(QFile::exists(older));
+        const std::lock_guard lock(driver.mutex); QCOMPARE(driver.repairs, 1); QCOMPARE(driver.restores, 1);
+    }
+    void olderRecordOnAnotherDriveStays_data() {
+        QTest::addColumn<bool>("assigned");
+        QTest::newRow("letter not assigned") << false;
+        QTest::newRow("letter assigned") << true;
+    }
+    void olderRecordOnAnotherDriveStays() {
+        QFETCH(bool, assigned);
+        const auto own = QCoreApplication::applicationFilePath().at(0).toLower();
+        QString root;
+        for (char letter = 'c'; letter <= 'z' && root.isEmpty(); ++letter)
+            if (own != QLatin1Char(letter) && bool(GetLogicalDrives() & (1u << (letter - 'a'))) == assigned)
+                root = QString(QLatin1Char(letter)) + ":/veyra-test-missing";
+        if (root.isEmpty()) QSKIP("No such drive letter");
+        QTemporaryDir directory;
+        const auto older = addOlderVersion(directory, false, "older", root); QVERIFY(!older.isEmpty());
+        ui::NvidiaVrrProfileController controller(path(directory.path()));
+        controller.carryOver(true); QTRY_VERIFY_WITH_TIMEOUT(!controller.busy(), 5000);
+        QVERIFY(QFile::exists(older));
+        const std::lock_guard lock(driver.mutex);
+        QCOMPARE(driver.repairs, 1); QCOMPARE(driver.restores, 0); QVERIFY(driver.older.begin()->second.configured());
     }
     void restoredSetupStillCleansUpARemovedVersion() {
         QTemporaryDir directory;

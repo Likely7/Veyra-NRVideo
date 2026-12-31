@@ -27,9 +27,9 @@ public:
     bool restartRequired() const { return restartRequired_; }
     QString summary() const;
     QString detail() const;
-    // Once per start: after an update the program runs from a new path, so the
-    // setup made for the older version is repeated for this one. Not with the
-    // VRR switch off, and not after the user restored the original settings.
+    // Once per start: if the program now runs from a new path, the setup made
+    // for the older path is repeated for this one. Not with the VRR switch off,
+    // and not after the user restored the original settings.
     void carryOver(bool variableRefresh);
     Q_INVOKABLE void check();
     Q_INVOKABLE void repair();
