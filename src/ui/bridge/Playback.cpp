@@ -511,6 +511,7 @@ void QmlPlayerBridge::openDirectPath(const QString& path, bool startupFullscreen
     options.hardwareDecodeOnly = impl_->prefString("decode") == QLatin1String("hardware");
     options.deinterlace=deinterlaceAvailable()&&impl_->prefBool("deinterlace",true);
     options.deinterlaceGpuBwdif=impl_->prefBool("deinterlaceGpuBwdif",false);
+    options.deinterlaceNnedi=impl_->prefBool("deinterlaceNnedi",false);
     // Network / server playback (#48): read at open, like the decode choice above.
     options.network.level=media::networkBufferLevelFromId(impl_->prefString("networkBuffer").toStdString());
     options.network.startupPrebufferSeconds=impl_->prefs.value(QStringLiteral("networkPrebuffer"),-1).toInt();

@@ -22054,19 +22054,19 @@
    "pl": "Rozjaśniane są tylko cienie poniżej tego poziomu"
   },
   {
-   "zh": "只处理标记为隔行的视频；硬解时文字或边缘破碎、闪烁可选 BWDIF。下次打开视频生效。",
+   "zh": "只处理标记为隔行的视频，下次打开视频生效。硬解时，BWDIF 减少破碎和闪烁；加上 NNEDI 让移动的斜线和轮廓保持完整，但更耗显卡。",
    "src": "qml/SettingsPage.qml",
-   "zh-TW": "只處理標記為隔行的影片；硬解時文字或邊緣破碎、閃爍可選 BWDIF。下次開啟影片生效。",
-   "en": "Processes only video marked as interlaced. Choose BWDIF if text or edges look broken or flicker with hardware decoding. Applies when you next open a video.",
-   "ja": "インターレースと記録された動画のみ処理します。ハードウェアデコード時に文字や輪郭が崩れたりちらつく場合は BWDIF を選んでください。次に動画を開くと適用されます。",
-   "ko": "인터레이스로 표시된 영상만 처리합니다. 하드웨어 디코딩에서 글자나 윤곽이 깨지거나 깜박이면 BWDIF를 선택하세요. 다음에 영상을 열 때 적용됩니다.",
-   "es": "Procesa solo video marcado como entrelazado. Elige BWDIF si el texto o los bordes se ven rotos o parpadean con la decodificación por hardware. Se aplica al abrir el próximo video.",
-   "fr": "Traite uniquement les vidéos marquées comme entrelacées. Choisissez BWDIF si le texte ou les contours sont abîmés ou scintillent avec le décodage matériel. S'applique à la prochaine ouverture d'une vidéo.",
-   "de": "Verarbeitet nur als interlaced markierte Videos. BWDIF wählen, wenn Text oder Kanten bei Hardware-Dekodierung zerrissen wirken oder flimmern. Gilt ab dem nächsten Öffnen eines Videos.",
-   "pt-BR": "Processa apenas vídeos marcados como entrelaçados. Escolha BWDIF se textos ou bordas aparecerem quebrados ou piscando com a decodificação por hardware. Vale a partir do próximo vídeo aberto.",
-   "ru": "Обрабатывает только видео, помеченное как чересстрочное. Выберите BWDIF, если при аппаратном декодировании текст или контуры рвутся или мерцают. Применяется при следующем открытии видео.",
-   "tr": "Yalnızca taramalı olarak işaretlenmiş videoyu işler. Donanımsal çözmede yazılar veya kenarlar bozuk görünüyor ya da titriyorsa BWDIF seçin. Bir sonraki video açılışında uygulanır.",
-   "pl": "Przetwarza tylko wideo oznaczone jako z przeplotem. Wybierz BWDIF, jeśli przy dekodowaniu sprzętowym tekst lub krawędzie są poszarpane albo migoczą. Zacznie obowiązywać przy następnym otwarciu wideo."
+   "zh-TW": "只處理標記為隔行的影片，下次開啟影片生效。硬解時，BWDIF 減少破碎和閃爍；加上 NNEDI 讓移動的斜線和輪廓保持完整，但更耗顯示卡。",
+   "en": "Processes only video marked as interlaced; applies when you next open a video. With hardware decoding, BWDIF reduces broken edges and flicker; adding NNEDI keeps moving slanted lines and outlines whole but uses more GPU.",
+   "ja": "インターレースと記録された動画のみ処理し、次に動画を開くと適用されます。ハードウェアデコード時、BWDIF は崩れとちらつきを抑えます。NNEDI を加えると動く斜線や輪郭が途切れませんが、GPU の負荷が増えます。",
+   "ko": "인터레이스로 표시된 영상만 처리하며 다음에 영상을 열 때 적용됩니다. 하드웨어 디코딩에서 BWDIF는 깨짐과 깜박임을 줄이고, NNEDI를 더하면 움직이는 사선과 윤곽이 끊기지 않지만 GPU를 더 사용합니다.",
+   "es": "Procesa solo video marcado como entrelazado y se aplica al abrir el próximo video. Con decodificación por hardware, BWDIF reduce los bordes rotos y el parpadeo; con NNEDI, las líneas inclinadas y los contornos en movimiento se mantienen enteros, pero se usa más la GPU.",
+   "fr": "Traite uniquement les vidéos marquées comme entrelacées, dès la prochaine ouverture d'une vidéo. Avec le décodage matériel, BWDIF réduit les contours abîmés et le scintillement ; avec NNEDI, les lignes obliques et les contours en mouvement restent intacts, mais le GPU est plus sollicité.",
+   "de": "Verarbeitet nur als interlaced markierte Videos, ab dem nächsten Öffnen eines Videos. Bei Hardware-Dekodierung verringert BWDIF zerrissene Kanten und Flimmern; mit NNEDI bleiben bewegte schräge Linien und Umrisse ganz, die GPU wird aber stärker belastet.",
+   "pt-BR": "Processa apenas vídeos marcados como entrelaçados, a partir do próximo vídeo aberto. Com decodificação por hardware, o BWDIF reduz bordas quebradas e cintilação; com o NNEDI, linhas inclinadas e contornos em movimento ficam inteiros, mas a GPU é mais usada.",
+   "ru": "Обрабатывает только видео, помеченное как чересстрочное; применяется при следующем открытии видео. При аппаратном декодировании BWDIF уменьшает разрывы и мерцание, а с NNEDI движущиеся наклонные линии и контуры остаются целыми, но нагрузка на видеокарту выше.",
+   "tr": "Yalnızca taramalı olarak işaretlenmiş videoyu işler; bir sonraki video açılışında uygulanır. Donanımsal çözmede BWDIF bozuk kenarları ve titremeyi azaltır; NNEDI eklendiğinde hareketli eğik çizgiler ve konturlar bütün kalır, ancak GPU daha çok kullanılır.",
+   "pl": "Przetwarza tylko wideo oznaczone jako z przeplotem; działa od następnego otwarcia wideo. Przy dekodowaniu sprzętowym BWDIF zmniejsza poszarpane krawędzie i migotanie, a z NNEDI ruchome ukośne linie i kontury pozostają całe, ale GPU jest bardziej obciążone."
   },
   {
    "zh": "只有节点模式使用编辑连接",

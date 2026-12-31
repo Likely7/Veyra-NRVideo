@@ -217,15 +217,15 @@ bool FFmpegDeinterlacer::open(const AVFrame* frame,const HardwareSurfaceView* su
             i.path,fpsNum,fpsDen,i.num,i.den,flagged==topFieldFirst.value_or(flagged)?(flagged?"flag":"no"):flagged?"forced-no":"forced"));
         return true;
     };
-    if(gpu==GpuDeinterlace::Bwdif&&(frame->format==AV_PIX_FMT_D3D11||frame->format==AV_PIX_FMT_D3D12)){
+    if(gpu!=GpuDeinterlace::Driver&&(frame->format==AV_PIX_FMT_D3D11||frame->format==AV_PIX_FMT_D3D12)){
         auto* first=i.input(frame,surface,topFieldFirst);
         i.output=av_frame_alloc();
         i.gpuBwdif=std::make_unique<D3D12Bwdif>();
-        const bool ready=first&&i.output&&i.gpuBwdif->open(first);
+        const bool ready=first&&i.output&&i.gpuBwdif->open(first,gpu==GpuDeinterlace::BwdifNnedi);
         av_frame_free(&first);
         if(ready){
             av_reduce(&i.num,&i.den,num,int64_t(den)*2,INT_MAX);   // one picture per field
-            i.path="d3d12-bwdif";
+            i.path=i.gpuBwdif->usesNnedi()?"d3d12-bwdif-nnedi":"d3d12-bwdif";
             return opened();
         }
         log::warn("deinterlace","GPU BWDIF is not available for this video; using the driver's method");

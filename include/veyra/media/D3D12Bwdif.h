@@ -10,8 +10,10 @@ class D3D12Bwdif {
 public:
     D3D12Bwdif();
     ~D3D12Bwdif();
-    // The first picture decides size, format and device.
-    bool open(const AVFrame* picture);
+    // The first picture decides size, format and device. With nnedi, D3D12Nnedi takes the
+    // brightness over; if that cannot start, the plain filter goes on (usesNnedi() tells).
+    bool open(const AVFrame* picture,bool nnedi=false);
+    bool usesNnedi()const;
     // Like av_buffersrc_add_frame: nullptr ends the stream. Results are FFmpeg codes.
     int push(const AVFrame* picture);
     // Like av_buffersink_get_frame. Timestamps are those of the source picture.

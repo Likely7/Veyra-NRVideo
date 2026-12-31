@@ -38,6 +38,10 @@ int2 nextAt(int x, int y) { return int2(nextPicture.Load(int4(x, y, 0, 0)) >> sa
 int2 beforeAt(int x, int y) { return secondField ? currentAt(x, y) : previousAt(x, y); }
 int2 afterAt(int x, int y) { return secondField ? nextAt(x, y) : currentAt(x, y); }
 
+#ifdef BWDIF_WITH_NNEDI
+#include "DeinterlaceNnedi.hlsli"
+#endif
+
 int2 interpolate(int x, int y)
 {
     const int h = int(height);
@@ -81,10 +85,25 @@ int2 interpolate(int x, int y)
             value = select(abs(c - e) > temporal0, mixed, spatial);
         }
     }
+#ifdef BWDIF_WITH_NNEDI
+    const float share = nnediShare[int2(x, y / 2)];
+    if (share > 0) value.x = int(round(lerp(value.x, nnediGuess(int2(x, (y - 1) / 2)) * sampleMax / 255, share)));
+#endif
     value = clamp(clamp(value, d - difference, d + difference), 0, int(sampleMax));
     return select(still == 0, d, value);
 }
 
+#ifdef BWDIF_WITH_NNEDI
+// A line of the field and a missing one together, so that no thread waits for its neighbour's network.
+[numthreads(8, 8, 1)]
+void main(uint3 id : SV_DispatchThreadID)
+{
+    if (id.x >= width || id.y >= height / 2) return;
+    const int2 kept = int2(id.x, id.y * 2 + keptLines), missing = int2(id.x, id.y * 2 + 1 - keptLines);
+    outputPlane[kept] = currentPicture.Load(int4(kept, 0, 0));
+    outputPlane[missing] = uint2(interpolate(missing.x, missing.y)) << sampleShift;
+}
+#else
 [numthreads(8, 8, 1)]
 void main(uint3 id : SV_DispatchThreadID)
 {
@@ -92,3 +111,4 @@ void main(uint3 id : SV_DispatchThreadID)
     if ((id.y & 1) == keptLines) outputPlane[id.xy] = currentPicture.Load(int4(id.xy, 0, 0));
     else outputPlane[id.xy] = uint2(interpolate(int(id.x), int(id.y))) << sampleShift;
 }
+#endif

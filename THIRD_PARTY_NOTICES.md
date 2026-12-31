@@ -1386,6 +1386,12 @@ Source: https://github.com/FFmpeg/FFmpeg/tree/946fcce07b6dcd0331c8cc609192aeff5e
 
 Changes: `shaders/DeinterlaceBwdif.hlsl` is an HLSL port of the filter's integer arithmetic for one NV12/P010 plane. `src/media/D3D12Bwdif.cpp` is Veyra's own D3D12 code and follows the filter's picture order for `send_field` with `deint=interlaced`, except that an interlaced picture next to a progressive one with `repeat_pict` is still deinterlaced. No additional binary is shipped.
 
+## NNEDI3 network for deinterlacing (2026-12-31)
+
+Source: the predictor in https://github.com/FFmpeg/FFmpeg/tree/946fcce07b6dcd0331c8cc609192aeff5e1924f8 (`n9.0.2`), `libavfilter/vf_nnedi.c`, and the trained weights `src/nnedi3_weights.bin` (SHA-256 `27f382430435bb7613deb1c52f3c79c300c9869812cfe29079432a9c82251d42`) of https://github.com/dubhater/vapoursynth-nnedi3/tree/82993ff21cf569776fc1a7e5bb60235c00bbeea3. License: GPL-2.0-or-later, used here under GPL-3.0 (`LICENSE`); version 2 is in `licenses/virtual-camera/COPYING.GPL-2.0.txt`. Copyright (C) 2010-2011 Kevin Stone, Copyright (C) 2016 Paul B Mahol.
+
+Changes: `shaders/DeinterlaceNnedi.hlsli` is an HLSL port of the predictor for one network (window 32x4, 32 neurons, first weight set, absolute-error training), without the prescreener; samples beside the picture repeat the last one instead of mirroring. `scripts/deinterlace/nnedi_weights.py` takes that network out of the weights file, subtracts the means as the filter does and writes `shaders/DeinterlaceNnediWeights.hlsli`. Where a result is used, and how much of it (`shaders/DeinterlaceNnediShare.hlsl`), is Veyra's own code. The weights file itself and additional binaries are not shipped.
+
 ## AVerMedia vendor audio graph (PR63)
 
 Follow-up: [PR64](https://github.com/Likely7/Veyra-NRVideo/pull/64), fixed commit `a7034d67ab75e16f85a17e123b9b07d391a7c75c`, contributes conditional non-PCM arming, sign-extended format classification, framed decode and nonfatal PCM delivery rejection. Veyra adapts unknown/failed optional SDK queries, verified readback, bounded rejection recovery and complete multi-frame payload tests. ABI reference additionally includes `avt_device_opener/include/AVerMediaVendorSdkLoader.h` at the same fixed AVerMedia public commit below; no vendor implementation or binary is copied. SDK/DeviceOpener test fixtures are independently authored source-only doubles.

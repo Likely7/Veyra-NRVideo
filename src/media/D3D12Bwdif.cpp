@@ -1,8 +1,10 @@
 #include "veyra/media/D3D12Bwdif.h"
+#include "veyra/media/D3D12Nnedi.h"
 #include "veyra/Log.h"
 #include "veyra/pipeline/GpuPassUtils.h"
 #include "../gfx/FenceEventWait.h"
 #include <array>
+#include <bit>
 #include <deque>
 #include <format>
 #include <utility>
@@ -38,6 +40,7 @@ struct D3D12Bwdif::Impl {
     uint64_t fenceValue=0;
     pipeline::ComputePass pass;
     pipeline::DescriptorStager stager;
+    std::unique_ptr<D3D12Nnedi> nnedi;   // only if chosen
     AVBufferRef* outputPool=nullptr;
     int width=0,height=0;
     DXGI_FORMAT format=DXGI_FORMAT_UNKNOWN;
@@ -160,6 +163,12 @@ struct D3D12Bwdif::Impl {
             constants.spatialOnly=field==0?startOfStream&&!endOfStream:endOfStream;
             constants.sampleShift=format==DXGI_FORMAT_P010?6u:0u;
             constants.sampleMax=format==DXGI_FORMAT_P010?1023u:255u;
+            if(nnedi&&!plane&&!constants.spatialOnly){
+                std::array<D3D12Nnedi::Picture,kInputs> around;
+                for(unsigned n=0;n<kInputs;++n)around[n]={surfaceOf(pictures[n])->texture,unsigned(surfaceOf(pictures[n])->subresource_index)};
+                nnedi->record(job.list.Get(),around,surfaceOf(fields[field].get())->texture,std::bit_cast<std::array<uint32_t,8>>(constants));
+                continue;
+            }
             pass.bind(job.list.Get(),reinterpret_cast<const float*>(&constants),
                 gpuHandle(base+plane*kInputs).ptr,gpuHandle(base+kSrvsPerJob+field*kPlanes+plane).ptr);
             job.list->Dispatch((constants.width+7)/8,(constants.height+7)/8,1);
@@ -203,7 +212,8 @@ struct D3D12Bwdif::Impl {
 };
 D3D12Bwdif::D3D12Bwdif()=default;
 D3D12Bwdif::~D3D12Bwdif()=default;
-bool D3D12Bwdif::open(const AVFrame* picture){
+bool D3D12Bwdif::usesNnedi()const{return impl_&&impl_->nnedi;}
+bool D3D12Bwdif::open(const AVFrame* picture,bool nnedi){
     impl_.reset();
     if(!picture||picture->format!=AV_PIX_FMT_D3D12||!picture->hw_frames_ctx||!surfaceOf(picture)||!surfaceOf(picture)->texture)return false;
     auto impl=std::make_unique<Impl>();
@@ -247,6 +257,13 @@ bool D3D12Bwdif::open(const AVFrame* picture){
     if(!probe||av_hwframe_get_buffer(i.outputPool,probe.get(),0)<0){
         log::error("deinterlace",std::format("output texture failed format={}",int(i.format)));
         return false;
+    }
+    if(nnedi){
+        i.nnedi=std::make_unique<D3D12Nnedi>();
+        if(!i.nnedi->open(i.device.Get(),unsigned(i.width),unsigned(i.height),i.format==DXGI_FORMAT_P010,kJobs*kFields)){
+            log::warn("deinterlace","NNEDI is not available for this video; using plain GPU BWDIF");
+            i.nnedi.reset();
+        }
     }
     impl_=std::move(impl);
     return true;

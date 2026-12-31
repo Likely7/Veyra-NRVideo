@@ -520,15 +520,17 @@ VPage {
                         }
                         VRow {
                             label: qsTr("自动去隔行")
-                            hint: veyra.deinterlaceAvailable ? qsTr("只处理标记为隔行的视频；硬解时文字或边缘破碎、闪烁可选 BWDIF。下次打开视频生效。") : qsTr("当前软件包未包含去隔行组件")
+                            hint: veyra.deinterlaceAvailable ? qsTr("只处理标记为隔行的视频，下次打开视频生效。硬解时，BWDIF 减少破碎和闪烁；加上 NNEDI 让移动的斜线和轮廓保持完整，但更耗显卡。") : qsTr("当前软件包未包含去隔行组件")
                             VSeg {
                                 objectName: "set-deinterlace"
                                 enabled: veyra.deinterlaceAvailable
-                                options: [{ id: "off", label: qsTr("关闭", "off") }, { id: "auto", label: qsTr("自动") }, { id: "bwdif", label: "BWDIF" }]
-                                current: veyra.preferences.deinterlace === false ? "off" : veyra.preferences.deinterlaceGpuBwdif === true ? "bwdif" : "auto"
+                                options: [{ id: "off", label: qsTr("关闭", "off") }, { id: "auto", label: qsTr("自动") }, { id: "bwdif", label: "BWDIF" }, { id: "nnedi", label: "BWDIF + NNEDI" }]
+                                current: veyra.preferences.deinterlace === false ? "off" : veyra.preferences.deinterlaceGpuBwdif !== true ? "auto" : veyra.preferences.deinterlaceNnedi === true ? "nnedi" : "bwdif"
                                 onPicked: id => {
                                     veyra.setPreference("deinterlace", id !== "off")
-                                    if (id !== "off") veyra.setPreference("deinterlaceGpuBwdif", id === "bwdif")
+                                    if (id === "off") return
+                                    veyra.setPreference("deinterlaceGpuBwdif", id !== "auto")
+                                    veyra.setPreference("deinterlaceNnedi", id === "nnedi")
                                 }
                             }
                         }

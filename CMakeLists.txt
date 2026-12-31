@@ -593,6 +593,8 @@ veyra_add_compute_shader(veyra_shader_rgb_nv12 RgbToNv12)
 veyra_add_compute_shader_variant(veyra_shader_record_hud RgbToNv12 RecordHudNv12 VEYRA_RECORD_HUD)
 veyra_add_compute_shader(veyra_shader_virtual_camera_nv12 VirtualCameraNv12)
 veyra_add_compute_shader(veyra_shader_deinterlace_bwdif DeinterlaceBwdif)
+veyra_add_compute_shader(veyra_shader_deinterlace_nnedi_share DeinterlaceNnediShare)
+veyra_add_compute_shader_variant(veyra_shader_deinterlace_nnedi DeinterlaceBwdif DeinterlaceNnedi BWDIF_WITH_NNEDI)
 
 # ---------------------------------------------------------------------------
 # veyra_parity: RenoDX-equivalent codec reference (CPU golden + shaders later).
@@ -927,10 +929,11 @@ if(VEYRA_FFMPEG_ROOT AND EXISTS "${VEYRA_FFMPEG_ROOT}/include/libavformat/avform
     src/media/FFmpegVideoDecoder.cpp
     src/media/FFmpegDeinterlacer.cpp
     src/media/D3D12Bwdif.cpp
+    src/media/D3D12Nnedi.cpp
     src/media/FfmpegLog.cpp
   )
   veyra_apply_warnings(veyra_media)
-  add_dependencies(veyra_media veyra_shader_deinterlace_bwdif)
+  add_dependencies(veyra_media veyra_shader_deinterlace_bwdif veyra_shader_deinterlace_nnedi_share veyra_shader_deinterlace_nnedi)
   # FFmpeg headers are third-party; /WX stays off for this target
   # (Playbook 5.3: never let third-party headers block the build).
   target_compile_options(veyra_media PRIVATE /WX-)
