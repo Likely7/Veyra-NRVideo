@@ -34,6 +34,7 @@
 #include "veyra/engine/CudaSliceGuard.h"
 #include "veyra/engine/LiveContentLagReserve.h"
 #include "veyra/engine/RealtimePreviewScheduling.h"
+#include "veyra/engine/SmoothClock.h"
 #include "veyra/engine/CaptureHalfRate.h"
 #include "veyra/engine/ContentDedup.h"
 #include "veyra/engine/CapturePreviewClock.h"
@@ -2020,7 +2021,10 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                 demuxSession->selectAudioStream(-1);   // nobody reads audio: stop queueing it
                 veyra::log::info("net-session","no audio pipeline for this source; audio packets are dropped");
             }
-            auto holdFileAudio=[&]{if(audioStarted)audioPipe.holdForVideo();fileAwaitingVideo=true;fileInputEnded=false;};
+            // File playback: the pictures follow the sound evenly, even when the device reports its
+            // position in steps. Whatever holds the sound here starts again from the device's position.
+            engine::SmoothClock smoothClock;
+            auto holdFileAudio=[&]{if(audioStarted)audioPipe.holdForVideo();fileAwaitingVideo=true;fileInputEnded=false;smoothClock.reset();};
             TimingWindow captureAges,scheduleWaits,processTimes,presentTimes,decodeTimes;
             // PR #415: GPU timings are logged every second; over a whole revision (up to
             // 1200 samples) their P95 hid the warm-up after a rebuild and later spikes. A
@@ -3059,14 +3063,21 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
             auto nowMs=[&](){
                 if(!audioStarted)return anchorMs+std::chrono::duration<double,std::milli>(Clock::now()-anchor).count()*playbackRate;
                 publishAudioStatus();const double a=audio.mediaTimeMs();
+                const double realMs=std::chrono::duration<double,std::milli>(Clock::now().time_since_epoch()).count();
                 // 音频正在等网络重试：让媒体时钟停住，画面跟着停下等声音。不这么做
                 // 画面会一直往前跑，声音补上来时就落后几秒，对不上口型 —— 现场
                 // 2026-10-25：leadMs 到过 -1081 和 -7495。
                 // The audio is between read attempts: freeze the media clock so the picture
                 // waits for the sound. Otherwise the picture runs ahead and the sound comes
                 // back seconds behind (field log 2026-10-25: leadMs -1081, -7495).
-                if(audioPipe.retryingRead()){audioClockExhausted=false;return lastAudioClockMs;}
-                if(std::isfinite(a)){lastAudioClockMs=a;audioClockExhausted=false;return a;}
+                if(audioPipe.retryingRead()){audioClockExhausted=false;return lastAudioClockMs=std::max(lastAudioClockMs,smoothClock.stood(realMs,playbackRate));}
+                if(std::isfinite(a)){
+                    // Until the first picture is shown the sound is still being placed: take its position as it is.
+                    if(fileAwaitingVideo){smoothClock.reset();lastAudioClockMs=a;}
+                    else lastAudioClockMs=smoothClock.at(realMs,a,playbackRate);
+                    audioClockExhausted=false;return lastAudioClockMs;
+                }
+                const double soundMs=smoothClock.stood(realMs,playbackRate);
                 // A disconnected endpoint freezes the shared media clock. Only a
                 // fully exhausted audio stream may hand its tail to the wall clock.
                 if(audioPipe.clockExhausted()){
@@ -3081,7 +3092,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                     if(!audioClockExhausted){audioClockExhausted=true;audioTailAnchor=Clock::now();}
                     return lastAudioClockMs+std::chrono::duration<double,std::milli>(Clock::now()-audioTailAnchor).count()*playbackRate;
                 }
-                return lastAudioClockMs;
+                return lastAudioClockMs=std::max(lastAudioClockMs,soundMs);
             };
             // Network sources and files on a server: statistics for the signal panel, and the buffering /
             // reconnect explanation on the status line while playback is held. The previous status comes
