@@ -1,4 +1,5 @@
 #include "veyra/media/D3D12Bwdif.h"
+#include "veyra/media/D3D12MotionDeinterlace.h"
 #include "veyra/Log.h"
 #include "veyra/pipeline/GpuPassUtils.h"
 #include "../gfx/FenceEventWait.h"
@@ -52,6 +53,8 @@ struct D3D12Bwdif::Impl {
     unsigned nextJob=0;
     uint64_t arrivals=0;
     FramePtr previous,current,next;
+    uint64_t previousId=0,currentId=0,nextId=0;   // the arrival each of them is
+    std::unique_ptr<D3D12MotionDeinterlace> motion;
     bool startOfStream=true,ended=false;
     std::deque<FramePtr> outputs;
 
@@ -116,6 +119,8 @@ struct D3D12Bwdif::Impl {
         }
         job.oldestInput=arrivals>2?arrivals-2:0;
         std::array<FramePtr,kFields> fields{newOutput(),newOutput()};
+        const auto spatialOnly=[&](unsigned field){return field==0?startOfStream&&!endOfStream:endOfStream;};
+        const auto follows=[&](unsigned field){return motion&&!spatialOnly(field);};
         if(!fields[0]||!fields[1])return AVERROR(ENOMEM);
         if(FAILED(job.allocator->Reset())||FAILED(job.list->Reset(job.allocator.Get(),pass.pso.Get())))return AVERROR_EXTERNAL;
 
@@ -137,8 +142,10 @@ struct D3D12Bwdif::Impl {
                 D3D12_UNORDERED_ACCESS_VIEW_DESC view{};
                 view.Format=planeFormat(plane);
                 view.ViewDimension=D3D12_UAV_DIMENSION_TEXTURE2D;
-                view.Texture2D.PlaneSlice=plane;
-                device->CreateUnorderedAccessView(surfaceOf(fields[field].get())->texture,nullptr,&view,
+                auto* target=surfaceOf(fields[field].get())->texture;
+                if(follows(field))target=plane?motion->baseChroma():motion->baseLuma();
+                else view.Texture2D.PlaneSlice=plane;
+                device->CreateUnorderedAccessView(target,nullptr,&view,
                     {pass.heap->GetCPUDescriptorHandleForHeapStart().ptr+SIZE_T(base+kSrvsPerJob+field*kPlanes+plane)*pass.increment});
             }
         }
@@ -151,18 +158,29 @@ struct D3D12Bwdif::Impl {
         }
         job.list->ResourceBarrier(kFields,barriers.data());
         const bool topFirst=(current->flags&AV_FRAME_FLAG_TOP_FIELD_FIRST)!=0;
-        for(unsigned field=0;field<kFields;++field)for(unsigned plane=0;plane<kPlanes;++plane){
-            struct {uint32_t width,height,keptLines,secondField,spatialOnly,sampleShift,sampleMax,reserved;} constants{};
-            constants.width=uint32_t(plane?width/2:width);
-            constants.height=uint32_t(plane?height/2:height);
-            constants.keptLines=(field==0)==topFirst?0u:1u;
-            constants.secondField=field;
-            constants.spatialOnly=field==0?startOfStream&&!endOfStream:endOfStream;
-            constants.sampleShift=format==DXGI_FORMAT_P010?6u:0u;
-            constants.sampleMax=format==DXGI_FORMAT_P010?1023u:255u;
-            pass.bind(job.list.Get(),reinterpret_cast<const float*>(&constants),
-                gpuHandle(base+plane*kInputs).ptr,gpuHandle(base+kSrvsPerJob+field*kPlanes+plane).ptr);
-            job.list->Dispatch((constants.width+7)/8,(constants.height+7)/8,1);
+        for(unsigned field=0;field<kFields;++field){
+            if(follows(field))motion->beginBase(job.list.Get());
+            for(unsigned plane=0;plane<kPlanes;++plane){
+                struct {uint32_t width,height,keptLines,secondField,spatialOnly,sampleShift,sampleMax,reserved;} constants{};
+                constants.width=uint32_t(plane?width/2:width);
+                constants.height=uint32_t(plane?height/2:height);
+                constants.keptLines=(field==0)==topFirst?0u:1u;
+                constants.secondField=field;
+                constants.spatialOnly=spatialOnly(field);
+                constants.sampleShift=format==DXGI_FORMAT_P010?6u:0u;
+                constants.sampleMax=format==DXGI_FORMAT_P010?1023u:255u;
+                pass.bind(job.list.Get(),reinterpret_cast<const float*>(&constants),
+                    gpuHandle(base+plane*kInputs).ptr,gpuHandle(base+kSrvsPerJob+field*kPlanes+plane).ptr);
+                job.list->Dispatch((constants.width+7)/8,(constants.height+7)/8,1);
+            }
+            if(follows(field)){
+                const auto picture=[](const AVFrame* frame,uint64_t id){
+                    const auto* surface=surfaceOf(frame);
+                    return D3D12MotionDeinterlace::Picture{surface->texture,surface->texture,unsigned(surface->subresource_index),1,id};
+                };
+                motion->record(job.list.Get(),{picture(previous.get(),previousId),picture(current.get(),currentId),picture(next.get(),nextId),
+                    (field==0)==topFirst?0u:1u,field!=0},picture(fields[field].get(),0));
+            }
         }
         for(auto& barrier:barriers)std::swap(barrier.Transition.StateBefore,barrier.Transition.StateAfter);
         job.list->ResourceBarrier(kFields,barriers.data());
@@ -203,7 +221,7 @@ struct D3D12Bwdif::Impl {
 };
 D3D12Bwdif::D3D12Bwdif()=default;
 D3D12Bwdif::~D3D12Bwdif()=default;
-bool D3D12Bwdif::open(const AVFrame* picture){
+bool D3D12Bwdif::open(const AVFrame* picture,bool followMotion){
     impl_.reset();
     if(!picture||picture->format!=AV_PIX_FMT_D3D12||!picture->hw_frames_ctx||!surfaceOf(picture)||!surfaceOf(picture)->texture)return false;
     auto impl=std::make_unique<Impl>();
@@ -248,6 +266,10 @@ bool D3D12Bwdif::open(const AVFrame* picture){
         log::error("deinterlace",std::format("output texture failed format={}",int(i.format)));
         return false;
     }
+    if(followMotion){
+        i.motion=std::make_unique<D3D12MotionDeinterlace>();
+        if(!i.motion->open(i.device.Get(),unsigned(i.width),unsigned(i.height),i.format==DXGI_FORMAT_P010,kJobs*kFields))return false;
+    }
     impl_=std::move(impl);
     return true;
 }
@@ -261,6 +283,7 @@ int D3D12Bwdif::push(const AVFrame* picture){
         // The last picture is its own neighbour.
         i.previous=std::move(i.current);
         i.current=std::move(i.next);
+        i.previousId=i.currentId;i.currentId=i.nextId;
         i.next=cloned(i.current.get());
         return i.next?i.emitCurrent(true):AVERROR(ENOMEM);
     }
@@ -273,11 +296,13 @@ int D3D12Bwdif::push(const AVFrame* picture){
         // The first picture is its own neighbour, and waits for the second one.
         i.current=cloned(picture);
         i.next=std::move(arrived);
+        i.currentId=i.nextId=i.arrivals;
         return i.current?0:AVERROR(ENOMEM);
     }
     i.previous=std::move(i.current);
     i.current=std::move(i.next);
     i.next=std::move(arrived);
+    i.previousId=i.currentId;i.currentId=i.nextId;i.nextId=i.arrivals;
     return i.emitCurrent(false);
 }
 int D3D12Bwdif::receive(AVFrame* output){

@@ -10,8 +10,9 @@ class D3D12Bwdif {
 public:
     D3D12Bwdif();
     ~D3D12Bwdif();
-    // The first picture decides size, format and device.
-    bool open(const AVFrame* picture);
+    // The first picture decides size, format and device. followMotion adds the second
+    // stage (D3D12MotionDeinterlace); without it the picture is that of FFmpeg's filter.
+    bool open(const AVFrame* picture,bool followMotion=false);
     // Like av_buffersrc_add_frame: nullptr ends the stream. Results are FFmpeg codes.
     int push(const AVFrame* picture);
     // Like av_buffersink_get_frame. Timestamps are those of the source picture.

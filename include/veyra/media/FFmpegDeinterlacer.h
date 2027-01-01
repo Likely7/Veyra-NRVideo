@@ -6,8 +6,9 @@ struct AVFrame;
 namespace veyra::media {
 struct HardwareSurfaceView;
 // How hardware decoded pictures are deinterlaced: by the graphics driver's video
-// processor, or by our own BWDIF pass, which does not depend on the driver.
-enum class GpuDeinterlace { Driver, Bwdif };
+// processor, by our own BWDIF pass, which does not depend on the driver, or by BWDIF
+// with a second stage that follows the motion (best picture, most GPU work).
+enum class GpuDeinterlace { Driver, Bwdif, Motion };
 // Optional LGPL FFmpeg filter module. GPU surfaces stay on GPU; software
 // decoded frames use bwdif. Sources own demux/decode/PTS and seek resets.
 class FFmpegDeinterlacer {

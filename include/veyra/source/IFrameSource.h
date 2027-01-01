@@ -34,6 +34,7 @@ struct SourceOpenDesc {
     const std::atomic<bool>* cancelled = nullptr;
     bool deinterlace = false; // playback opt-in; unchanged default for offline consumers
     bool deinterlaceGpuBwdif = false; // hardware decoding: our BWDIF pass instead of the driver's method (#722)
+    bool deinterlaceFollowMotion = false; // with deinterlaceGpuBwdif: a second stage that follows the motion
     // Custom (P5): decode the Dolby Vision profile 7 enhancement layer. Off by
     // default; the setting behind it is still opt-in while the path is new.
     bool decodeDolbyEnhancementLayer = false;
