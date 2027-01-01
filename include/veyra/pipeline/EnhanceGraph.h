@@ -13,6 +13,7 @@
 #include "veyra/pipeline/NrInstance.h"
 #include "veyra/pipeline/ResolutionPlan.h"
 #include "veyra/pipeline/SmartSr.h"
+#include "veyra/pipeline/SrSource.h"
 #include "veyra/pipeline/NrTemporalPass.h"
 #include "veyra/pipeline/NrHoldPass.h"
 #include "veyra/pipeline/NrReuse.h"
@@ -173,6 +174,9 @@ struct EnhanceGraphDesc {
     // (smartSrNativeCopy, the skip of uncompressed sources) and anything else keeps SR.
     // smartSrBlocked: asked for, but a stage ahead of SR changes the picture.
     bool smartSr=false,smartSrNativeCopy=false,smartSrBlocked=false;
+    // srInput is what the user stated the file was enlarged from (SrSource.h), not a prescale:
+    // the reduction inverts the enlargement, and SR may take two passes.
+    bool srStated=false;
     uint32_t firstSrWidth=0,firstSrHeight=0,dualSrQuality=engine::kDefaultVideoSrQuality;
     uint32_t finalSrQuality()const{return dualSr?dualSrQuality:videoSrQuality;}
     bool firstSrEnlarges()const{return firstSrWidth!=sourceWidth||firstSrHeight!=sourceHeight;}
@@ -1150,6 +1154,10 @@ private:
     bool smartSrAuto_ = false, smartSrSettled_ = false;
     SmartSrAxis smartSrX_, smartSrY_;
     ComPtr<ID3D12Resource> smartSrMid_;
+    // desc_.srStated: the same descale, always to srInW_ x srInH_. Where RTX Video SR does not get from
+    // there to srOutW_ x srOutH_ in one pass, a first one writes srFirstPass_.
+    bool srInverse_ = false;
+    ComPtr<ID3D12Resource> srFirstPass_;
     uint32_t smartSrW_ = 0, smartSrH_ = 0;
     SmartSrScaler smartSrScaler_ = SmartSrScaler::Bilinear;
     std::vector<SmartSrAxis> smartSrProbeAxes_;  // inverse taps per candidate width, then the aligned 2x probe
@@ -1490,6 +1498,7 @@ private:
     std::wstring vsr183Directory_;
     bool vsr183Native_ = false;
     bool hdrVideoSrPq10_ = false;
+    bool videoSr10Bit_ = false;  // SR's own textures: PQ, or SDR read at a stated extent.
     uint32_t nrSeh_ = 0;
     // Init1Ext succeeded: Shutdown1 is owed before the snippet DLL is unloaded.
     bool nrSnippetInitialized_ = false;

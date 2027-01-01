@@ -313,6 +313,75 @@ inverse. Measured on the 1080p input itself: exact inverse 7.71 / box 5.17.
   fps; GPU ready P95 ~12.6 ms, measured while the user's own Veyra 2.1.0 was
   also open, so it may include GPU contention. Probe cost not isolated.
 
+## Stated source resolution of a video file
+
+Some video files are enlargements: 360 lines sold as 1080, 1080 as 2160. SR of such a file
+sharpens the blur of the enlargement. The user can state the resolution it came from
+(「视频放大前的分辨率」, `EnhancementSettings::srSourceHeight`, `pipeline/SrSource.h`); the frame is
+then taken back to it and RTX Video SR enlarges that. Nothing is detected.
+
+- Default 0. The size plan, the graph and its passes are then those of a build without the
+  feature; no texture, shader or status exists for it.
+- It applies to the preview of a video file with a single standard RTX Video SR (quality 1 to 4)
+  on an NVIDIA card. Live sources, pictures, exports, other SR algorithms and double SR keep their
+  path. A stated height goes before smart SR for that file.
+- Plan: SR reads the stated extent in place of the source (`ResolutionPlan::make`, `stated`); the SR
+  result, the output and everything behind SR keep their sizes. A change builds the graph again, as a
+  change of the SR target does.
+- Reduction: the inverse of a bilinear upscale (`smartSrInverseAxis`, `SmartSrReduce.hlsl`) in sRGB
+  or PQ codes. A smooth reduction (Lanczos-2) blurs the outlines a second time; its result was worse
+  than the untouched file.
+- Sizes: 1080 is what people call a file (3840x1608 is a 2160 one); only heights up to 5/6 of the
+  file's own are offered. Side lengths move by up to 1.5 % to one the inverse reaches in few phases
+  (one dispatch each), but not below a quarter of the SR result where the stated height is one: that
+  would cost a second pass. Under 100 dispatches for the usual sizes that are not cut (16:9, 4:3,
+  720x480, 720x576), 100 to 350 for some cut films and for 1366x768 at 360 lines, several hundred
+  for a side that shares hardly any factor with the wanted one (799 for 1906x1080 at 900 lines), up
+  to about 2000 near 4K (3826x2138 at 1440).
+- RTX Video SR enlarges up to 4x in a pass. Where that falls short (360 lines at 4K) a first pass
+  goes to half the result, 1080 lines at most (720 for a 1440p one); where two fall short as well
+  (240 lines at 4K) the lowest height that reaches it is used, 270 lines.
+- SR rounds down to the step of its texture. In 8 bits, two passes came out up to 1.4 codes of 255
+  darker than the file, so a stated file uses R10G10B10A2 for the input and the results of SR
+  (`videoSr10Bit_`; sRGB codes for SDR). With nothing stated it is as before: 8 bits for SDR, 10 for
+  HDR10 with runtime 1.8.3. The older runtime stays at 8 bits in either case.
+- Deinterlacing, video denoise, colour and anti-aliasing ahead of SR work on the file's own picture,
+  before the reduction. None of them blocks it.
+- The height is remembered for the file (last 40, `srSourceHeights` in the shell preferences) and
+  never carried over to the next one. A stream keeps it while the same page plays.
+- SR time on an RTX 5070 Ti, each measured alone, and memory of the process:
+
+  | File, output | Stated | SR passes | Time | Memory |
+  | --- | --- | --- | --- | --- |
+  | 1080p, 4K | none | 1 | 3.91 ms | 962 MiB |
+  | | 360 | 2 | 4.37 ms | 1023 MiB |
+  | | 540 | 1 | 1.38 ms | 723 MiB |
+  | | 720 | 1 | 2.04 ms | 796 MiB |
+  | 720x480, 4K | none | 1 | 1.00 ms | 539 MiB |
+  | | 360 | 2 | 3.75 ms | 832 MiB |
+  | | 240 | 2 | 3.66 ms | 820 MiB |
+  | 720x480, 1440p | none | 1 | 0.83 ms | 388 MiB |
+  | | 360 | 1 | 0.60 ms | 370 MiB |
+  | 1366x768, 4K | none | 1 | 2.26 ms | 755 MiB |
+  | | 360 | 2 | 4.91 ms | 979 MiB |
+
+- On screen, full screen at 4K on a 240 Hz display with variable refresh, 24 fps clips (1080p and
+  720x480, 12 s, twice each way): no picture lost with 360 stated (two passes) or with nothing
+  stated; 99 % of the pictures stood for at most 44.8 and 44.9 ms.
+- Grain is enlarged with the outlines: 1.2 to 1.7 times that of the untouched file on flat places.
+  Video denoise ahead of it takes away a part only.
+- When the stage cannot start (shader, texture or axis), only the stated height goes: the list falls
+  back to 不处理, SR and playback go on, the height is forgotten for that file and a message says so.
+  A failing SR takes the height away first as well, and is turned off when it fails without it too;
+  when the NGX core fails, SR is turned off at once and the height stays.
+  When the first frame after a change fails, the settings before it come back as a whole.
+- An HDR file shown as SDR is taken back in sRGB codes after tone mapping, not in the PQ codes it was
+  enlarged in.
+- A height stated for a file that was never enlarged sharpens it too much; at 540 of a native 1080
+  cartoon light rims show beside the outlines.
+- Tests: `veyra_sr_quality_tests sr-source`; times and pictures of a list of clips with
+  `sr-source-file`.
+
 ## Open points
 
 - Dynamic-resolution games change their render height from scene to scene; the

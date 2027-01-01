@@ -37,6 +37,8 @@ inline EnhancementSettings freezeExportSettings(EnhancementSettings settings) {
     // The beauty mask view is a diagnostic overlay of the preview, never part of a file.
     settings.beauty.showMask=false;
     for(auto& beauty:settings.additionalBeauty)beauty.showMask=false;
+    // A stated source resolution belongs to the file on screen; a queue holds others.
+    settings.srSourceHeight=0;
     const auto chain=toChain(settings);fromChain(chain,settings);
     return settings;
 }

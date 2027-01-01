@@ -174,6 +174,31 @@ void QmlPlayerBridge::setSmartSr(bool enabled) {
     s.smartSr = enabled;
     if (impl_->commit(s)) emit settingsChanged();
 }
+int QmlPlayerBridge::srSourceHeight() const { return int(settings().srSourceHeight); }
+QVariantList QmlPlayerBridge::srSourceHeights() const {
+    const auto& s = impl_->snapshot;
+    const pipeline::Extent source{s.sourceWidth, s.sourceHeight};
+    const bool file = s.running && !s.capture && !s.image && source.valid();
+    // 240 of 288 lines falls short of 4K even in two passes: only what SR gets to its target from.
+    const auto result = file ? pipeline::srStageExtents(source, settings().srTarget).evaluated : pipeline::Extent{};
+    QVariantList heights;
+    for (const uint32_t h : pipeline::kSrSourceHeights)
+        if (!file || (result.valid() ? pipeline::srSourceExtent(source, h, result).valid() : pipeline::srSourceBelow(source, h))) heights << int(h);
+    return heights;
+}
+void QmlPlayerBridge::setSrSourceHeight(int height) {
+    if (height < 0 || !pipeline::validSrSourceHeight(uint32_t(height))) return;
+    const auto& snap = impl_->snapshot;
+    const bool file = snap.running && !snap.capture && !snap.image;
+    if (height && !file) { emit notice(tr("请先打开视频文件，再指定它放大前的分辨率。"), true); emit settingsChanged(); return; }
+    auto s = settings();
+    if (s.srSourceHeight == uint32_t(height)) return;
+    s.srSourceHeight = uint32_t(height);
+    if (!impl_->commit(s)) return;
+    // Taken back after the file was stopped or did not open, it is forgotten for that file as well.
+    impl_->keepSrSource();
+    emit settingsChanged();
+}
 void QmlPlayerBridge::enableSmartSrOneClick() {
     auto s = settings();
     const uint32_t tier = engine::rtxVideoSr(s.videoSrQuality) ? engine::videoSrTier(s.videoSrQuality) : engine::kDefaultVideoSrQuality;

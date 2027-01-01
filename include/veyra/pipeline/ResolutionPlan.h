@@ -76,7 +76,8 @@ struct SrStageExtents {
     bool prescaleIneffective=false,outputIneffective=false;
     bool enlarges()const{return evaluated!=input;}
 };
-inline SrStageExtents srStageExtents(Extent source,SrTarget target,SrPrescale prescale=SrPrescale::Off,SrOutput output=SrOutput::Target){
+// stated: the extent SR reads in place of the source or a prescale of it (SrSource.h); the result keeps its size.
+inline SrStageExtents srStageExtents(Extent source,SrTarget target,SrPrescale prescale=SrPrescale::Off,SrOutput output=SrOutput::Target,Extent stated={}){
     // Fit into the box, enlarging only: the single-step SR size rule.
     const auto enlarge=[](Extent from,Extent box){
         const double scale=std::min(double(box.width)/from.width,double(box.height)/from.height);
@@ -86,7 +87,9 @@ inline SrStageExtents srStageExtents(Extent source,SrTarget target,SrPrescale pr
         return Extent{std::max(2u,uint32_t(from.width*scale+1e-6)&~1u),std::max(2u,uint32_t(from.height*scale+1e-6)&~1u)};
     };
     SrStageExtents s;s.input=source;s.evaluated=enlarge(source,srTargetExtent(target));
-    if(prescale!=SrPrescale::Off){
+    if(stated.valid()&&stated.width<source.width&&stated.height<source.height){
+        s.input=stated;
+    }else if(prescale!=SrPrescale::Off){
         const double height=srPrescaleHeight(prescale);
         const double scale=manualSrPrescale(prescale)?srPrescalePercent(prescale)/100.0:
             std::min({1.0,(height*16.0/9.0)/source.width,height/source.height});
@@ -118,7 +121,7 @@ struct ResolutionPlan {
     static ResolutionPlan make(Extent source,bool sr,NrSizePolicy policy,bool exporting,uint64_t revision=0,SrTarget target=SrTarget::Uhd4K,bool nrBeforeSr=false,unsigned manualHeightBudget=0,
                                SrPrescale prescale=SrPrescale::Off,SrOutput output=SrOutput::Target,
                                bool dual=false,SrTarget secondTarget=SrTarget::Uhd4K,Extent baseCap={},
-                               SrSizing sizing=SrSizing::ScaleToTarget) {
+                               SrSizing sizing=SrSizing::ScaleToTarget,Extent stated={}) {
         if(!source.valid())throw std::invalid_argument("invalid SDR source extent");
         if(!validSrTarget(target))throw std::invalid_argument("invalid SR target");
         if(!validNrSizePolicy(policy))throw std::invalid_argument("invalid NR size policy");
@@ -128,7 +131,7 @@ struct ResolutionPlan {
         if(sr&&sizing==SrSizing::SourceThenResize){
             p.base=srStageExtents(source,target,SrPrescale::Off,output).output;
         }else if(sr&&sizing==SrSizing::ScaleToTarget){
-            const auto stage=srStageExtents(source,target,prescale,output);
+            const auto stage=srStageExtents(source,target,prescale,output,stated);
             p.srInput=stage.input;p.srOutput=stage.evaluated;p.base=stage.output;
             p.srPrescaleIneffective=stage.prescaleIneffective;p.srOutputIneffective=stage.outputIneffective;
             if(dual){

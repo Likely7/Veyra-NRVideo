@@ -146,6 +146,15 @@ inline pipeline::SrOutput runningSrOutput(const EnhancementSettings& s,bool nvid
     return nvidiaAdapter&&rtxVideoSr(s.videoSrQuality)&&!deblurVideoSr(s.videoSrQuality)&&!s.dualSrEnabled?s.srOutput:pipeline::SrOutput::Target;
 }
 
+// What SR reads when the user stated the resolution a video file was enlarged from
+// (EnhancementSettings::srSourceHeight); empty: the source itself. The preview of a file
+// with a single standard RTX Video SR.
+inline pipeline::Extent statedSrInput(const EnhancementSettings& s,pipeline::Extent source,bool nvidiaAdapter,bool stillImage=false,bool liveSource=false){
+    if(!s.srSourceHeight||!nvidiaAdapter||stillImage||liveSource||s.dualSrEnabled||!ngxVideoSr(s.videoSrQuality)||
+       !source.valid()||!pipeline::validSrTarget(s.srTarget))return {};
+    return pipeline::srSourceExtent(source,s.srSourceHeight,pipeline::srStageExtents(source,s.srTarget).evaluated);
+}
+
 // Smart SR measures and inverts the source's own scaler, so nothing may change the
 // picture ahead of SR. The list order moves anti-aliasing behind SR for it
 // (ChainExecutionRequest::smartSr); a denoise or an NR-first order there, and any
@@ -212,6 +221,7 @@ inline pipeline::ResolutionPlan describeStages(const StageRequest& request,const
         desc.fixedExecutionPlanError="invalid fixed-plan source extent, SR target or NR size policy";
         return {};
     }
+    const auto stated=srRequested?statedSrInput(settings,{request.width,request.height},request.nvidiaAdapter,request.stillImage,request.liveSource):pipeline::Extent{};
     // The NR budget controls NR. AMD optical flow keeps its source extent
     // and applies its own optional half-resolution setting in the graph.
     auto plan=pipeline::ResolutionPlan::make({request.width,request.height},srRequested,
@@ -219,7 +229,7 @@ inline pipeline::ResolutionPlan describeStages(const StageRequest& request,const
         (request.stillImage||request.exportJob)&&!boundedAmd,settings.revision,settings.srTarget,lowLatency,
         request.amdNr&&currentNrRuntime(settings.nrRuntime)==NrRuntime::LmxxfAmd?1080u:0u,srPrescale,srOutput,
         dualSrRuns(settings,request.nvidiaAdapter,request.stillImage,request.amdAdapter,request.liveSource),settings.dualSrTarget,
-        request.stillImage||request.exportJob?pipeline::Extent{}:request.baseCap,srSizing);
+        request.stillImage||request.exportJob?pipeline::Extent{}:request.baseCap,srSizing,stated);
     if(request.exportJob&&!request.stillImage)
         plan.nr=exportNrProcessingExtent(plan.base,settings.nrRuntime,policy);
     desc.sourceWidth=request.width;desc.sourceHeight=request.height;
@@ -236,7 +246,7 @@ inline pipeline::ResolutionPlan describeStages(const StageRequest& request,const
     // unless enlargement is needed (plan.srApplied) or Smart SR is probing for
     // a lower internal console render resolution.
     desc.enableNr=request.nr&&(request.nvidiaAdapter||request.amdNr)&&(!settings.nrLayerCount||settings.activeNrLayerCount()>0);
-    const bool smartSrAsked=settings.smartSr&&srRequested&&!request.stillImage&&!request.exportJob&&request.nvidiaAdapter&&
+    const bool smartSrAsked=settings.smartSr&&!stated.valid()&&srRequested&&!request.stillImage&&!request.exportJob&&request.nvidiaAdapter&&
         ngxVideoSr(settings.videoSrQuality)&&!plan.dualSrApplied&&
         srOutput==pipeline::SrOutput::Target;
     desc.smartSrBlocked=smartSrAsked&&smartSrBlocked(chain,request.nodeOrder!=nullptr,desc.enableNr,lowLatency);
@@ -244,6 +254,7 @@ inline pipeline::ResolutionPlan describeStages(const StageRequest& request,const
     const bool nativeVideoRestore=nativeDeblur||smartSr;
     desc.enableSr=(plan.srApplied||nativeVideoRestore)&&videoSrRunsOn(settings.videoSrQuality,request.nvidiaAdapter,request.amdAdapter);
     desc.smartSr=smartSr&&desc.enableSr;
+    desc.srStated=stated.valid()&&desc.enableSr;
     desc.smartSrNativeCopy=desc.smartSr&&!plan.srApplied;
     desc.nrBeforeSr=!request.stillImage&&!request.exportJob&&lowLatency&&desc.enableNr&&desc.enableSr;
     desc.nrSessionParking=!request.stillImage&&!request.exportJob;
@@ -335,7 +346,7 @@ inline pipeline::ResolutionPlan describeStages(const StageRequest& request,const
     const auto chainInput=desc.previewDisplayReduced?plan.base:plan.source;
     const auto validation=compileChainExecutionPlan(chain,{chainInput,settings.srTarget,
         request.stillImage,request.exportJob,boundedAmd,desc.dualSr?srPrescale:pipeline::SrPrescale::Off,
-        desc.dualSr?pipeline::SrOutput::Target:srOutput,desc.dualSr,settings.dualSrTarget,desc.smartSr,srSizing},execution);
+        desc.dualSr?pipeline::SrOutput::Target:srOutput,desc.dualSr,settings.dualSrTarget,desc.smartSr,srSizing,stated},execution);
     if(!validation.accepted){desc.fixedExecutionPlanError=validation.message;return plan;}
     if(desc.enableNr)desc.fixedExecutionPlan=execution;
     describeNrLayers(settings,desc);
@@ -359,7 +370,7 @@ inline pipeline::ResolutionPlan describeStages(const StageRequest& request,const
             pipeline::ResolutionPlan::make(chainInput,srRequested,size,request.stillImage,
             settings.revision,settings.srTarget,lowLatency,
                 request.amdNr&&currentNrRuntime(settings.nrRuntime)==NrRuntime::LmxxfAmd?1080u:0u,srPrescale,srOutput,
-                desc.dualSr,settings.dualSrTarget,{},srSizing).nr);
+                desc.dualSr,settings.dualSrTarget,{},srSizing,stated).nr);
     }
     // Size optical flow after desc.nrLayersExtent is populated:
     // - When BorderGuard is the SOLE optical-flow consumer (e.g. VFG/AMF FRC/RIFE

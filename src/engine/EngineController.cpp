@@ -1767,6 +1767,8 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                         backendRecoveryWarning+=L"FSR 4 ML 超分（Intel Arc）未能启用（需要 Intel Arc 显卡，并将 amdxcffx64.dll 放入 runtime_local/amd/fidelityfx），已关闭超分；原因见日志";
                         veyra::log::warn("fsr4-sr","Intel Arc FSR4 ML SR unavailable on this adapter/runtime; SR disabled");
                     }
+                    else if(selected.settings.srSourceHeight&&!reduced.srSourceHeight)
+                        backendRecoveryWarning+=L"无法按指定的分辨率还原，已按原画面超分；原因见日志";
                     else if((ngxResult&0xFFF00000u)==0xBAD00000u)
                         backendRecoveryWarning+=std::wstring(backendFailureName(failure))+L"："+ngxFailureHint(ngxResult)+std::format(L"（NGX 0x{:08X}，驱动 {}），已关闭依赖效果",ngxResult,ctx.adapter().driverVersion);
                     else if(!clampedOverCapability)
@@ -5881,6 +5883,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                                 retryVfgLow?vfgFaultWarningText(attempted.vfgQuality==2,poisonedNow):
                                 mlToFsr3?std::wstring(L"FSR 4 ML 运行失败，已改用 FSR 3.1；错误码见日志"):
                                 mlSrToFsr3?std::wstring(L"FSR 4 ML 超分运行失败，已改用 FSR 3.1；错误码见日志"):
+                                attempted.srSourceHeight&&!options.settings.srSourceHeight?std::wstring(L"无法按指定的分辨率还原，已按原画面超分；原因见日志"):
                                 (std::wstring(backendFailureName(failedComponent))+L"运行失败，已关闭对应效果；错误码见日志"+
                                  (failedComponent==FailedBackend::Fg&&attempted.frameGenerationBackend==FrameGenerationBackend::Vfg&&poisonedNow?std::wstring(vfgCudaPoisonSuffix):std::wstring())))+
                                 (backendRecoveryWarning.empty()?L"":L"；"+backendRecoveryWarning);
@@ -6962,7 +6965,8 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                     runningSrPrescale(options.settings,ctx.adapter().isNvidia,isImage,amdNrAdapter,isCapture),
                     runningSrOutput(options.settings,ctx.adapter().isNvidia),
                     dualSrRuns(options.settings,ctx.adapter().isNvidia,isImage,amdNrAdapter,isCapture),
-                    options.settings.dualSrTarget,{},srSizing);
+                    options.settings.dualSrTarget,{},srSizing,
+                    sourceSr?statedSrInput(options.settings,{width,height},ctx.adapter().isNvidia,isImage,isCapture):pipeline::Extent{});
                 measured.decodeCpuMs=decodeMs;measured.submitCpuMs=std::chrono::duration<double,std::milli>(processDone-processStart).count();measured.gpuWaitCpuMs=gpuWaitMs;measured.deadlineWaitCpuMs=frameWaitMs;measured.presentCpuMs=framePresentMs;measured.queueWatermark=out.batch.count;
                 const auto scanoutTelemetry=presenter->scanoutTelemetry();
                 const std::optional<double> scanoutFpsOpt=(scanoutTelemetry.supported&&scanoutTelemetry.fps>0.0)

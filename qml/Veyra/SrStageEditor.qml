@@ -136,6 +136,26 @@ ColumnLayout {
         VSwitch { objectName: editor.namePrefix+"-smart-sr-toggle"; checked: veyra.smartSr; onToggled: checked => veyra.smartSr=checked }
     }
     Text { text: veyra.smartSrStatus; visible: text.length>0 && !editor.deblur && veyra.smartSr; color: Theme.t2; font.pixelSize: 11; wrapMode: Text.WordWrap; Layout.fillWidth: true }
+    // A video file enlarged from a lower resolution: the user states it, SR enlarges that instead.
+    VRow {
+        visible: !editor.deblur
+        label: qsTr("视频放大前的分辨率")
+        hint: !editor.smartSrSupported ? qsTr("仅支持 RTX 视频超分（标准）。")
+            : veyra.isCapture ? qsTr("只用于视频文件；当前是采集画面。")
+            : veyra.dualSrEnabled ? qsTr("双重超分开启时不使用。")
+            : qsTr("有些视频是从低分辨率放大来的，例如 360p 放大成 1080p。指定后先还原再超分，画面更清楚。只用于当前文件的播放，不影响导出。")
+        enabled: editor.smartSrSupported && !veyra.isCapture && !veyra.dualSrEnabled
+        opacity: enabled ? 1 : 0.4
+        VSelect {
+            // As text: the list is read again with every media state, the choices change with the file only.
+            readonly property string heights: (veyra.srSourceHeights||[]).join()
+            objectName: editor.namePrefix+"-sr-source"
+            options: [{id:"0",label:qsTr("不处理")},...heights.split(",").filter(h=>h).map(h=>({id:h,label:h+"p"}))]
+            value: veyra.srSourceHeight>0?veyra.srSourceHeight+"p":qsTr("不处理")
+            onPicked: id => veyra.srSourceHeight=Number(id)
+        }
+    }
+    Text { objectName: editor.namePrefix+"-sr-source-status"; text: veyra.srSourceStatus||""; visible: text.length>0 && !editor.deblur; color: Theme.t2; font.pixelSize: 11; wrapMode: Text.WordWrap; Layout.fillWidth: true }
     VRow {
         visible: !editor.deblur
         label: qsTr("双重超分")

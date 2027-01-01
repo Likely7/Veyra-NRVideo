@@ -1,6 +1,7 @@
 // QML bridge: Status responsibilities.
 #include "veyra/media/FormatBadgeWindow.h"
 #include "veyra/ui/RecordingFullscreenPolicy.h"
+#include "veyra/engine/GraphDescription.h"
 #include "../QmlPlayerBridge_p.h"
 #include <unordered_map>
 
@@ -171,6 +172,19 @@ QString QmlPlayerBridge::smartSrStatus() const {
         return tr("检测到渲染分辨率 %1x%2，按此还原后超分").arg(s.smartSrWidth).arg(s.smartSrHeight);
     if (!s.smartSrSettled) return tr("正在检测渲染分辨率…");
     return tr("画面不是放大输出，按原画面处理");
+}
+// The resolution stated for the open file as the running graph takes it.
+QString QmlPlayerBridge::srSourceStatus() const {
+    const auto& s = impl_->snapshot;
+    const auto& a = s.applied;
+    if (!s.running || s.image || s.capture || !a.srSourceHeight || !a.sr || a.dualSrEnabled || !engine::ngxVideoSr(a.videoSrQuality)) return {};
+    const pipeline::Extent source{s.sourceWidth, s.sourceHeight};
+    if (!source.valid()) return {};
+    const auto input = engine::statedSrInput(a, source, true);
+    if (!input.valid()) return tr("指定的 %1p 不适用于当前片源和超分目标，按原画面处理。").arg(a.srSourceHeight);
+    if (!s.srActive) return {};
+    const bool twice = pipeline::srSourceTwice(input, pipeline::srStageExtents(source, a.srTarget).evaluated);
+    return (twice ? tr("按指定的 %1p 还原到 %2x%3，再分两次超分") : tr("按指定的 %1p 还原到 %2x%3 后超分")).arg(a.srSourceHeight).arg(input.width).arg(input.height);
 }
 double QmlPlayerBridge::queuedFrames() const {
     // Valid output opportunities held by presenter jobs, not cumulative skips

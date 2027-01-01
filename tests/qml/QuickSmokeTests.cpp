@@ -216,6 +216,9 @@ QtObject {
     property int srOutput: 0
     property bool smartSr: false
     property string smartSrStatus: ""
+    property int srSourceHeight: 0
+    property var srSourceHeights: [240, 360, 480, 540, 720, 900, 1080, 1440]
+    property string srSourceStatus: ""
     property int srPrescale: 3
     property int dualSrTargetIndex: 2
     property int fsrSrSharpness: 0

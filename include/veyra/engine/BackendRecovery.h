@@ -70,6 +70,8 @@ inline bool disableFailedBackend(EnhancementSettings& settings,FailedBackend bac
         // instead of turning the stage off; the caller says so. A failing FSR 3.1
         // then disables SR as before.
         if(settings.fsrSrVersion==FsrSrVersion::Fsr4&&settings.usesFsrSr())settings.fsrSrVersion=FsrSrVersion::Fsr31;
+        // A stated source resolution has textures and a pass of its own: without it SR may still run.
+        else if(settings.srSourceHeight&&!settings.dualSrEnabled&&ngxVideoSr(settings.videoSrQuality))settings.srSourceHeight=0;
         else settings.sr=false;
         break;
     // FSR 4 ML needs an RX 9000 whose driver provider offers the ML version.

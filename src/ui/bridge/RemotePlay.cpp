@@ -297,6 +297,7 @@ void QmlPlayerBridge::setupXbox() {
         openAfterLivePage(tr("正在连接 Xbox · %1").arg(label), [this, request, pad, startupFullscreen] {
             auto& k = *impl_;
             if (k.preOpen) k.preOpen();
+            if (k.selectSrSource({})) emit settingsChanged();
             k.engine.previewView({});
             k.engine.openXbox(k.videoWindow, std::move(*request), k.options);
             bindOpeningSession(startupFullscreen);
@@ -478,6 +479,7 @@ void QmlPlayerBridge::setupMoonlight() {
         openAfterLivePage(tr("正在连接 %1").arg(label), [this, request, pad, startupFullscreen] {
             auto& k = *impl_;
             if (k.preOpen) k.preOpen();
+            if (k.selectSrSource({})) emit settingsChanged();
             k.engine.previewView({});
             k.engine.openMoonlight(k.videoWindow, std::move(*request), k.options);
             bindOpeningSession(startupFullscreen);
@@ -878,6 +880,7 @@ bool QmlPlayerBridge::ps5Connect(bool startupFullscreen) {
     auto open = [this, request, viewOnly, startupFullscreen] {
         auto& i = *impl_;
         if (i.preOpen) i.preOpen();
+        if (i.selectSrSource({})) emit settingsChanged();
         i.engine.previewView({});
         i.engine.openRemotePlay(i.videoWindow, std::move(*request), i.options);
         bindOpeningSession(startupFullscreen);

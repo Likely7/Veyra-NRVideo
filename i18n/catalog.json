@@ -12167,6 +12167,21 @@
    "pl": "Nie obejmuje czasu generowania klatek wewnątrz XeSS SDK"
   },
   {
+   "zh": "不处理",
+   "src": "qml/SrStageEditor.qml",
+   "zh-TW": "不處理",
+   "en": "Leave as is",
+   "ja": "処理しない",
+   "ko": "처리 안 함",
+   "es": "Sin cambios",
+   "fr": "Ne pas traiter",
+   "de": "Unverändert lassen",
+   "pt-BR": "Não processar",
+   "ru": "Не обрабатывать",
+   "tr": "Olduğu gibi bırak",
+   "pl": "Bez zmian"
+  },
+  {
    "zh": "不撕裂，也不等待垂直同步（延迟最低）",
    "src": "src/engine/VideoPresenter.cpp",
    "zh-TW": "不撕裂，也不等待垂直同步（延遲最低）",
@@ -14670,6 +14685,21 @@
    "ru": "Принимаются только размеры в пределах границ драйвера и гранулярность; фактический формат проверяется на подключении.",
    "tr": "Yalnızca sürücü sınırları ve adım aralığı içindeki boyutlar kabul edilir; gerçek format bağlantıda kontrol edilir",
    "pl": "Akceptowane są tylko rozmiary mieszczące się w granicach i stopniach sterownika; rzeczywisty format jest sprawdzany po połączeniu"
+  },
+  {
+   "zh": "仅支持 RTX 视频超分（标准）。",
+   "src": "qml/SrStageEditor.qml",
+   "zh-TW": "僅支援 RTX 影片超解析（標準）。",
+   "en": "RTX Video SR (Standard) only.",
+   "ja": "RTX ビデオ超解像（標準）のみ対応。",
+   "ko": "RTX 비디오 초해상도(표준)만 지원합니다.",
+   "es": "Solo con RTX Video SR (estándar).",
+   "fr": "RTX Video SR (standard) uniquement.",
+   "de": "Nur mit RTX Video SR (Standard).",
+   "pt-BR": "Somente com RTX Video SR (padrão).",
+   "ru": "Только для RTX Video SR (стандарт).",
+   "tr": "Yalnızca RTX Video SR (standart) ile.",
+   "pl": "Tylko z RTX Video SR (standard)."
   },
   {
    "zh": "仅支持英伟达 NR",
@@ -21469,6 +21499,21 @@
    "pl": "Podwójna superrozdzielczość"
   },
   {
+   "zh": "双重超分开启时不使用。",
+   "src": "qml/SrStageEditor.qml",
+   "zh-TW": "雙重超解析開啟時不使用。",
+   "en": "Not used while double SR is on.",
+   "ja": "二重超解像がオンの間は使用しません。",
+   "ko": "이중 초해상도가 켜져 있으면 사용하지 않습니다.",
+   "es": "No se usa con la SR doble activada.",
+   "fr": "Inactif quand la double SR est activée.",
+   "de": "Nicht aktiv bei eingeschalteter doppelter SR.",
+   "pt-BR": "Não é usado com a SR dupla ativada.",
+   "ru": "Не используется при включённом двойном SR.",
+   "tr": "Çift SR açıkken kullanılmaz.",
+   "pl": "Nieużywane przy włączonej podwójnej SR."
+  },
+  {
    "zh": "双重超分开启时不使用；关闭双重超分后恢复。",
    "src": "qml/SrStageEditor.qml",
    "zh-TW": "雙重超解析開啟時不使用；關閉雙重超解析後恢復。",
@@ -22127,6 +22172,21 @@
    "ru": "Очистите этот список; файл не удаляется.",
    "tr": "Yalnızca bu listeyi temizler; hiçbir dosya silinmez.",
    "pl": "Czyści tylko tę listę; żaden plik nie zostanie usunięty."
+  },
+  {
+   "zh": "只用于视频文件；当前是采集画面。",
+   "src": "qml/SrStageEditor.qml",
+   "zh-TW": "只用於影片檔案；目前是擷取畫面。",
+   "en": "For video files only; the current source is a capture.",
+   "ja": "動画ファイル専用です。現在のソースはキャプチャ映像です。",
+   "ko": "동영상 파일에만 사용됩니다. 현재 소스는 캡처 화면입니다.",
+   "es": "Solo para archivos de vídeo; la fuente actual es una captura.",
+   "fr": "Uniquement pour les fichiers vidéo ; la source actuelle est une capture.",
+   "de": "Nur für Videodateien; die aktuelle Quelle ist eine Aufnahme.",
+   "pt-BR": "Somente para arquivos de vídeo; a fonte atual é uma captura.",
+   "ru": "Только для видеофайлов; сейчас источник — захват.",
+   "tr": "Yalnızca video dosyaları için; geçerli kaynak bir yakalama.",
+   "pl": "Tylko dla plików wideo; bieżące źródło to przechwytywanie."
   },
   {
    "zh": "只用软件内补帧（VFG / DLSS / XeSS）时：请到 NVIDIA App 关闭 Smooth Motion，避免双重插帧卡顿。",
@@ -38375,6 +38435,21 @@
    "pl": "Kontynuowano obniżanie: ten komputer nie może uruchomić tej konfiguracji w pełni; zakończono wcześniej"
   },
   {
+   "zh": "指定的 %1p 不适用于当前片源和超分目标，按原画面处理。",
+   "src": "src/ui/bridge/Status.cpp",
+   "zh-TW": "指定的 %1p 不適用於目前片源和超解析目標，依原畫面處理。",
+   "en": "%1p does not fit this source and upscaling target; the picture is processed as it is.",
+   "ja": "指定した %1p は、このソースと超解像の目標サイズでは使えません。元の映像のまま処理します。",
+   "ko": "지정한 %1p는 현재 소스와 초해상도 목표에 맞지 않아 원본 화면 그대로 처리합니다.",
+   "es": "%1p no sirve para esta fuente y este destino de superresolución; la imagen se procesa tal cual.",
+   "fr": "%1p ne convient pas à cette source et à cette cible de super-résolution ; l’image est traitée telle quelle.",
+   "de": "%1p passt nicht zu dieser Quelle und diesem Hochskalierungsziel; das Bild wird unverändert verarbeitet.",
+   "pt-BR": "%1p não serve para esta fonte e este alvo de super-resolução; a imagem é processada como está.",
+   "ru": "%1p не подходит для этого источника и цели апскейла; изображение обрабатывается как есть.",
+   "tr": "%1p bu kaynağa ve süper çözünürlük hedefine uymuyor; görüntü olduğu gibi işleniyor.",
+   "pl": "%1p nie pasuje do tego źródła i celu skalowania; obraz jest przetwarzany bez zmian."
+  },
+  {
    "zh": "指定路径…",
    "src": "qml/SettingsPage.qml",
    "zh-TW": "指定路徑…",
@@ -38598,6 +38673,36 @@
    "ru": "Следуйте инструкции, чтобы получить Account ID через официальный вход Sony, затем введите его в окне трансляции PS5 для сопряжения. Никогда не передавайте NPSSO сторонним сайтам.",
    "tr": "Hesap Kimliğinizi Sony'nin kendi oturum açma sayfası üzerinden almak için kılavuzu izleyin, sonra eşleştirmek için PS5 yayın penceresine girin. NPSSO'nuzu asla üçüncü taraf bir siteye vermeyin.",
    "pl": "Postępuj zgodnie z przewodnikiem, aby uzyskać identyfikator konta przez logowanie Sony, a następnie wpisz go w oknie transmisji PS5, aby sparować. Nigdy nie podawaj swojego NPSSO na stronach firm trzecich."
+  },
+  {
+   "zh": "按指定的 %1p 还原到 %2x%3 后超分",
+   "src": "src/ui/bridge/Status.cpp",
+   "zh-TW": "依指定的 %1p 還原到 %2x%3 後超解析",
+   "en": "Set to %1p: reduced to %2x%3 before SR",
+   "ja": "指定した %1p に合わせ、%2x%3 に戻してから超解像します",
+   "ko": "지정한 %1p에 맞춰 %2x%3로 되돌린 뒤 초해상도를 적용합니다",
+   "es": "Fijado en %1p: se reduce a %2x%3 antes de la SR",
+   "fr": "Réglé sur %1p : réduit à %2x%3 avant la SR",
+   "de": "Auf %1p festgelegt: vor der SR auf %2x%3 verkleinert",
+   "pt-BR": "Definido como %1p: reduzido a %2x%3 antes da SR",
+   "ru": "Задано %1p: перед SR уменьшается до %2x%3",
+   "tr": "%1p olarak ayarlandı: SR'den önce %2x%3 boyutuna indirilir",
+   "pl": "Ustawiono %1p: przed SR zmniejszono do %2x%3"
+  },
+  {
+   "zh": "按指定的 %1p 还原到 %2x%3，再分两次超分",
+   "src": "src/ui/bridge/Status.cpp",
+   "zh-TW": "依指定的 %1p 還原到 %2x%3，再分兩次超解析",
+   "en": "Set to %1p: reduced to %2x%3, then SR in two passes",
+   "ja": "指定した %1p に合わせて %2x%3 に戻し、2 回に分けて超解像します",
+   "ko": "지정한 %1p에 맞춰 %2x%3로 되돌린 뒤 초해상도를 두 번에 나눠 적용합니다",
+   "es": "Fijado en %1p: se reduce a %2x%3 y la SR se aplica en dos pasadas",
+   "fr": "Réglé sur %1p : réduit à %2x%3, puis SR en deux passes",
+   "de": "Auf %1p festgelegt: auf %2x%3 verkleinert, dann SR in zwei Durchgängen",
+   "pt-BR": "Definido como %1p: reduzido a %2x%3, depois SR em duas passagens",
+   "ru": "Задано %1p: уменьшается до %2x%3, затем SR в два прохода",
+   "tr": "%1p olarak ayarlandı: %2x%3 boyutuna indirilir, sonra SR iki geçişte uygulanır",
+   "pl": "Ustawiono %1p: zmniejszono do %2x%3, potem SR w dwóch przebiegach"
   },
   {
    "zh": "按显示设备记忆",
@@ -42651,6 +42756,21 @@
    "pl": "Nie można otworzyć ustawień sterownika. Najpierw rozłącz przechwytywanie i zamknij aplikacje używające urządzenia."
   },
   {
+   "zh": "无法按指定的分辨率还原，已按原画面超分；原因见日志",
+   "src": "src/engine/EngineController.cpp",
+   "zh-TW": "無法依指定的解析度還原，已依原畫面超解析；原因見日誌",
+   "en": "Could not restore the stated resolution; the picture is upscaled as it is. See the log for the reason",
+   "ja": "指定した解像度に戻せないため、元の映像のまま超解像します。原因はログを確認してください",
+   "ko": "지정한 해상도로 복원할 수 없어 원본 화면 그대로 초해상도를 적용합니다. 원인은 로그를 확인하세요",
+   "es": "No se pudo restaurar la resolución indicada; la imagen se escala tal cual. Consulta el motivo en el registro",
+   "fr": "Impossible de revenir à la résolution indiquée ; l’image est agrandie telle quelle. Voir la raison dans le journal",
+   "de": "Die angegebene Auflösung konnte nicht wiederhergestellt werden; das Bild wird unverändert hochskaliert. Grund siehe Protokoll",
+   "pt-BR": "Não foi possível restaurar a resolução indicada; a imagem é ampliada como está. Veja o motivo no log",
+   "ru": "Не удалось вернуться к указанному разрешению; изображение масштабируется как есть. Причина в журнале",
+   "tr": "Belirtilen çözünürlüğe geri dönülemedi; görüntü olduğu gibi büyütülüyor. Neden için günlüğe bakın",
+   "pl": "Nie udało się przywrócić podanej rozdzielczości; obraz jest skalowany bez zmian. Przyczyna w dzienniku"
+  },
+  {
    "zh": "无法映射导出通信资源",
    "src": "src/engine/ExportJobManager.cpp",
    "zh-TW": "無法映射匯出通信資源",
@@ -45274,6 +45394,21 @@
    "ru": "Некоторые 4K IPTV-каналы передают HLG без указания в потоке. «Вкл.» обрабатывает необъявленные потоки от 10 бит как HLG (если SDR-источник потемнеет — отключите); «Расширенный» также принимает 8-битные перекодировки операторов (с белёсым изображением), но в тенях возможны полосы. После изменения откройте источник заново.",
    "tr": "Bazı 4K IPTV kanalları akışta bildirmeden HLG taşır. \"Açık\", bildirilmemiş 10 bit ve üzeri akışları HLG olarak işler (SDR kaynak koyulaşırsa kapatın); \"Genişletilmiş\" ayrıca operatörlerin 8 bit kod çevrimlerini (soluk görünenler) kabul eder, ancak gölgelerde hafif bantlaşma olabilir. Değişiklikten sonra kaynağı yeniden açın.",
    "pl": "Niektóre kanały IPTV w 4K przesyłają HLG bez jego deklarowania. „Wł.” traktuje niezadeklarowane strumienie 10-bit+ jako HLG (jeśli źródło SDR ciemnieje, wyłącz); „Rozszerzone” akceptuje także 8-bitowe transkodowania nośnika (te wyblakłe), choć cienie mogą lekko ulegać bandingowi. Po zmianie otwórz źródło ponownie."
+  },
+  {
+   "zh": "有些视频是从低分辨率放大来的，例如 360p 放大成 1080p。指定后先还原再超分，画面更清楚。只用于当前文件的播放，不影响导出。",
+   "src": "qml/SrStageEditor.qml",
+   "zh-TW": "有些影片是從低解析度放大來的，例如 360p 放大成 1080p。指定後先還原再超解析，畫面更清楚。只用於目前檔案的播放，不影響匯出。",
+   "en": "Some videos were enlarged from a lower resolution, such as 360p to 1080p. State it here to reduce them back before SR for a clearer picture. It applies to playback of the current file only, not to exports.",
+   "ja": "360p を 1080p に引き伸ばしたような動画があります。ここで指定すると、元の解像度に戻してから超解像するため鮮明になります。現在のファイルの再生だけに適用され、書き出しには影響しません。",
+   "ko": "360p를 1080p로 늘린 것처럼 낮은 해상도에서 확대된 동영상이 있습니다. 여기서 지정하면 되돌린 뒤 초해상도를 적용해 더 선명해집니다. 현재 파일의 재생에만 적용되며 내보내기에는 영향을 주지 않습니다.",
+   "es": "Algunos vídeos se ampliaron desde una resolución menor, por ejemplo de 360p a 1080p. Al indicarla aquí, se reducen de nuevo antes de la SR y la imagen queda más nítida. Solo vale para la reproducción del archivo actual, no para las exportaciones.",
+   "fr": "Certaines vidéos ont été agrandies depuis une résolution plus basse, par exemple de 360p à 1080p. Indiquée ici, elle est rétablie avant la SR et l'image est plus nette. Ne vaut que pour la lecture du fichier en cours, pas pour les exports.",
+   "de": "Manche Videos wurden aus einer niedrigeren Auflösung vergrößert, etwa von 360p auf 1080p. Hier angegeben, werden sie vor der SR zurückverkleinert und wirken schärfer. Gilt nur für die Wiedergabe der aktuellen Datei, nicht für Exporte.",
+   "pt-BR": "Alguns vídeos foram ampliados de uma resolução menor, por exemplo de 360p para 1080p. Indicada aqui, ela é restaurada antes da SR e a imagem fica mais nítida. Vale só para a reprodução do arquivo atual, não para exportações.",
+   "ru": "Некоторые видео увеличены из более низкого разрешения, например из 360p в 1080p. Если указать его здесь, оно вернётся перед SR и картинка станет чётче. Действует только при воспроизведении текущего файла, на экспорт не влияет.",
+   "tr": "Bazı videolar daha düşük bir çözünürlükten büyütülmüştür, örneğin 360p'den 1080p'ye. Burada belirtilirse SR'den önce geri indirilir ve görüntü netleşir. Yalnızca geçerli dosyanın oynatılmasında kullanılır, dışa aktarmayı etkilemez.",
+   "pl": "Niektóre filmy powiększono z niższej rozdzielczości, np. z 360p do 1080p. Podana tutaj zostaje przywrócona przed SR i obraz jest wyraźniejszy. Dotyczy tylko odtwarzania bieżącego pliku, nie eksportu."
   },
   {
    "zh": "有可用更新",
@@ -62571,6 +62706,21 @@
    "pl": "Wznów pozycję wideo lub ponownie otwórz ostatnie urządzenie przechwytujące i ustawienia"
   },
   {
+   "zh": "视频放大前的分辨率",
+   "src": "qml/SrStageEditor.qml",
+   "zh-TW": "影片放大前的解析度",
+   "en": "Resolution before upscaling",
+   "ja": "拡大前の解像度",
+   "ko": "확대 전 해상도",
+   "es": "Resolución antes de ampliar",
+   "fr": "Résolution avant agrandissement",
+   "de": "Auflösung vor der Vergrößerung",
+   "pt-BR": "Resolução antes da ampliação",
+   "ru": "Разрешение до увеличения",
+   "tr": "Büyütmeden önceki çözünürlük",
+   "pl": "Rozdzielczość przed powiększeniem"
+  },
+  {
    "zh": "视频文件 (*.mp4 *.mkv *.mov *.avi *.webm *.ts *.m2ts);;所有文件 (*)",
    "src": "src/ui/bridge/Chain.cpp",
    "zh-TW": "影片檔案 (*.mp4 *.mkv *.mov *.avi *.webm *.ts *.m2ts);;所有檔案 (*)",
@@ -64624,6 +64774,21 @@
    "ru": "Закончите спаривание и сначала введите действительный адрес хоста.",
    "tr": "Önce eşleştirmeyi tamamlayın ve geçerli bir sunucu adresi girin.",
    "pl": "Najpierw dokończ parowanie i wpisz prawidłowy adres hosta."
+  },
+  {
+   "zh": "请先打开视频文件，再指定它放大前的分辨率。",
+   "src": "src/ui/bridge/Enhancement.cpp",
+   "zh-TW": "請先開啟影片檔案，再指定它放大前的解析度。",
+   "en": "Open a video file first, then set its resolution before upscaling.",
+   "ja": "先に動画ファイルを開いてから、拡大前の解像度を指定してください。",
+   "ko": "먼저 동영상 파일을 연 다음 확대 전 해상도를 지정하세요.",
+   "es": "Abre primero un archivo de vídeo y luego indica su resolución antes de ampliar.",
+   "fr": "Ouvrez d'abord un fichier vidéo, puis indiquez sa résolution avant agrandissement.",
+   "de": "Öffnen Sie zuerst eine Videodatei und wählen Sie dann ihre Auflösung vor der Vergrößerung.",
+   "pt-BR": "Abra primeiro um arquivo de vídeo e depois indique a resolução antes da ampliação.",
+   "ru": "Сначала откройте видеофайл, затем укажите его разрешение до увеличения.",
+   "tr": "Önce bir video dosyası açın, sonra büyütmeden önceki çözünürlüğünü belirtin.",
+   "pl": "Najpierw otwórz plik wideo, a potem podaj jego rozdzielczość przed powiększeniem."
   },
   {
    "zh": "请先打开视频，再在画面上绘制保护区域",
