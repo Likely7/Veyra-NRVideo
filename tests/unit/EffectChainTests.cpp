@@ -11,6 +11,7 @@
 
 #include <cstdio>
 #include <string>
+#include <tuple>
 
 using namespace veyra::engine;
 
@@ -1817,6 +1818,125 @@ __declspec(noinline) static void testSmartSrStages(){
     check(d->smartSr&&!d->smartSrBlocked&&!d->sourcePostActive(),"smart SR: a colour node ahead of SR is part of the input conversion");
 }
 
+// The resolution a video file was enlarged from, stated by the user (SrSource.h).
+static void testSrSource(){
+    using namespace veyra;using pipeline::Extent;using pipeline::srSourceExtent;using pipeline::srSourceClass;using pipeline::srSourceBelow;
+    check(srSourceExtent({3840,2160},1080)==Extent{1920,1080}&&srSourceExtent({1920,1080},360)==Extent{640,360}&&srSourceExtent({3840,2160},900)==Extent{1600,900}&&
+          srSourceExtent({720,480},360)==Extent{540,360}&&srSourceExtent({720,480},240)==Extent{360,240},"SR source: a file at the stated height");
+    check(srSourceExtent({3840,1608},1080)==Extent{1920,804}&&srSourceExtent({2880,2160},1080)==Extent{1440,1080}&&srSourceExtent({2160,3840},720)==Extent{720,1280}&&
+          srSourceExtent({1920,800},720)==Extent{1280,528},"SR source: 1080p is what people call it, for a wide film, 4:3 and an upright video too");
+    check(srSourceClass({1920,720})==1080&&srSourceClass({3840,1440})==2160&&srSourceClass({1280,480})==720&&srSourceClass({1920,1200})==1200&&srSourceClass({1920,1088})==1088&&
+          srSourceClass({2560,1080})==1080&&srSourceClass({3440,1440})==1440&&srSourceClass({3840,1080})==1080&&srSourceClass({4096,2160})==2160&&srSourceClass({854,480})==480,
+          "SR source: a very wide film is still a 1080 or 2160 one, a wide screen goes by its lines");
+    {
+        bool inverse=true,close=true;double worst=0;uint32_t most=0;
+        for(const Extent s:{Extent{3840,2160},{4096,2160},{3840,1600},{3840,1606},{3840,1608},{2880,2160},{2160,3840},{4096,1716},{3440,1440},{2560,1080},{1920,1080},{1920,800},{1920,804},{1920,1088},{1440,1080},{1080,1920},{1280,720},{1280,534},{854,480},{720,480},{720,576}})
+            for(const uint32_t h:pipeline::kSrSourceHeights){
+                const Extent e=srSourceExtent(s,h);if(!e.valid())continue;
+                const double k=double(h)/srSourceClass(s);uint32_t phases=0;
+                close=close&&!(e.width&1)&&!(e.height&1)&&std::abs(e.width/(s.width*k)-1)<=.0175&&std::abs(e.height/(s.height*k)-1)<=.0175;
+                for(const auto& [from,to]:{std::pair{s.width,e.width},std::pair{s.height,e.height}}){
+                    const auto axis=pipeline::smartSrInverseAxis(from,to,pipeline::SmartSrScaler::Bilinear,true);inverse=inverse&&axis.q&&axis.taps.size()==axis.q;phases+=axis.q;
+                    if(from>8*to)continue;  // 28 taps reach less far there
+                    // Taking a bilinear upscale back gives the line again, in every phase.
+                    std::vector<double> line(to),drawn(from);
+                    for(uint32_t i=0;i<to;++i)line[i]=.5+.4*std::sin(i*1.7)*std::cos(i*.31);
+                    for(uint32_t j=0;j<from;++j){int i0,i1;double w0,w1;pipeline::smartSrBilinear(j,from,to,i0,w0,i1,w1);drawn[j]=w0*line[size_t(i0)]+w1*line[size_t(i1)];}
+                    for(uint32_t i=to/4;i<to*3/4;++i){
+                        double v=0;const int base=int(pipeline::smartSrCentre(i,axis.p,axis.q))-pipeline::kSmartSrTapOrigin;
+                        for(uint32_t t=0;t<pipeline::kSmartSrTaps;++t)v+=axis.taps[i%axis.q][t]*drawn[size_t(std::clamp(base+int(t),0,int(from)-1))];
+                        worst=std::max(worst,std::abs(v-line[i]));
+                    }
+                }
+                most=std::max(most,phases);
+            }
+        std::printf("  SR source: largest error of the inverse %.4f, at most %u dispatches\n",worst,most);
+        check(close,"SR source: the size used is within 1.75 % of the stated one, rounding included");
+        check(inverse&&worst<.04,"SR source: every usual shape and height is taken back by the inverse");
+        check(most<=100,"SR source: usual shapes take at most a hundred dispatches");
+        check(srSourceExtent({1366,768},360)==Extent{640,360}&&srSourceExtent({4096,2160},1440).width!=2730,
+              "SR source: the size moves for far fewer dispatches only");
+        check(!srSourceExtent({512,288},240,{3840,2160}).valid()&&srSourceExtent({512,288},240,{2560,1440}).valid(),
+              "SR source: 240 of 288 lines reaches 1440p, not 4K");
+    }
+    {
+        bool refused=true,taken=true;
+        for(const auto& [s,h]:{std::pair{Extent{1920,1080},1080u},{Extent{1920,1080},1440u},{Extent{1920,1088},1080u},{Extent{720,480},480u},{Extent{720,576},540u},{Extent{1920,1200},1080u},{Extent{2560,1600},1440u},{Extent{},360u},{Extent{1920,1080},0u}})
+            refused=refused&&!srSourceBelow(s,h)&&!srSourceExtent(s,h).valid()&&!srSourceExtent(s,h,{3840,2160}).valid();
+        for(const auto& [s,h]:{std::pair{Extent{1920,1080},900u},{Extent{720,576},480u},{Extent{720,480},360u},{Extent{1920,1200},900u},{Extent{1920,720},720u}})
+            taken=taken&&srSourceBelow(s,h)&&srSourceExtent(s,h).valid()&&srSourceExtent(s,h,{3840,2160}).valid();
+        check(refused&&taken,"SR source: no height closer than 5/6 of the file's own");
+    }
+    check(!pipeline::srSourceTwice({960,540},{3840,2160})&&pipeline::srSourceTwice({640,360},{3840,2160})&&pipeline::srSourceTwice({960,540},{5120,2880})&&
+          !pipeline::srSourceTwice({640,360},{2560,1440})&&!pipeline::srSourceTwice({},{3840,2160})&&pipeline::srSourceFirst({3840,2160})==Extent{1920,1080}&&
+          pipeline::srSourceFirst({5120,2144})==Extent{1920,804}&&pipeline::srSourceFirst({7680,4320})==Extent{1920,1080}&&pipeline::srSourceFirst({3240,2160})==Extent{1620,1080},
+          "SR source: two passes only where one falls short of 4x");
+    {
+        bool once=true;
+        for(const auto& [s,h,target]:{std::tuple{Extent{1920,800},360u,pipeline::SrTarget::Qhd},{Extent{852,480},360u,pipeline::SrTarget::Qhd},{Extent{1920,1036},360u,pipeline::SrTarget::Qhd},
+                                      {Extent{1920,1080},360u,pipeline::SrTarget::Qhd},{Extent{3840,1606},540u,pipeline::SrTarget::Uhd4K},{Extent{1920,1080},540u,pipeline::SrTarget::Uhd4K}}){
+            const Extent result=pipeline::srStageExtents(s,target).evaluated,e=srSourceExtent(s,h,result);
+            once=once&&e.valid()&&!pipeline::srSourceTwice(e,result)&&std::abs(e.height/(double(s.height)*h/srSourceClass(s))-1)<=.0175;
+        }
+        check(once,"SR source: a quarter of the result takes one pass, whatever the film is cut to");
+    }
+    check(srSourceExtent({1920,1080},360,{3840,2160})==Extent{640,360}&&srSourceExtent({1280,720},240,{3840,2160})==Extent{480,270}&&srSourceExtent({720,480},240,{3240,2160})==Extent{408,270}&&
+          srSourceExtent({720,480},240,{2160,1440})==Extent{360,240}&&!srSourceExtent({426,240},240,{7680,4320}).valid(),
+          "SR source: where two passes fall short as well, the lowest height that reaches the target");
+    {
+        bool reaches=true;
+        for(const Extent s:{Extent{1920,1080},{1920,800},{1440,1080},{1080,1920},{1280,720},{1280,534},{854,480},{720,480},{720,576},{2560,1440},{3840,1608},{3840,2160}})
+            for(const auto target:{pipeline::SrTarget::Qhd,pipeline::SrTarget::Uhd4K,pipeline::SrTarget::Uhd5K,pipeline::SrTarget::Uhd8K})for(const uint32_t h:pipeline::kSrSourceHeights){
+                const Extent result=pipeline::srStageExtents(s,target).evaluated,e=srSourceExtent(s,h,result),first=pipeline::srSourceFirst(result);
+                reaches=reaches&&(!e.valid()||(pipeline::srSourceReaches(e,first)&&pipeline::srSourceReaches(first,result)&&e.width<s.width&&e.height<s.height));
+            }
+        check(reaches,"SR source: and it does reach it for every usual shape");
+    }
+    EnhancementSettings s;s.nr=false;s.sr=true;s.multiplier=1;s.videoSrQuality=4;s.srTarget=pipeline::SrTarget::Uhd4K;
+    auto stated=s;stated.srSourceHeight=1080;auto wrong=s;wrong.srSourceHeight=1000;
+    check(!s.srSourceHeight&&stated.validate().empty()&&!wrong.validate().empty()&&requiresGraphRebuild(s,stated)&&!stated.sameActiveVideoParameters(s),
+          "SR source: nothing is stated by default, only the offered heights are valid, a change builds the graph again");
+    for(int off=0;off<3;++off){
+        auto a=s,b=stated;for(auto* x:{&a,&b}){if(off==0)x->sr=false;else if(off==1)x->videoSrQuality=16;else x->dualSrEnabled=true;}
+        check(a.activeVideoSettings()==b.activeVideoSettings(),"SR source: means nothing without a single standard RTX Video SR");
+    }
+    check(!freezeExportSettings(stated).srSourceHeight,"SR source: an export does not take it");
+    StageRequest file;file.sr=true;file.width=3840;file.height=2160;file.nvidiaAdapter=true;
+    auto plain=std::make_unique<pipeline::EnhanceGraphDesc>(),d=std::make_unique<pipeline::EnhanceGraphDesc>();
+    const auto same=[&](const StageRequest& r,const EnhancementSettings& a,const EnhancementSettings& b){
+        const auto p=describeStages(r,a,*plain),q=describeStages(r,b,*d);
+        return !d->srStated&&p.base==q.base&&p.srInput==q.srInput&&p.srOutput==q.srOutput&&p.srApplied==q.srApplied&&plain->enableSr==d->enableSr&&plain->smartSr==d->smartSr&&
+            plain->srInputWidth==d->srInputWidth&&plain->srInputHeight==d->srInputHeight&&plain->workWidth==d->workWidth&&plain->workHeight==d->workHeight&&
+            plain->fixedExecutionPlan==d->fixedExecutionPlan&&d->fixedExecutionPlanError.empty();
+    };
+    auto smart=stated;smart.smartSr=true;auto smartOnly=s;smartOnly.smartSr=true;
+    const auto p=describeStages(file,smart,*d);
+    check(d->enableSr&&d->srStated&&!d->smartSr&&!d->smartSrNativeCopy&&d->srInputWidth==1920&&d->srInputHeight==1080&&d->srOutputWidth==3840&&d->srOutputHeight==2160&&
+          d->workWidth==3840&&d->workHeight==2160&&p.srApplied&&d->fixedExecutionPlanError.empty()&&d->validateFixedExecutionPlan().empty(),
+          "SR source: a 4K file enters SR at the stated size and comes out at its own; the stated height goes before smart SR");
+    check(d->fixedExecutionPlan&&d->fixedExecutionPlan->stepCount==1&&d->fixedExecutionPlan->steps[0].type==EffectType::SuperResolution&&d->fixedExecutionPlan->steps[0].output==Extent{3840,2160},
+          "SR source: the execution plan holds the SR step at 1:1 as well");
+    auto r=file;r.width=1920;r.height=1080;auto low=stated;low.srSourceHeight=360;describeStages(r,low,*d);
+    check(d->srStated&&d->srInputWidth==640&&d->srInputHeight==360&&d->srOutputWidth==3840&&d->workWidth==3840&&d->validateFixedExecutionPlan().empty(),"SR source: 360 lines of a 1080-line file go to 4K");
+    auto fit=stated;fit.srOutput=pipeline::SrOutput::Qhd;describeStages(file,fit,*d);
+    check(d->srStated&&d->srInputWidth==1920&&d->srOutputWidth==3840&&d->workWidth==2560&&d->workHeight==1440&&d->validateFixedExecutionPlan().empty(),"SR source: the result can still be shrunk");
+    for(const bool native:{true,false}){
+        // An NR layer that is off still states its extent; the graph refuses one above its picture.
+        auto large=fit;large.nr=false;large.nrPolicy=pipeline::NrSizePolicy::Native;if(large.nrLayerCount)large.nrLayers[0].sizePolicy=pipeline::NrSizePolicy::Native;
+        if(!native)large.srOutput=pipeline::SrOutput::Target;
+        describeStages(file,large,*d);bool inside=!d->nrLayersExtent.empty();
+        for(size_t i=0;i<d->nrLayersExtent.size();++i)inside=inside&&d->nrLayersExtent[i].width<=d->nrFullExtent(i).width&&d->nrLayersExtent[i].height<=d->nrFullExtent(i).height;
+        check(d->srStated&&inside,"SR source: an NR layer that is off keeps to the size of the result");
+    }
+    check(same(file,s,s)&&same(r,stated,s)&&same(r,s,stated),"SR source: a height that is no reduction of the file changes nothing");
+    r=file;r.liveSource=true;check(same(r,s,stated)&&same(r,smartOnly,smart),"SR source: a live source keeps its SR, smart SR included");
+    r=file;r.exportJob=true;check(same(r,s,stated),"SR source: so does an export");
+    r=file;r.stillImage=true;check(same(r,s,stated),"SR source: and a picture");
+    r=file;r.sr=false;check(same(r,s,stated),"SR source: and a file without SR");
+    r=file;r.nvidiaAdapter=false;r.amdAdapter=true;check(same(r,s,stated),"SR source: and another card");
+    auto dualA=s;dualA.dualSrEnabled=true;dualA.srPrescale=pipeline::SrPrescale::P1080;auto dualB=dualA;dualB.srSourceHeight=1080;
+    check(same(file,dualA,dualB),"SR source: and double SR");
+}
 static void testSmartSr(){
     using namespace veyra;using pipeline::Extent;using pipeline::SrOutput;using pipeline::SrTarget;
     {
@@ -2346,6 +2466,7 @@ int main() {
     testWideChains();
     testThreeStepSr();
     testSupersampleSr();
+    testSrSource();
     testSmartSr();
     testSmartSrStages();
     {

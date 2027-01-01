@@ -197,6 +197,16 @@ PlayerUiFacade::Frame PlayerUiFacade::poll() {
     }
     // A source open can assign a fresh revision to a saved SR choice. Wait
     // for the safe tier to be applied and leave any newer request alone.
+    // The stated source resolution goes back with whatever the engine kept, once for each rejection:
+    // a later one belongs to the next file. Opening a source gives the request a newer revision.
+    if(snapshot.rejectedRevision&&snapshot.rejectedRevision!=lastSrSourceRejection_){
+        lastSrSourceRejection_=snapshot.rejectedRevision;
+        if(snapshot.rejectedRevision>=pendingSrRevision_&&pending_.srSourceHeight!=snapshot.desired.srSourceHeight){
+            veyra::log::info("ui-sr-rollback",std::format("rejectedRevision={} stated source {} -> {}",snapshot.rejectedRevision,pending_.srSourceHeight,snapshot.desired.srSourceHeight));
+            pending_.srSourceHeight=snapshot.desired.srSourceHeight;
+            lastAcceptedSettings_.reset();
+        }
+    }
     if(pendingSrRevision_&&snapshot.rejectedRevision==pendingSrRevision_)pending_.sr=snapshot.desired.sr;
     if (pendingSrRevision_ && snapshot.rejectedRevision >= pendingSrRevision_ &&
         snapshot.applied.revision >= snapshot.rejectedRevision &&

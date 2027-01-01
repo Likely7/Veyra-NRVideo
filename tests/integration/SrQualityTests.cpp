@@ -17,6 +17,7 @@
 #include <fstream>
 #include <memory>
 #include <array>
+#include <sstream>
 #include <string>
 #include <vector>
 extern "C" {
@@ -104,6 +105,11 @@ static int referenceTest(const std::filesystem::path& directory,const std::wstri
 // of the same graph's larger result. Readbacks are restricted to this test.
 namespace stage {
 using namespace veyra;
+// Creating the file named in VEYRA_TEST_STOP ends a long run between two frames, without killing a process that holds the GPU.
+bool stopRequested(){
+    static const std::filesystem::path file=[]{wchar_t name[1024]{};const DWORD n=GetEnvironmentVariableW(L"VEYRA_TEST_STOP",name,1024);return std::filesystem::path(n&&n<1024?name:L"");}();
+    return !file.empty()&&std::filesystem::exists(file);
+}
 // Copy a texture in a known state to the CPU and restore that state.
 bool read(gfx::D3D12DeviceContext& ctx,gfx::CommandSlotRing& ring,ID3D12Resource* tex,D3D12_RESOURCE_STATES state,unsigned bytesPerPixel,sink::RgbaImage& img){
     if(!tex)return false;
@@ -192,6 +198,7 @@ Run run(gfx::D3D12DeviceContext& ctx,gfx::CommandSlotRing& ring,const AVFrame* f
     if(!graph.initialize(desc)||!graph.createViews()){graph.shutdown();return r;}
     graph.recordGpuTimings();std::vector<double> ms;pipeline::EnhanceGraph::FrameOutputs out;bool ok=true;
     for(unsigned i=0;i<frames&&ok;++i){
+        if(stopRequested()){ok=false;break;}
         if(i==2&&liveSharpness){
             auto edited=settings;edited.fsrSrSharpness=liveSharpness;
             if(engine::requiresGraphRebuild(settings,edited)||!graph.applySettings(edited)){ok=false;break;}
@@ -203,6 +210,11 @@ Run run(gfx::D3D12DeviceContext& ctx,gfx::CommandSlotRing& ring,const AVFrame* f
         ok=tex&&read(ctx,ring,tex,D3D12_RESOURCE_STATE_COMMON,tex->GetDesc().Format==DXGI_FORMAT_R16G16B16A16_FLOAT?8:4,r.output);}
     // The single-step and prescale SDR paths leave the encoded SR input in COMMON.
     if(ok&&readSrInput)ok=read(ctx,ring,graph.diagnosticVideoSrInput(),hdr?D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE:D3D12_RESOURCE_STATE_COMMON,4,r.srInput);
+    if(ok&&readSrInput&&graph.diagnosticVideoSrInput()->GetDesc().Format==DXGI_FORMAT_R10G10B10A2_UNORM)  // as codes of 255
+        for(size_t i=0;i+4<=r.srInput.pixels.size();i+=4){
+            auto* p=&r.srInput.pixels[i];uint32_t v;std::memcpy(&v,p,4);
+            for(int c=0;c<3;++c)p[c]=uint8_t(((v>>(10*c))&1023)*255.0/1023+.5);p[3]=255;
+        }
     if(ok&&readFirst)ok=read(ctx,ring,graph.diagnosticFirstSrLinear(),D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE,8,r.firstLinear);
     r.evaluations=graph.metrics().srEvaluateCount;r.enabled=graph.srEnabled();
     if(!ms.empty()){
@@ -840,6 +852,180 @@ int image(const std::filesystem::path& directory,const std::wstring& input,const
     ring.shutdown();ctx.shutdown();return saved?0:1;
 }
 
+// The stated resolution of a video file (SrSource.h) on drawn pictures enlarged bilinearly: SR gets the
+// picture back as it was drawn, one or two passes run, and the result is that of the small picture itself.
+int srSource(const std::filesystem::path& directory,bool levelsOnly=false){
+    std::filesystem::create_directories(directory);Logger::instance().openFile((directory/L"engine.log").wstring());
+    gfx::D3D12DeviceContext ctx;gfx::CommandSlotRing ring;Status status;
+    if(!ctx.initialize({},status)||!ring.initialize(ctx.device(),ctx.directQueue(),ctx.fence(),ctx.fenceEvent(),4,status))return 2;
+    using pipeline::Extent;using pipeline::SrTarget;constexpr unsigned Frames=24;
+    bool ok=true;const auto check=[&](bool value,const std::string& name){std::cout<<(value?"PASS ":"FAIL ")<<name<<std::endl;ok=ok&&value;};
+    const auto enlarge=[](const sink::RgbaImage& p,Extent to){
+        sink::RgbaImage img;img.width=to.width;img.height=to.height;img.pixels.assign(size_t(to.width)*to.height*4,255);
+        for(uint32_t y=0;y<to.height;++y){
+            int y0,y1;double v0,v1;pipeline::smartSrBilinear(y,to.height,p.height,y0,v0,y1,v1);
+            for(uint32_t x=0;x<to.width;++x){
+                int x0,x1;double u0,u1;pipeline::smartSrBilinear(x,to.width,p.width,x0,u0,x1,u1);
+                const auto at=[&](int i,int j){return p.pixels.data()+(size_t(j)*p.width+size_t(i))*4;};
+                for(size_t c=0;c<3;++c)img.pixels[(size_t(y)*to.width+x)*4+c]=uint8_t(v0*(u0*at(x0,y0)[c]+u1*at(x1,y0)[c])+v1*(u0*at(x0,y1)[c]+u1*at(x1,y1)[c])+.5);
+            }
+        }
+        return img;
+    };
+    // Mean difference in codes, away from the border.
+    const auto apart=[](const sink::RgbaImage& a,const sink::RgbaImage& b){
+        if(!a.width||a.width!=b.width||a.height!=b.height||a.pixels.size()!=b.pixels.size())return 1e9;
+        double sum=0;size_t n=0;
+        for(uint32_t y=16;y+16<a.height;++y)for(uint32_t x=16;x+16<a.width;++x)for(size_t c=0;c<3;++c,++n)sum+=std::abs(int(a.pixels[(size_t(y)*a.width+x)*4+c])-int(b.pixels[(size_t(y)*a.width+x)*4+c]));
+        return sum/double(n);
+    };
+    const auto play=[&](const char* name,const AVFrame* frame,bool hdr,uint32_t height,SrTarget target,pipeline::SrOutput output=pipeline::SrOutput::Target,bool input=true){
+        auto settings=vsr(4,target);settings.srSourceHeight=height;settings.srOutput=output;
+        auto r=run(ctx,ring,frame,hdr,settings,input,false,false,Frames);
+        std::cout<<"SR_SOURCE "<<name<<" stated="<<height<<" in="<<r.srIn.width<<'x'<<r.srIn.height<<" sr="<<r.srOut.width<<'x'<<r.srOut.height<<" out="<<r.output.width<<'x'<<r.output.height
+                 <<" evaluations="<<r.evaluations<<" srMs="<<r.srMs<<" ok="<<r.ok<<std::endl;
+        return r;
+    };
+    constexpr Extent uhd{3840,2160},hd{1920,1080};
+    // Even patches, 8 x 4: SR has nothing to sharpen in them, so each must keep its level in one pass and in two.
+    {
+        const auto level=[](int i){return uint8_t(12+i*7);};
+        const auto patches=[&](Extent e){
+            sink::RgbaImage img;img.width=e.width;img.height=e.height;img.pixels.assign(size_t(e.width)*e.height*4,255);
+            for(uint32_t y=0;y<e.height;++y)for(uint32_t x=0;x<e.width;++x)for(size_t c=0;c<3;++c)img.pixels[(size_t(y)*e.width+x)*4+c]=level(int(y*4/e.height*8+x*8/e.width));
+            return img;
+        };
+        const auto codes=[](const Run& r,bool hdr){  // the middle of each patch, in codes of 255 (sRGB or PQ)
+            std::vector<double> v;const auto& o=r.output;if(!r.ok||!o.width)return v;
+            for(uint32_t i=0;i<32;++i){
+                double sum=0;size_t n=0;
+                for(uint32_t y=o.height*(4*(i/8)+1)/16;y<o.height*(4*(i/8)+3)/16;y+=3)for(uint32_t x=o.width*(4*(i%8)+1)/32;x<o.width*(4*(i%8)+3)/32;x+=3)for(size_t c=0;c<3;++c,++n){
+                    const size_t at=(size_t(y)*o.width+x)*4+c;
+                    if(!hdr){sum+=o.pixels[at];continue;}
+                    const double p=std::pow(std::clamp(double(half(o,at))*80/10000,0.0,1.0),2610.0/16384);
+                    sum+=255*std::pow((3424.0/4096+2413.0/128*p)/(1+2392.0/128*p),2523.0/32);
+                }
+                v.push_back(sum/double(n));
+            }
+            return v;
+        };
+        const auto drawn=[&](int i,bool hdr){  // the code of a patch in the file
+            if(!hdr)return double(level(i));
+            const double p=std::pow(decode(level(i))*200/10000,2610.0/16384);return 255*std::pow((3424.0/4096+2413.0/128*p)/(1+2392.0/128*p),2523.0/32);
+        };
+        const auto keeps=[&](const char* name,Extent e,bool hdr,std::initializer_list<uint32_t> heights,pipeline::SrOutput shown=pipeline::SrOutput::Target){
+            const auto picture=patches(e);const auto file=hdr?hdrFrame(picture):sdrFrame(picture);if(!file)return check(false,name);
+            for(const uint32_t height:heights){
+                const auto v=codes(play(name,file.get(),hdr,height,SrTarget::Uhd4K,shown,false),hdr);
+                double mean=0,worst=0;for(size_t i=0;i<v.size();++i){const double d=v[i]-drawn(int(i),hdr);mean+=d/double(v.size());if(std::abs(d)>std::abs(worst))worst=d;}
+                std::cout<<"SR_SOURCE_LEVELS "<<name<<" stated="<<height<<" mean="<<mean<<" worst="<<worst<<" codes of 255"<<std::endl;
+                if(height)check(v.size()==32&&std::abs(mean)<.75&&std::abs(worst)<1.5,std::string(name)+" from "+std::to_string(height)+" lines keeps its levels");
+            }
+        };
+        keeps("720x480 patches",{720,480},false,{0,360,240});
+        keeps("1080 patches",hd,false,{0,360,540});
+        keeps("1080 patches, shown in 2K",hd,false,{0,360,540},pipeline::SrOutput::Qhd);
+        keeps("1440 patches, HDR10",{2560,1440},true,{0,720,480});
+        if(levelsOnly){ring.shutdown();ctx.shutdown();std::cout<<"SR_SOURCE_RESULT passed="<<ok<<std::endl;return ok?0:1;}
+    }
+    {
+        const auto lowPicture=pattern(960,540);const auto file=sdrFrame(enlarge(lowPicture,hd)),itself=sdrFrame(lowPicture);if(!file||!itself)return 2;
+        const auto off=play("540 in 1080",file.get(),false,0,SrTarget::Uhd4K),on=play("540 in 1080",file.get(),false,540,SrTarget::Uhd4K),direct=play("540 itself",itself.get(),false,0,SrTarget::Uhd4K);
+        const double back=apart(on.srInput,lowPicture),result=apart(on.output,direct.output),before=apart(off.output,direct.output);
+        std::cout<<"SR_SOURCE_APART input="<<back<<" result="<<result<<" without="<<before<<std::endl;
+        check(off.ok&&off.srIn==hd&&off.evaluations==Frames,"nothing stated: SR reads the file itself, once a frame");
+        check(on.ok&&on.srIn==Extent{960,540}&&on.evaluations==Frames&&back<1.0,"540 lines stated: SR reads the picture as it was drawn");
+        check(on.ok&&direct.ok&&result<2.0&&result<before/2,"and makes of it what it makes of the small picture itself");
+        const auto wide=play("540 in 1080 to 5K",file.get(),false,540,SrTarget::Uhd5K);
+        check(wide.ok&&wide.evaluations==2*Frames&&wide.output.width==5120,"for 5K it takes two passes");
+    }
+    {
+        const auto lowPicture=pattern(640,360);const auto file=sdrFrame(enlarge(lowPicture,hd));if(!file)return 2;
+        const auto twice=play("360 in 1080",file.get(),false,360,SrTarget::Uhd4K),once=play("360 in 1080",file.get(),false,360,SrTarget::Qhd);
+        check(twice.ok&&twice.evaluations==2*Frames&&apart(twice.srInput,lowPicture)<1.0,"360 lines go to 4K in two passes");
+        check(once.ok&&once.evaluations==Frames&&once.output.width==2560,"and to 2K in one");
+        // Both results are the same picture: shrunk to the same size they agree.
+        const auto a=shrink(twice.output,640,360,false),b=shrink(once.output,640,360,false),c=shrink(enlarge(lowPicture,hd),640,360,false);
+        double d1=0,d2=0;for(size_t i=0;i<a.size();++i){d1+=std::abs(a[i]-b[i]);d2+=std::abs(a[i]-c[i]);}
+        std::cout<<"SR_SOURCE_LINEAR twice-once="<<d1/double(a.size())<<" twice-file="<<d2/double(a.size())<<std::endl;
+        check(d1/double(a.size())<.02&&d2/double(a.size())<.04,"two passes keep the picture and its brightness");
+    }
+    {
+        const auto file=sdrFrame(enlarge(pattern(1920,1080),uhd));if(!file)return 2;
+        const auto on=play("1080 in 2160",file.get(),false,1080,SrTarget::Uhd4K),fit=play("1080 in 2160, shown in 2K",file.get(),false,1080,SrTarget::Uhd4K,pipeline::SrOutput::Qhd,false),
+            lowPicture=play("1080 in 2160, 720 stated",file.get(),false,720,SrTarget::Uhd4K);
+        check(on.ok&&on.srIn==hd&&on.srOut==uhd&&on.output.width==3840&&on.evaluations==Frames,"a 4K file stays 4K");
+        check(fit.ok&&fit.output.width==2560&&fit.evaluations==Frames,"and can be shown smaller");
+        check(lowPicture.ok&&lowPicture.srIn==Extent{1280,720}&&lowPicture.evaluations==Frames,"a lower height than the true one runs as well");
+    }
+    {
+        const auto file=sdrFrame(enlarge(pattern(540,360),{720,480}));if(!file)return 2;
+        const auto a=play("360 in 480",file.get(),false,360,SrTarget::Uhd4K),b=play("360 in 480",file.get(),false,240,SrTarget::Uhd4K);
+        check(a.ok&&a.srIn==Extent{540,360}&&a.output.width==3240&&a.evaluations==2*Frames,"a 720x480 file from 360 lines");
+        check(b.ok&&b.srIn==Extent{408,270}&&b.evaluations==2*Frames,"240 lines are raised to the 270 two passes need for 4K");
+    }
+    {
+        const auto file=hdrFrame(enlarge(pattern(1280,720),{2560,1440}));if(!file)return 2;
+        const auto off=play("720 in 1440, HDR10",file.get(),true,0,SrTarget::Uhd4K,pipeline::SrOutput::Target,false),on=play("720 in 1440, HDR10",file.get(),true,720,SrTarget::Uhd4K,pipeline::SrOutput::Target,false),
+            twice=play("720 in 1440, HDR10",file.get(),true,480,SrTarget::Uhd4K,pipeline::SrOutput::Target,false);
+        const auto mean=[](const sink::RgbaImage& i){double v=0;size_t n=0;for(size_t p=0;p<i.pixels.size()/2;++p)if(p%4!=3){v+=half(i,p);++n;}return n?v/double(n):-1;};
+        const double m0=mean(off.output),m1=mean(on.output),m2=mean(twice.output);std::cout<<"SR_SOURCE_HDR means="<<m0<<','<<m1<<','<<m2<<std::endl;
+        check(off.ok&&on.ok&&on.srIn==Extent{1280,720}&&m0>0&&std::abs(m1/m0-1)<.03,"HDR10 keeps its brightness");
+        // SR on PQ codes gives thin bright lines more weight, two passes more than one: 0.667 for 0.635 here.
+        check(twice.ok&&twice.evaluations==2*Frames&&std::abs(m2/m0-1)<.08,"two passes nearly so");
+    }
+    ring.shutdown();ctx.shutdown();std::cout<<"SR_SOURCE_RESULT passed="<<ok<<std::endl;return ok?0:1;
+}
+// Files with a stated resolution: <dir> sr-source-file <list.txt> <heights> [save]
+// list: one file per line; heights separated by commas, 0 for none; @1440 or @2880 behind one shows it in 2K
+// or 5K instead of 4K, +dn in front of that adds video denoise at its ordinary strength, +dn60 with luma 60 %. The first 30 frames go round until frame 164; one line per run. save: the last two frames.
+int srSourceFile(const std::filesystem::path& directory,const std::filesystem::path& listFile,const std::wstring& heights,bool save){
+    std::filesystem::create_directories(directory);Logger::instance().openFile((directory/L"engine.log").wstring());
+    gfx::D3D12DeviceContext ctx;gfx::CommandSlotRing ring;Status status;
+    if(!ctx.initialize({},status)||!ring.initialize(ctx.device(),ctx.directQueue(),ctx.fence(),ctx.fenceEvent(),4,status))return 2;
+    std::ifstream list(listFile);bool ok=true;
+    for(std::string line;!stopRequested()&&std::getline(list,line);){
+        while(!line.empty()&&(line.back()=='\r'||line.back()==' '))line.pop_back();
+        if(line.empty())continue;
+        const std::filesystem::path path(std::u8string(line.begin(),line.end()));
+        source::MediaFileSource media;source::SourceOpenDesc open;open.path=path.wstring();open.preferHardwareDecode=false;
+        std::vector<Frame> frames;pipeline::ColorDescription color{};
+        if(media.open(open)){
+            pipeline::FramePacket packet;const AVFrame* natural=nullptr;
+            while(frames.size()<30&&media.read(packet,&natural)==source::SourceReadStatus::Frame&&natural){frames.emplace_back(av_frame_clone(natural));color=packet.colorInfo;}
+        }
+        if(frames.empty()){std::cout<<"SR_SOURCE_FILE "<<path.filename().string()<<" unreadable"<<std::endl;ok=false;continue;}
+        const bool hdr=color.isHdrPath();
+        std::wstringstream each(heights);
+        for(std::wstring asked;!stopRequested()&&std::getline(each,asked,L',');){
+            const auto at=asked.find(L'@');const std::wstring to=at==std::wstring::npos?L"":asked.substr(at+1);
+            auto settings=vsr(4,to==L"1440"?pipeline::SrTarget::Qhd:to==L"2880"?pipeline::SrTarget::Uhd5K:pipeline::SrTarget::Uhd4K);settings.srSourceHeight=uint32_t(std::stoul(asked));
+            const auto dn=asked.find(L"+dn");settings.videoDenoiseEnabled=dn!=std::wstring::npos;
+            if(dn!=std::wstring::npos&&dn+3<asked.size()&&asked[dn+3]!=L'@')settings.videoDenoise.luma=float(std::stoul(asked.substr(dn+3)))/100.0f;
+            engine::StageRequest request;request.width=unsigned(frames[0]->width);request.height=unsigned(frames[0]->height);request.sr=true;
+            pipeline::EnhanceGraphDesc desc;engine::describeStages(request,settings,desc);
+            desc.hdrInput=desc.hdrOutput=hdr;desc.outputDitherStep=0;desc.runtimeAbsPath=runtime::localRuntimeDirectory().wstring();
+            pipeline::EnhanceGraph graph(ctx,ring);pipeline::EnhanceGraph::FrameOutputs out;std::vector<double> ms;
+            bool good=graph.initialize(desc)&&graph.createViews();graph.recordGpuTimings();
+            const std::string name=path.stem().string()+"_"+std::filesystem::path(asked).string();
+            for(unsigned i=0;i<165&&good;++i){
+                if(stopRequested()){good=false;break;}
+                out={};good=graph.process(frames[i%frames.size()].get(),i*1000.0/24,i==0,out,i+1,&color)&&ring.waitIdle();
+                for(const auto& t:graph.takeGpuTimings()){const auto& v=t.gpu[size_t(diagnostics::GpuStage::Sr)];if(v.milliseconds&&t.identity.sourceFrameId>100)ms.push_back(*v.milliseconds);}
+                if(good&&save&&!hdr&&i>=163){
+                    sink::RgbaImage image;good=read(ctx,ring,graph.videoFrameResource(out.videoSlot),D3D12_RESOURCE_STATE_COMMON,4,image)&&
+                        sink::saveImage((directory/(name+(i==163?"_a.png":".png"))).wstring(),image,false);
+                }
+            }
+            std::sort(ms.begin(),ms.end());uint64_t budget=0,memory=0;(void)ctx.videoMemoryInfo(budget,memory);  // of this process
+            std::cout<<"SR_SOURCE_FILE "<<name<<" in="<<desc.srInputWidth<<'x'<<desc.srInputHeight<<" sr="<<desc.srOutputWidth<<'x'<<desc.srOutputHeight<<" evaluations="<<graph.metrics().srEvaluateCount
+                     <<" srMs="<<(ms.empty()?-1:ms[ms.size()/2])<<" srMax="<<(ms.empty()?-1:ms.back())<<" memoryMiB="<<memory/(1024*1024)<<" ok="<<good<<std::endl;
+            ok=ok&&good;out={};ring.drainQueue();graph.shutdown();
+        }
+        media.close();
+    }
+    ring.shutdown();ctx.shutdown();std::cout<<"SR_SOURCE_FILE_RESULT passed="<<ok<<std::endl;return ok?0:1;
+}
 int fsrRcas(const std::filesystem::path& directory,bool amd,const wchar_t* input){
     std::filesystem::create_directories(directory);
     Logger::instance().openFile((directory/L"engine.log").wstring());
@@ -929,6 +1115,8 @@ int wmain(int argc,wchar_t** argv){
         CoUninitialize();return result;
     }
     if((argc==3||argc==4)&&std::wstring_view(argv[2])==L"smart-hdr"){const int result=stage::smart(argv[1],argc==4?argv[3]:L"");CoUninitialize();return result;}
+    if(argc==3&&(std::wstring_view(argv[2])==L"sr-source"||std::wstring_view(argv[2])==L"sr-source-levels")){const int result=stage::srSource(argv[1],std::wstring_view(argv[2])==L"sr-source-levels");CoUninitialize();return result;}
+    if((argc==5||argc==6)&&std::wstring_view(argv[2])==L"sr-source-file"){const int result=stage::srSourceFile(argv[1],argv[3],argv[4],argc==6);CoUninitialize();return result;}
     if(argc==3&&std::wstring_view(argv[2])==L"supersample"){const int result=stage::supersample(argv[1]);CoUninitialize();return result;}
     if(argc>=11&&std::wstring_view(argv[2])==L"sr-image"){
         const int result=stage::image(argv[1],argv[3],argv[4],unsigned(std::stoi(argv[5])),argv[6],argv[7],argv[8],argv[9],unsigned(std::stoi(argv[10])),argc>11?argv[11]:L"video");

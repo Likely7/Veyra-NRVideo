@@ -132,6 +132,7 @@ private:
     uint64_t lastHandledFgRejection_=0;
     uint64_t pendingNrRevision_=0;
     uint64_t pendingSrRevision_=0;
+    uint64_t lastSrSourceRejection_=0;
     veyra::engine::NrRuntime requestedNrRuntime_=veyra::engine::NrRuntime::Ampere;
     veyra::engine::FrameGenerationBackend requestedFgBackend_=veyra::engine::FrameGenerationBackend::Dlss;
     uint32_t requestedFgMultiplier_=1;

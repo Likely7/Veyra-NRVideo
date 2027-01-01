@@ -911,6 +911,7 @@ void QmlPlayerBridge::openSourceUri(const std::wstring& uri, const std::wstring&
     veyra::log::info("capture-ui", "open uri " + QString::fromStdWString(uri).toStdString());
     openAfterLivePage(screen ? tr("正在开始屏幕捕获…") : tr("正在打开采集设备 · %1").arg(utf8Of(label)), [this, uri, startupFullscreen] {
         if (impl_->preOpen) impl_->preOpen();
+        if (impl_->selectSrSource({})) emit settingsChanged();
         impl_->engine.previewView({});
         impl_->engine.open(impl_->videoWindow, uri, impl_->options);
         bindOpeningSession(startupFullscreen);

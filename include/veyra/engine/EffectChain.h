@@ -199,6 +199,7 @@ struct ChainExecutionRequest {
     // anti-aliasing behind it (SR reads the source's own scaled picture).
     bool smartSr = false;
     pipeline::SrSizing srSizing = pipeline::SrSizing::ScaleToTarget;
+    pipeline::Extent srStated{};  // statedSrInput(), empty: SR reads its stage input
 };
 struct ChainExecutionStep {
     EffectType type = EffectType::NrEnhance;

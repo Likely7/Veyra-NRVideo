@@ -81,6 +81,58 @@ struct EnhancementHotkeyBridgeTest {
               restarted.vfgPerfOptimized(), "the cycled VFG settings survive a restart without a default preset");
     }
 
+    // The resolution stated for a file belongs to that file (names stand for paths, nothing is opened).
+    static void srSources(QmlPlayerBridge& b) {
+        auto& i = state(b);
+        check(b.srSourceHeight() == 0, "SR source: nothing is stated by default");
+        b.setSrSourceHeight(1080);
+        check(b.srSourceHeight() == 0, "SR source: nothing can be stated without an open file");
+        i.rememberSrSource("a.mkv", 720, 1);
+        check(i.srSourceFor("a.mkv") == 720 && i.srSourceFor("b.mkv") == 0 && i.srSourceFor({}) == 0, "SR source: it belongs to one file");
+        check(i.selectSrSource("a.mkv") && b.srSourceHeight() == 720 && i.options.settings.srSourceHeight == 720 && !i.selectSrSource("a.mkv"),
+              "SR source: opening the file takes it");
+        check(i.selectSrSource("b.mkv") && b.srSourceHeight() == 0 && i.options.settings.srSourceHeight == 0, "SR source: the next file does not");
+        check(i.selectSrSource("a.mkv") && b.srSourceHeight() == 720 && i.selectSrSource({}) && b.srSourceHeight() == 0,
+              "SR source: the first file gets it back, a stream does not");
+        i.sourceLabel = L"a.mkv"; i.selectSrSource("a.mkv");
+        b.setSrSourceHeight(0);
+        check(b.srSourceHeight() == 0 && i.srSourceFor("a.mkv") == 0, "SR source: taken back after the file was stopped it is forgotten as well");
+        i.sourceLabel.clear(); i.rememberSrSource("a.mkv", 720, 1);
+        i.rememberSrSource({}, 1080, 2);
+        check(i.srSourceFor({}) == 0, "SR source: what is stated for a stream is not kept");
+        i.rememberSrSource("a.mkv", 0, 3);
+        check(i.srSourceFor("a.mkv") == 0, "SR source: taking it back forgets the file");
+        for (int n = 0; n < 41; ++n) i.rememberSrSource(QString("film %1").arg(n), 540, 10 + n);
+        check(i.srSourceFor("film 0") == 0 && i.srSourceFor("film 1") == 540 && i.srSourceFor("film 40") == 540 &&
+              i.prefs.value("srSourceHeights").toMap().size() == 40, "SR source: the last 40 files are remembered");
+        check(b.srSourceHeights().size() == qsizetype(pipeline::kSrSourceHeights.size()), "SR source: every height is offered without a file");
+        const auto idle = i.snapshot;
+        i.snapshot.running = true; i.snapshot.capture = i.snapshot.image = false; i.snapshot.sourceWidth = 1920; i.snapshot.sourceHeight = 800;
+        check(b.srSourceHeights() == QVariantList({240, 360, 480, 540, 720, 900}), "SR source: only heights below the file's own are offered");
+        i.snapshot.sourceWidth = 720; i.snapshot.sourceHeight = 480;
+        check(b.srSourceHeights() == QVariantList({240, 360}), "SR source: 240 and 360 lines for a 480-line file");
+        i.snapshot.sourceWidth = 512; i.snapshot.sourceHeight = 288;
+        const auto kept = i.facade.pendingSettings();
+        const auto draft = i.draftGlobals;  // node mode shows the draft's target
+        auto target = kept; target.srTarget = i.draftGlobals.srTarget = pipeline::SrTarget::Uhd4K; i.facade.setPending(target);
+        check(b.srSourceHeights().isEmpty(), "SR source: 240 of 288 lines falls short of 4K in two passes and is not offered");
+        target.srTarget = i.draftGlobals.srTarget = pipeline::SrTarget::Qhd; i.facade.setPending(target);
+        check(b.srSourceHeights() == QVariantList{240}, "SR source: it is offered for 1440p");
+        i.facade.setPending(kept); i.draftGlobals = draft;
+        i.snapshot.sourceWidth = 720; i.snapshot.sourceHeight = 480;
+        auto& a = i.snapshot.applied;
+        a.sr = true; a.videoSrQuality = 4; a.dualSrEnabled = false; a.srTarget = pipeline::SrTarget::Uhd4K; i.snapshot.srActive = true;
+        check(b.srSourceStatus().isEmpty(), "SR source: no status line when nothing is stated");
+        a.srSourceHeight = 360;
+        check(b.srSourceStatus() == QmlPlayerBridge::tr("按指定的 %1p 还原到 %2x%3，再分两次超分").arg(360).arg(540).arg(360), "SR source: the status names the size and the two passes");
+        a.srTarget = pipeline::SrTarget::Qhd;
+        check(b.srSourceStatus() == QmlPlayerBridge::tr("按指定的 %1p 还原到 %2x%3 后超分").arg(360).arg(540).arg(360), "SR source: one pass up to four times the size");
+        a.srSourceHeight = 720;
+        check(b.srSourceStatus() == QmlPlayerBridge::tr("指定的 %1p 不适用于当前片源和超分目标，按原画面处理。").arg(720), "SR source: a height above the file's own is named as unusable");
+        i.snapshot = idle;
+        (void)i.savePrefs();
+    }
+
     static void preferenceRestart(engine::EngineController& controller, const QString& folder) {
         const std::filesystem::path dir(folder.toStdWString());
         QDir().mkpath(folder);
@@ -114,6 +166,7 @@ struct EnhancementHotkeyBridgeTest {
                   b.contentRate() == 0 && !b.amdFlowPyramid() && b.audioOffsetMs() == -81 && b.vsrStrength() == 100,
                   "FG preset does not replace audio, SR or the source cadence");
             check(b.applyPresetIndex(0) && matches(b), "manual preset restores rendering, flow, FG and audio");
+            srSources(b);
         }
         {
             QmlPlayerBridge b(controller, dir);
@@ -124,6 +177,8 @@ struct EnhancementHotkeyBridgeTest {
         {
             QmlPlayerBridge b(controller, dir);
             check(matches(b), "default preset wins over conflicting shell preferences");
+            check(b.srSourceHeight() == 0 && state(b).srSourceFor("film 3") == 540 && state(b).srSourceFor("film 0") == 0,
+                  "SR source: what is stated for files survives a restart and starts no file");
             check(b.setDefaultPreset(-1), "clear startup preset before testing a detached node");
             b.setNodeMode(1);
             b.setVsrStrength(13); b.setNisSharpness(39);

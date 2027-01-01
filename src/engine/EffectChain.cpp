@@ -635,7 +635,7 @@ ChainValidation compileChainExecutionPlan(const EffectChain& chain, const ChainE
     // SR processing is its evaluated size; a supersample shrink makes the step
     // output smaller than that.
     const auto resolved = pipeline::ResolutionPlan::make(request.source,true,pipeline::NrSizePolicy::Native,true,0,
-        request.srTarget,false,0,request.srPrescale,request.srOutput,request.dualSrEnabled,request.dualSrTarget,{},request.srSizing);
+        request.srTarget,false,0,request.srPrescale,request.srOutput,request.dualSrEnabled,request.dualSrTarget,{},request.srSizing,request.srStated);
     const pipeline::SrStageExtents srStage{resolved.srInput,resolved.srOutput,resolved.base};
     ChainExecutionPlan plan;
     auto cursor = request.source;
@@ -877,6 +877,8 @@ bool requiresGraphRebuild(const EnhancementSettings& savedPrevious, const Enhanc
     if (previous.srPrescale != next.srPrescale || previous.srOutput != next.srOutput) return true;
     // Smart SR adds the detection probe and the descale resources.
     if (previous.smartSr != next.smartSr) return true;
+    // A stated source resolution changes what SR reads and adds the descale resources.
+    if (previous.srSourceHeight != next.srSourceHeight) return true;
     if(previous.dualSrEnabled!=next.dualSrEnabled||previous.dualSrTarget!=next.dualSrTarget||previous.dualSrQuality!=next.dualSrQuality)return true;
     // A different DLSS SR model (render preset) needs a new SR feature.
     if (previous.dlssSrModel != next.dlssSrModel) return true;

@@ -111,7 +111,9 @@ inline SmartSrAxis smartSrAlignedInverseAxis(uint32_t high){
     axis.taps.push_back(taps);
     return axis;
 }
-inline SmartSrAxis smartSrInverseAxis(uint32_t high,uint32_t low,SmartSrScaler scaler=SmartSrScaler::Bilinear){
+// `anyRatio` is for a stated file (SrSource.h): where the length holds two periods only, the taps come from the
+// one further from the edge. Smart SR keeps the taps it has.
+inline SmartSrAxis smartSrInverseAxis(uint32_t high,uint32_t low,SmartSrScaler scaler=SmartSrScaler::Bilinear,bool anyRatio=false){
     SmartSrAxis axis;
     if(!low||low>=high)return axis;
     if(scaler==SmartSrScaler::Aligned2x)return high==2*low?smartSrAlignedInverseAxis(high):axis;
@@ -127,7 +129,8 @@ inline SmartSrAxis smartSrInverseAxis(uint32_t high,uint32_t low,SmartSrScaler s
     std::vector<double> c(low),d(low),z(low);
     for(uint32_t phase=0;phase<axis.q;++phase){
         // An interior render sample of this phase, away from edge effects.
-        const uint32_t row=(low/2/axis.q)*axis.q+phase;
+        uint32_t row=(low/2/axis.q)*axis.q+phase;
+        if(anyRatio&&row>=axis.q&&row+kSmartSrTaps>low)row-=axis.q;
         // Row of the pseudo-inverse: solve (U^T U) z = e_row (Thomas), then U z.
         for(uint32_t i=0;i<low;++i){
             const double b=diag[i]-(i?off[i-1]*c[i-1]:0.0);

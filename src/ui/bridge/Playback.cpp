@@ -472,6 +472,8 @@ void QmlPlayerBridge::openDirectPath(const QString& path, bool startupFullscreen
     emit mediaOpenRequested();
     impl_->openingSource = true;
     impl_->openingSessionId = 0;
+    // The same address again (play after its end or a failure) keeps the source resolution stated for it.
+    const bool sameAddress = network && impl_->liveKind == QLatin1String("url") && impl_->sourceLabel == wide;
     impl_->sourceLabel = wide;
     impl_->liveKind.clear();
     impl_->liveLabel.clear();
@@ -506,6 +508,7 @@ void QmlPlayerBridge::openDirectPath(const QString& path, bool startupFullscreen
         rememberSource(QStringLiteral("network"), summaryLabel, utf8Of(protectedAddr->storage()));
     }
     if (impl_->preOpen) impl_->preOpen();
+    if (!sameAddress && impl_->selectSrSource(network ? QString() : openTarget)) emit settingsChanged();
     auto options = impl_->options;
     options.softwareDecode = impl_->prefString("decode") == QLatin1String("software");
     options.hardwareDecodeOnly = impl_->prefString("decode") == QLatin1String("hardware");

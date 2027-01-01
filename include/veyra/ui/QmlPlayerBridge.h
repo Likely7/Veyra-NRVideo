@@ -527,6 +527,11 @@ class QmlPlayerBridge : public QObject {
     Q_PROPERTY(int srOutput READ srOutput WRITE setSrOutput NOTIFY settingsChanged)
     // Smart SR (EnhancementSettings::smartSr): render detection for one standard RTX Video SR pass.
     Q_PROPERTY(bool smartSr READ smartSr WRITE setSmartSr NOTIFY settingsChanged)
+    // The height the open video file was enlarged from (EnhancementSettings::srSourceHeight), 0: as it is.
+    // Remembered for that file. The heights that can be stated for it, all of them without a file.
+    Q_PROPERTY(int srSourceHeight READ srSourceHeight WRITE setSrSourceHeight NOTIFY settingsChanged)
+    Q_PROPERTY(QVariantList srSourceHeights READ srSourceHeights NOTIFY mediaStateChanged)
+    Q_PROPERTY(QString srSourceStatus READ srSourceStatus NOTIFY mediaStateChanged)
     Q_PROPERTY(bool protectionEnabled READ protectionEnabled WRITE setProtectionEnabled NOTIFY settingsChanged)
     Q_PROPERTY(QVariantMap protectionState READ protectionState NOTIFY protectionChanged)
     Q_PROPERTY(bool exclusionOverlayVisible READ exclusionOverlayVisible WRITE setExclusionOverlayVisible NOTIFY protectionChanged)
@@ -1361,6 +1366,10 @@ public:
     int srOutput() const;
     void setSrOutput(int value);
     bool smartSr() const;
+    int srSourceHeight() const;
+    void setSrSourceHeight(int height);
+    QVariantList srSourceHeights() const;
+    QString srSourceStatus() const;
     void setSmartSr(bool enabled);
     Q_INVOKABLE void enableSmartSrOneClick();
     Q_INVOKABLE void enableDeblurSrOneClick();

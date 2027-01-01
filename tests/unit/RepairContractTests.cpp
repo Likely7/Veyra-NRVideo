@@ -188,6 +188,11 @@ int main(){
         recovered=requested;recovered.videoSrQuality=2;
         check(engine::disableFailedBackend(recovered,engine::FailedBackend::OpticalFlow)&&!recovered.nr&&recovered.sr&&recovered.multiplier==1,"flow failure disables dependent consumers while retaining spatial video SR");
         check(!engine::disableFailedBackend(recovered,engine::FailedBackend::OpticalFlow),"repeated failure cannot create an unbounded recovery loop");
+        recovered=requested;recovered.videoSrQuality=4;recovered.srSourceHeight=360;
+        check(engine::disableFailedBackend(recovered,engine::FailedBackend::Sr)&&recovered.sr&&!recovered.srSourceHeight,"SR failure at a stated source resolution goes on with plain SR");
+        check(engine::disableFailedBackend(recovered,engine::FailedBackend::Sr)&&!recovered.sr&&recovered.nr&&recovered.multiplier==2,"and turns SR off when that fails too");
+        recovered=requested;recovered.videoSrQuality=4;recovered.srSourceHeight=360;recovered.dualSrEnabled=true;
+        check(engine::disableFailedBackend(recovered,engine::FailedBackend::Sr)&&!recovered.sr,"double SR does not use the stated resolution: its failure turns SR off at once");
         source::DolbyVisionInfo dv;dv.present=dv.baseLayer=true;dv.profile=5;dv.compatibility=1;
         check(dv.route()==source::DolbyBaseLayer::Hdr10,"DV P5 base layer is pinned to the routed HDR10 container so the RPU conversion can run");
         check(dv.description().find(L"还没有可用的 RPU 转换参数")!=std::wstring::npos,

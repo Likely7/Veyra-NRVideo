@@ -1251,6 +1251,8 @@ struct QmlPlayerBridge::Impl {
         for(uint32_t i=0;i<restored.nrLayerCount&&i<restored.nrLayers.size();++i)
             nrEnableRollback|=before.nrLayers[i].enabled!=restored.nrLayers[i].enabled;
         const bool srEnableRollback=before.sr!=restored.sr;
+        const bool srSourceRollback=before.srSourceHeight!=restored.srSourceHeight;
+        if(srSourceRollback)keepSrSource();  // the next open does not run into it again
         if(nrEnableRollback||srEnableRollback){
             for(auto* c:{&chain,&acceptedChain}){
                 uint32_t nrIndex=0;
@@ -1302,9 +1304,9 @@ struct QmlPlayerBridge::Impl {
             if (draftGlobals.dualSrQuality == before.dualSrQuality)
                 draftGlobals.dualSrQuality = restored.dualSrQuality;
         }
-        if (fgRollback || srRollback || nrEnableRollback || srEnableRollback)
+        if (fgRollback || srRollback || nrEnableRollback || srEnableRollback || srSourceRollback)
             options=engine::PlayerOptions::from(restored,engine::runtimeOrder(acceptedChain));
-        const bool rolledBack = fgRollback || nrRollback || nrLabRollback || srRollback || nrEnableRollback || srEnableRollback;
+        const bool rolledBack = fgRollback || nrRollback || nrLabRollback || srRollback || nrEnableRollback || srEnableRollback || srSourceRollback;
         if (!frame.changed && haveSnapshot) return rolledBack;
         snapshot = frame.snapshot;
         publishedRevision = frame.revision;
@@ -1326,6 +1328,41 @@ struct QmlPlayerBridge::Impl {
         return QmlPlayerBridge::tr(rifeHdrReasonSource);
     }
 
+    // The resolution stated for a video file (EnhancementSettings::srSourceHeight) belongs to it, for the
+    // last 40 as with the playback positions, and never goes on to the next one, where it would take detail
+    // away. A stream has no lasting name (empty): it keeps its own until another page or address is opened.
+    uint32_t srSourceFor(const QString& file) const {
+        const int height = file.isEmpty() ? 0 : prefs.value(QStringLiteral("srSourceHeights")).toMap().value(file).toMap().value(QStringLiteral("height")).toInt();
+        return height > 0 && pipeline::validSrSourceHeight(uint32_t(height)) ? uint32_t(height) : 0;
+    }
+    void rememberSrSource(const QString& file, uint32_t height, qint64 now) {
+        if (file.isEmpty()) return;
+        auto files = prefs.value(QStringLiteral("srSourceHeights")).toMap();
+        if (height) files[file] = QVariantMap{{"height", int(height)}, {"t", now}};
+        else files.remove(file);
+        while (files.size() > 40) {
+            auto oldest = files.begin();
+            for (auto it = files.begin(); it != files.end(); ++it)
+                if (it.value().toMap().value("t").toLongLong() < oldest.value().toMap().value("t").toLongLong()) oldest = it;
+            files.erase(oldest);
+        }
+        prefs[QStringLiteral("srSourceHeights")] = files;
+    }
+    // What is stated now, for the open file.
+    void keepSrSource() {
+        rememberSrSource(liveKind.isEmpty() ? QString::fromStdWString(sourceLabel) : QString(), facade.pendingSettings().srSourceHeight, QDateTime::currentSecsSinceEpoch());
+        if (prefsSaveTimer) prefsSaveTimer->start(); else (void)savePrefs();
+    }
+    // Before a source is opened with `options`; the one still playing is not touched.
+    bool selectSrSource(const QString& file) {
+        auto settings = facade.pendingSettings();
+        const uint32_t want = srSourceFor(file);
+        if (settings.srSourceHeight == want) return false;
+        settings.srSourceHeight = want;
+        facade.setPending(settings);
+        options = engine::PlayerOptions::from(settings, engine::runtimeOrder(activeRuntime()), &options);
+        return true;
+    }
     // The chain is the source of truth for the stage settings; every commit
     // writes it back over the struct so the two can never disagree.
     bool commit(engine::EnhancementSettings settings) {

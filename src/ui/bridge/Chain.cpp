@@ -1119,6 +1119,10 @@ bool QmlPlayerBridge::resetNode(uint id) {
         impl_->draftGlobals.srOutput = defaults.srOutput;
         impl_->draftGlobals.smartSr = defaults.smartSr;
         impl_->draftGlobals.dualSrEnabled=false;impl_->draftGlobals.dualSrTarget=defaults.dualSrTarget;impl_->draftGlobals.dualSrQuality=defaults.dualSrQuality;
+        if (previous.srSourceHeight) {  // of the open file, so not one of the globals
+            auto s = previous; s.srSourceHeight = 0;
+            impl_->facade.setPending(s);
+        }
     }
     if (!impl_->revalidate(true, &previous)) {
         const auto error = impl_->validation.message; node = before;
@@ -1127,6 +1131,7 @@ bool QmlPlayerBridge::resetNode(uint id) {
         impl_->chain.fgMultiplier = multiplier; impl_->chain.fgStrictAdmission = strict; impl_->revalidate();
         emit notice(uiText(error), true); return false;
     }
+    if (settings().srSourceHeight != previous.srSourceHeight) impl_->keepSrSource();
     emitChainChanged(); emit settingsChanged(); return true;
 }
 

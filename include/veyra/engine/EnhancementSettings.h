@@ -10,6 +10,7 @@
 #include <string_view>
 #include <optional>
 #include "veyra/pipeline/ResolutionPlan.h"
+#include "veyra/pipeline/SrSource.h"
 #include "veyra/source/CaptureBuffer.h"
 #include "veyra/engine/ColorSettings.h"
 #include "veyra/engine/AntiAliasSettings.h"
@@ -552,6 +553,10 @@ struct EnhancementSettings {
     // 4K output of a 1080p/1440p game), inverts that upscale and enlarges the
     // render instead. Native frames keep the ordinary SR. Off by default.
     bool smartSr=false;
+    // The height the open video file was enlarged from, as the user stated it (pipeline/SrSource.h):
+    // a single standard RTX Video SR takes it back there first. 0: as it is. It belongs to one file,
+    // so it is no part of presets, and exports keep the ordinary SR.
+    uint32_t srSourceHeight=0;
     bool dualSrEnabled=false;
     pipeline::SrTarget dualSrTarget=pipeline::SrTarget::Uhd4K;
     uint32_t dualSrQuality=kDefaultVideoSrQuality; // upscaling backend and tier, independent of the base
@@ -740,6 +745,7 @@ struct EnhancementSettings {
         if(!sr||!rtxVideoSr(videoSrQuality)||dualSrEnabled||nativeDeblur)active.srOutput=defaults.srOutput;
         // Smart SR runs with one standard RTX Video SR pass and no supersample shrink.
         if(!sr||!ngxVideoSr(videoSrQuality)||dualSrEnabled||active.srOutput!=pipeline::SrOutput::Target)active.smartSr=defaults.smartSr;
+        if(!sr||!ngxVideoSr(videoSrQuality)||dualSrEnabled)active.srSourceHeight=defaults.srSourceHeight;
         if(multiplier<=1){
             active.frameGenerationBackend=defaults.frameGenerationBackend;active.vfgQuality=defaults.vfgQuality;
             active.vfgFlowResolution=defaults.vfgFlowResolution;active.vfgHighFlowResolution=defaults.vfgHighFlowResolution;
@@ -994,6 +1000,7 @@ struct EnhancementSettings {
         if(nisSharpness>100)return "invalid NIS sharpness";
         if(!pipeline::validSrTarget(srTarget))return "invalid SR target";
         if(!pipeline::validSrPrescale(srPrescale))return "invalid SR prescale";
+        if(!pipeline::validSrSourceHeight(srSourceHeight))return "invalid SR source height";
         if(!pipeline::validSrOutput(srOutput))return "invalid SR output";
         if(!pipeline::validSrTarget(dualSrTarget)||!validVideoSrQuality(dualSrQuality))return "invalid second SR target or quality";
         if(opticalFlowBackend!=OpticalFlowBackend::Nvidia&&opticalFlowBackend!=OpticalFlowBackend::AmdFidelityFx&&opticalFlowBackend!=OpticalFlowBackend::GpuDis)return "invalid optical flow backend";
