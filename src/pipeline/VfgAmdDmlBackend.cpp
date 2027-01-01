@@ -2067,7 +2067,9 @@ bool VfgAmdDmlBackend::initializeImpl(gfx::D3D12DeviceContext& context, ID3D12Co
             regularFile(shDir / L"VfgAmdWindowCrossAttnCompact.dxil") &&
             regularFile(shDir / L"VfgAmdFlowMidWarpSlot.dxil") &&
             regularFile(shDir / L"VfgAmdFinalMergeDirect.dxil");
-        p.useNativeDml = allowOptimized && context.adapter().vendorId == kAmdVendorId && !forceOrt &&
+        // Allow native DirectML single-command-list path on both AMD and NVIDIA
+        // when SM 6.6 / Wave32 / native FP16 / DML FL 6.3 checks pass; falls back to ORT on init failure.
+        p.useNativeDml = allowOptimized && !forceOrt &&
             (quality == 1u || hasNativeHighShaders) &&
             amd_vfg_detail::supportsNativeDmlFeatureLevel63(p.dmlDevice.Get());
         p.ortGraphReplay = allowOptimized && !p.useNativeDml && !forceOrt;

@@ -95,6 +95,12 @@ int main() {
     verify(hardwareSupports(HardwareEffect::AmdVfg,devices[6]));
     verify(!hardwareSupports(HardwareEffect::AmdVfg,devices[7]));
     verify(hardwareSupports(HardwareEffect::AmdVfg,rdna3Gpu));
+    // Turing (RTX 20 / SM 7.5): DirectML+HLSL VFG allowed; native CUDA Ampere+ effects stay gated.
+    EffectGpu turingGpu{};turingGpu.vendor=0x10DE;turingGpu.rtx=true;turingGpu.turing=true;
+    verify(hardwareSupports(HardwareEffect::Vfg,turingGpu));
+    verify(hardwareSupports(HardwareEffect::AmdVfg,turingGpu));
+    verify(!hardwareSupports(HardwareEffect::NvidiaAmpere,turingGpu));
+    verify(!hardwareSupports(HardwareEffect::NvidiaNr50,turingGpu));
     // Both merge sides use Ampere: VFG compatibility and streaming Video SR.
     ampereGpu.vendor=0x10DE;
     verify(hardwareSupports(HardwareEffect::NvidiaAmpere,ampereGpu));

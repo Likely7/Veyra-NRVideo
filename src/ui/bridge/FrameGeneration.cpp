@@ -6,6 +6,13 @@
 #include <QThread>
 
 namespace veyra::ui {
+namespace {
+// Adapters that can only run VFG via DirectML + HLSL (High/Medium): AMD and NVIDIA Turing (RTX 20 / SM 7.5).
+bool vfgDmlOnlyGpu() {
+    const auto gpu = effectGpu();
+    return gpu.vendor == 0x1002u || (gpu.vendor == 0x10DEu && gpu.turing && !(gpu.ampere || gpu.ada || gpu.blackwell));
+}
+}
 // --- frame generation --------------------------------------------------------
 QString QmlPlayerBridge::fgBackendName() const {
     switch(settings().frameGenerationBackend){
@@ -54,7 +61,7 @@ QString QmlPlayerBridge::fgProviderText() const {
     const auto& s=impl_->snapshot;
     if(fgBackendName()==QLatin1String("vfg")){
         const auto cap=effectCapabilities().value("vfg").toMap();
-        if(!vfgHardwarePossible())return tr("VFG 需要 NVIDIA RTX 30 / 40 / 50 或 AMD 显卡");
+        if(!vfgHardwarePossible())return tr("VFG 需要 NVIDIA RTX 20 / 30 / 40 / 50 或 AMD 显卡");
         if(!cap.value("available").toBool())return cap.value("reason").toString();
         if(primaryGpuVendor()==0x1002u)
             return tr("画质最稳的 AI 补帧（2X～8X · 支持 SDR/HDR10）；AMD 显卡固定使用性能优化版（DirectML + HLSL 特征缓存），支持高/中两档与原生光流分辨率调节");
@@ -124,10 +131,10 @@ void QmlPlayerBridge::setFgBackendName(const QString& rawValue) {
     }
     s.frameGenerationBackend = want;
     if (want == engine::FrameGenerationBackend::Vfg) {
-        if (primaryGpuVendor() == 0x1002u) {
+        if (vfgDmlOnlyGpu()) {
             s.vfgPerfOptimized = true;
             if (s.vfgQuality != 1u && s.vfgQuality != 2u)
-                s.vfgQuality = 2u; // AMD VFG supports High (2) and Medium (1)
+                s.vfgQuality = 2u; // DirectML VFG supports High (2) and Medium (1)
         } else if (legacyAmdAlias) {
             s.vfgPerfOptimized = true;
         }
@@ -189,13 +196,13 @@ QVariantList QmlPlayerBridge::fgMultiplierChoices() const {
 
 int QmlPlayerBridge::vfgQuality()const{
     const auto q = settings().vfgQuality;
-    if (primaryGpuVendor() == 0x1002u) return (q == 1u) ? 1 : 2;
+    if (vfgDmlOnlyGpu()) return (q == 1u) ? 1 : 2;
     return int(q);
 }
 void QmlPlayerBridge::setVfgQuality(int value){
     if(value<0||uint32_t(value)>=engine::kVfgQualityCount)return;
-    if (primaryGpuVendor() == 0x1002u && value != 1 && value != 2) {
-        emit notice(tr("AMD 显卡当前仅支持 VFG 高档与中档"), true);
+    if (vfgDmlOnlyGpu() && value != 1 && value != 2) {
+        emit notice(tr("DirectML VFG 当前仅支持高档与中档"), true);
         emit settingsChanged();
         return;
     }
@@ -205,8 +212,8 @@ void QmlPlayerBridge::setVfgQuality(int value){
     emit settingsChanged();emitChainChanged();
 }
 QVariantList QmlPlayerBridge::vfgQualityChoices() const {
-    const bool amdLimited = primaryGpuVendor() == 0x1002u;
-    const QString amdNote = tr("AMD 显卡当前仅支持 VFG 高档与中档");
+    const bool amdLimited = vfgDmlOnlyGpu();
+    const QString amdNote = tr("DirectML VFG 当前仅支持高档与中档");
     auto make = [&](const char* id, const QString& label, bool enabled) {
         QVariantMap item{{"id", QString::fromLatin1(id)}, {"label", label}};
         if (!enabled) {
@@ -225,11 +232,11 @@ QVariantList QmlPlayerBridge::vfgQualityChoices() const {
     };
 }
 bool QmlPlayerBridge::vfgPerfOptimized() const {
-    if (primaryGpuVendor() == 0x1002u) return true;
+    if (vfgDmlOnlyGpu()) return true;
     return settings().vfgPerfOptimized;
 }
 void QmlPlayerBridge::setVfgPerfOptimized(bool value) {
-    if (primaryGpuVendor() == 0x1002u) {
+    if (vfgDmlOnlyGpu()) {
         emit settingsChanged();
         return;
     }
@@ -244,7 +251,7 @@ void QmlPlayerBridge::setVfgPerfOptimized(bool value) {
     emitChainChanged();
 }
 bool QmlPlayerBridge::vfgPerfOptimizedLocked() const {
-    return primaryGpuVendor() == 0x1002u;
+    return vfgDmlOnlyGpu();
 }
 bool QmlPlayerBridge::vfgPerfOptimizedAvailable() const {
     return effectCapabilities().value(QStringLiteral("vfg")).toMap().value(QStringLiteral("perfAvailable")).toBool();

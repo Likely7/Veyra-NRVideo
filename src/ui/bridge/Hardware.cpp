@@ -89,6 +89,7 @@ ui::EffectGpu effectGpu() {
     result.blackwell = name.contains("RTX 50", Qt::CaseInsensitive) || name.contains("Blackwell", Qt::CaseInsensitive);
     result.ada = name.contains("RTX 40", Qt::CaseInsensitive) || name.contains("Ada", Qt::CaseInsensitive);
     result.ampere = name.contains("GeForce RTX 30", Qt::CaseInsensitive);
+    result.turing = name.contains("RTX 20", Qt::CaseInsensitive) || name.contains("Turing", Qt::CaseInsensitive);
     // PR #413: RDNA4 by PCI device id first (AI PRO R9700 and other names without
     // "RX 90"), the name rule as fallback.
     const auto amdProvider = pipeline::amdNrProvider(d->VendorId, d->DeviceId, d->Description);
@@ -168,27 +169,30 @@ static QVariantMap scanEffectCapabilities() {
     out["anr"] = anr;
     add("dlss", H::Nvidia, exists(nr / "nvngx_dlssg.dll"), QObject::tr("需要 NVIDIA RTX 显卡"));
     {
-        // Unified VFG: NVIDIA RTX 30/40/50 (DirectML+HLSL "性能优化版" default ON, toggleable to native CUDA)
+        // Unified VFG: NVIDIA RTX 30/40/50 (DirectML+HLSL "性能优化版" default ON, toggleable to native CUDA),
+        // NVIDIA RTX 20 (Turing, SM 7.5: DirectML+HLSL locked ON; native CUDA VFG requires SM 8.6+),
         // and AMD DX12 GPUs (DirectML+HLSL "性能优化版" locked ON).
         const bool vfgHw = ui::hardwareSupports(H::Vfg, gpu);
         const bool isAmd = gpu.vendor == 0x1002;
+        const bool isTuringOnly = gpu.vendor == 0x10DE && gpu.turing && !(gpu.ampere || gpu.ada || gpu.blackwell);
+        const bool dmlOnly = isAmd || isTuringOnly;
         const bool dmlCompiled = pipeline::VfgAmdDmlBackend::compiledIn();
         const bool dmlRt = pipeline::VfgAmdDmlBackend::dmlRuntimeAvailable();
         const bool dmlModel = pipeline::VfgAmdDmlBackend::modelDllAvailable(nr.wstring());
         const bool dmlShaders = pipeline::VfgAmdDmlBackend::shadersAvailable()
             && pipeline::VfgAmdDmlBackend::mediumShadersAvailable();
         const bool dmlReady = vfgHw && dmlCompiled && dmlRt && dmlModel && dmlShaders;
-        const bool cudaReady = gpu.vendor == 0x10DE && vfgHw && pipeline::VfgBackend::runtimeAvailable(nr.wstring());
-        const bool vfgReady = isAmd ? dmlReady : (cudaReady || dmlReady);
+        const bool cudaReady = gpu.vendor == 0x10DE && !dmlOnly && vfgHw && pipeline::VfgBackend::runtimeAvailable(nr.wstring());
+        const bool vfgReady = dmlOnly ? dmlReady : (cudaReady || dmlReady);
         QString reason;
         if (!vfgHw) {
-            reason = QObject::tr("需要 NVIDIA RTX 30 / 40 / 50 或 AMD 显卡");
-        } else if (isAmd && !dmlReady) {
+            reason = QObject::tr("需要 NVIDIA RTX 20 / 30 / 40 / 50 或 AMD 显卡");
+        } else if (dmlOnly && !dmlReady) {
             if (!dmlCompiled) reason = QObject::tr("当前构建未启用 ONNX Runtime DirectML 支持");
             else if (!dmlRt) reason = QObject::tr("缺少 DirectML / ONNX Runtime 组件（可先下载 RIFE 组件或放入 runtime/amd-vfg）");
             else if (!dmlModel) reason = QObject::tr("缺少 nvVFXVideoFrameGeneration.dll（请放入 runtime/amd-vfg 或 runtime/nvidia-vfg）");
             else reason = QObject::tr("当前包缺少此功能的着色器组件");
-        } else if (!isAmd && !vfgReady) {
+        } else if (!dmlOnly && !vfgReady) {
             reason = QObject::tr("当前包缺少此功能的运行组件");
         }
         QString perfReason;
@@ -202,7 +206,7 @@ static QVariantMap scanEffectCapabilities() {
             {"available", vfgReady},
             {"reason", reason},
             {"perfAvailable", dmlReady},
-            {"perfLocked", isAmd},
+            {"perfLocked", dmlOnly},
             {"perfReason", perfReason}
         };
         out["vfg"] = vfgCap;
