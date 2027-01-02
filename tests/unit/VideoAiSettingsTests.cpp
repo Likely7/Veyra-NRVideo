@@ -97,6 +97,32 @@ int wmain(int argc,wchar_t** argv){
     check(videoSrFamily(21)==VideoSrFamily::Streaming&&videoSrTier(21)==2&&videoSrFamily(23)==VideoSrFamily::Streaming&&videoSrTier(23)==4,
           "streaming values report medium and ultra");
     check(videoSrQualityFor(VideoSrFamily::HighBitrate,0)==16&&videoSrQualityFor(VideoSrFamily::HighBitrate,9)==19,"tiers clamp to 1..4");
+    // Switching the algorithm keeps the tier (issue 729): `kept` is what the preferences hold.
+    {
+        constexpr VideoSrFamily families[]={VideoSrFamily::Standard,VideoSrFamily::HighBitrate,VideoSrFamily::Streaming,VideoSrFamily::Deblur};
+        constexpr uint32_t others[]={0,kVideoSrFsr,kVideoSrNis,kVideoSrAmf10,kVideoSrXess,kVideoSrFsr4};
+        const auto picked=[](uint32_t kept,uint32_t from,uint32_t to){return keepVideoSrTier(to,keptVideoSrTier(from,kept));};
+        const auto tierAt=[&](uint32_t kept,uint32_t from,uint32_t to){return keptVideoSrTier(to,picked(kept,from,to));};
+        for(auto family:families)for(uint32_t tier=1;tier<=4;++tier)for(uint32_t before=0;before<=4;++before){
+            const auto q=videoSrQualityFor(family,tier);
+            for(auto other:others)
+                check(videoSrQualityFor(family,keptVideoSrTier(other,picked(before,q,other)))==q,"an RTX family comes back from another algorithm at its tier");
+            for(auto next:families){
+                const auto there=videoSrQualityFor(next,keptVideoSrTier(q,before));
+                check(videoSrQualityFor(family,tierAt(before,q,there))==q,"a switch to another RTX family and back keeps the tier");
+            }
+        }
+        check(tierAt(0,3,23)==3&&tierAt(0,1,21)==1&&tierAt(0,2,21)==2&&tierAt(0,4,23)==4,
+              "streaming shows high as ultra and low as medium without losing them");
+        const auto high=picked(0,3,23),low=picked(0,1,21);
+        check(tierAt(high,23,21)==2&&tierAt(low,21,23)==4,"a tier picked on streaming replaces the kept one");
+        check(tierAt(high,23,0)==3&&tierAt(picked(high,23,0),0,23)==3,"and is still kept after another algorithm");
+        check(keptVideoSrTier(4,1)==4&&keptVideoSrTier(13,4)==2&&keptVideoSrTier(21,1)==2&&keptVideoSrTier(23,3)==4&&keptVideoSrTier(21,high)==2,
+              "a quality set by a preset or a fallback counts over the kept tier");
+        for(uint32_t q:{1u,2u,3u,4u,12u,19u,21u,23u})check(keptVideoSrTier(q,0)==videoSrTier(q),"without a kept tier the quality has the word");
+        for(auto other:others)for(uint32_t kept:{0u,5u,kTierHidden,kTierHidden+5u,99u,~0u})
+            check(keptVideoSrTier(other,kept)==kDefaultVideoSrQuality,"no kept tier, or an invalid one, is medium");
+    }
 
     // Double SR and the supersample shrink accept every family, also mixed.
     {

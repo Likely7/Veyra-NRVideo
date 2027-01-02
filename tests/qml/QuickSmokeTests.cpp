@@ -232,6 +232,8 @@ QtObject {
         if (q >= 1 && q <= 4) return q - 1
         return 0
     }
+    property var srKeptTiers: [1, 1]
+    function srKeptTier(second) { return srKeptTiers[second ? 1 : 0] }
     function srTierChoices(q) { return [{id:"0",label:"低"},{id:"1",label:"中"},{id:"2",label:"高"},{id:"3",label:"超高"}] }
     function srQualityFor(alg, tier) {
         if (alg === "rtx-db") return 12 + tier

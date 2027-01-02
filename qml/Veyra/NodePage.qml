@@ -1710,7 +1710,7 @@ VPage {
                         implicitWidth: 210 // the RTX Video SR family names need more than the default 150
                         options: veyra.srBackendChoices || []
                         value: options.find(o => o.id === veyra.srAlgorithmOf(veyra.videoSrQuality))?.label || ""
-                        onPicked: id => veyra.videoSrQuality = veyra.srQualityFor(id, veyra.srTierOf(veyra.videoSrQuality))
+                        onPicked: id => veyra.videoSrQuality = veyra.srQualityFor(id, veyra.srKeptTier(false))
                     }
                 }
                 VRow {

@@ -969,6 +969,24 @@ struct QmlPlayerBridge::Impl {
         return file.commit();
     }
     int prefInt(const char* key, int fallback) const { return prefs.contains(key) ? prefs.value(key).toInt() : fallback; }
+    // The RTX Video SR tier of an SR pass (second: of double SR) at `quality`, and what is left of
+    // it on DLSS SR or FSR: engine::keptVideoSrTier. The list and the node chain have settings of
+    // their own, so each keeps its tiers.
+    const char* srTierKey(bool second) const {
+        if (chain.mode == engine::ChainMode::Node) return second ? "nodeRtxDualSrTier" : "nodeRtxSrTier";
+        return second ? "rtxDualSrTier" : "rtxSrTier";
+    }
+    uint32_t keptSrTier(bool second, uint32_t quality) const {
+        return engine::keptVideoSrTier(quality, uint32_t(prefInt(srTierKey(second), 0)));
+    }
+    // After a switch to `quality`; `tier` is keptSrTier of the quality before it.
+    void keepSrTier(bool second, uint32_t tier, uint32_t quality) {
+        const int kept = int(engine::keepVideoSrTier(quality, tier));
+        if (kept == prefInt(srTierKey(second), int(engine::kDefaultVideoSrQuality))) return;
+        prefs[QLatin1String(srTierKey(second))] = kept;
+        if (prefsSaveTimer) prefsSaveTimer->start();
+        else if (!savePrefs()) veyra::log::warn("ui-prefs", "RTX Video SR tier not saved");
+    }
     void restoreExportPreferences() {
         const auto number = [&](const char* key, int low, int high, int fallback) {
             const int value = QJsonValue::fromVariant(prefs.value(QLatin1String(key))).toInt(fallback);
