@@ -162,6 +162,24 @@ constexpr uint32_t videoSrQualityFor(VideoSrFamily family,uint32_t tier){
     tier=tier<1?1u:tier>4?4u:tier;
     return family==VideoSrFamily::Deblur?11u+tier:family==VideoSrFamily::HighBitrate?15u+tier:family==VideoSrFamily::Streaming?(tier<=2?21u:23u):tier;
 }
+// The tier an SR pass keeps when its algorithm is switched (issue 729). `kept` is what the last
+// switch left: the tier, plus kTierHidden for a low or high that streaming shows as medium or
+// ultra; 0 or anything else is medium. DLSS SR, FSR and the others have no tier, so the kept one
+// stands. An RTX quality has its own, whoever set it, unless streaming hides the kept one.
+inline constexpr uint32_t kTierHidden=10;
+constexpr uint32_t keptVideoSrTier(uint32_t q,uint32_t kept){
+    const bool hidden=kept>kTierHidden;
+    uint32_t tier=hidden?kept-kTierHidden:kept;
+    if(tier<1||tier>4)tier=kDefaultVideoSrQuality;
+    if(!rtxVideoSr(q))return tier;
+    return hidden&&videoSrFamily(q)==VideoSrFamily::Streaming&&videoSrQualityFor(VideoSrFamily::Streaming,tier)==q?tier:videoSrTier(q);
+}
+// What a switch to `q` leaves of `tier`, the keptVideoSrTier of the quality before it.
+constexpr uint32_t keepVideoSrTier(uint32_t q,uint32_t tier){
+    if(!rtxVideoSr(q))return tier;
+    const bool hides=videoSrFamily(q)==VideoSrFamily::Streaming&&tier!=videoSrTier(q)&&videoSrQualityFor(VideoSrFamily::Streaming,tier)==q;
+    return hides?kTierHidden+tier:videoSrTier(q);
+}
 // DLSS SR model (videoSrQuality 0 only): 0 = DLSS 4 transformer (preset K,
 // what DLSS SR always used here), 1 = DLSS 4.5 second-generation transformer
 // (preset M), 2 = DLSS 4.5 Ultra Performance model (preset L). Both 4.5

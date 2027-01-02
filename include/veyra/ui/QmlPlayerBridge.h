@@ -812,6 +812,8 @@ public:
     Q_INVOKABLE QString srAlgorithmOf(int quality) const;
     Q_INVOKABLE int srTierOf(int quality) const;
     Q_INVOKABLE int srQualityFor(const QString& algorithm,int tier) const;
+    // The tier for another algorithm of the base or the second pass: the last one chosen there.
+    Q_INVOKABLE int srKeptTier(bool second) const;
     Q_INVOKABLE QVariantList srTierChoices(int quality) const;
     Q_INVOKABLE QString srQualityLabel(int quality,bool withFamily) const;
     Q_INVOKABLE QVariantMap effectAvailability(const QString& id) const;

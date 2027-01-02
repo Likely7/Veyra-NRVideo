@@ -1881,6 +1881,13 @@ if(VEYRA_BUILD_QML_UI AND Qt6_FOUND)
     target_include_directories(veyra_enhancement_hotkey_tests PRIVATE ${FFMPEG_INCLUDE_DIRS} apps/veyra/ui)
     target_compile_definitions(veyra_enhancement_hotkey_tests PRIVATE VEYRA_QML_DIR="${CMAKE_CURRENT_SOURCE_DIR}/qml")
     target_link_libraries(veyra_enhancement_hotkey_tests PRIVATE veyra_qml_bridge Qt6::Test)
+    # RTX Video SR tier across algorithm switches: the real bridge behind the list and node pages.
+    add_executable(veyra_sr_tier_memory_tests tests/integration/SrTierMemoryTests.cpp)
+    target_compile_features(veyra_sr_tier_memory_tests PRIVATE cxx_std_20)
+    target_compile_options(veyra_sr_tier_memory_tests PRIVATE /utf-8)
+    target_link_options(veyra_sr_tier_memory_tests PRIVATE /STACK:8388608)
+    target_compile_definitions(veyra_sr_tier_memory_tests PRIVATE VEYRA_QML_DIR="${CMAKE_CURRENT_SOURCE_DIR}/qml")
+    target_link_libraries(veyra_sr_tier_memory_tests PRIVATE veyra_qml_bridge Qt6::Test)
   endif()
   # Wrap rules of the enhancement hotkeys: header-only, no Qt.
   add_executable(veyra_hotkey_cycle_tests tests/unit/HotkeyCycleTests.cpp)

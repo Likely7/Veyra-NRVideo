@@ -183,8 +183,8 @@ ColumnLayout {
                 implicitWidth: 210
                 options: (veyra.srBackendChoices || []).filter(o => o.id !== "rtx-db")
                 value: options.find(o => o.id === veyra.srAlgorithmOf(veyra.dualSrQuality))?.label || ""
-                // Switching between RTX families keeps the tier; DLSS SR and FSR have none.
-                onPicked: id => veyra.dualSrQuality = veyra.srQualityFor(id, veyra.srTierOf(veyra.dualSrQuality))
+                // RTX Video SR comes back at the last tier of this pass, also after DLSS SR or FSR.
+                onPicked: id => veyra.dualSrQuality = veyra.srQualityFor(id, veyra.srKeptTier(true))
             }
         }
         VRow {

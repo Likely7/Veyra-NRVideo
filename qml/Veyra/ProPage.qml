@@ -2213,8 +2213,8 @@ VPage {
                                     implicitWidth: 210 // the RTX Video SR family names need more than the default 150
                                     options: veyra.srBackendChoices || []
                                     value: options.find(o => o.id === veyra.srAlgorithmOf(veyra.videoSrQuality))?.label || ""
-                                    // Switching between RTX families keeps the tier.
-                                    onPicked: id => veyra.videoSrQuality = veyra.srQualityFor(id, veyra.srTierOf(veyra.videoSrQuality))
+                                    // RTX Video SR comes back at the last tier, also after DLSS SR or FSR.
+                                    onPicked: id => veyra.videoSrQuality = veyra.srQualityFor(id, veyra.srKeptTier(false))
                                 }
                             }
                             VRow {

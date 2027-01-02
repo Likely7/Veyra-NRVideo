@@ -20,11 +20,13 @@ Item {
         property int savedQuality
         property int savedStrength
         property bool savedDualSr
+        property int savedSecond
         function init() {
             savedCapabilities = veyra.effectCapabilities
             savedQuality = veyra.videoSrQuality
             savedStrength = veyra.vsrStrength
             savedDualSr = veyra.dualSrEnabled
+            savedSecond = veyra.dualSrQuality
             const caps = Object.assign({}, savedCapabilities)
             caps.sr = {available: true, reason: ""}
             for (const q of [2, 5, 12, 13, 14, 15]) caps["sr" + q] = {available: true, reason: ""}
@@ -34,6 +36,8 @@ Item {
         }
         function cleanup() {
             veyra.dualSrEnabled = savedDualSr
+            veyra.dualSrQuality = savedSecond
+            veyra.srKeptTiers = [1, 1]
             veyra.vsrStrength = savedStrength
             veyra.videoSrQuality = savedQuality
             veyra.effectCapabilities = savedCapabilities
@@ -61,6 +65,13 @@ Item {
             veyra.videoSrQuality = 5
             compare(editor.deblur, false)
             compare(child("vsr-strength").visible, false)
+        }
+        // Issue 729: the second pass comes back from FSR at its own tier, not at medium or the base's.
+        function test_second_pass_comes_back_at_its_tier() {
+            veyra.srKeptTiers = [0, 3]
+            veyra.dualSrQuality = 5
+            child("dual-sr-algorithm").picked("rtx")
+            compare(veyra.dualSrQuality, 4)
         }
     }
 }

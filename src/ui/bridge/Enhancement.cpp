@@ -118,7 +118,10 @@ void QmlPlayerBridge::setDualSrQuality(int quality){
     const auto cap=effectCapabilities().value("sr"+QString::number(quality)).toMap();
     if(!cap.value("available").toBool()){emit notice(cap.value("reason").toString(),true);return;}
     auto s=settings();if(int(s.dualSrQuality)==quality)return;
-    s.dualSrQuality=uint32_t(quality);if(impl_->commit(s))emit settingsChanged();
+    const auto tier=impl_->keptSrTier(true,s.dualSrQuality);
+    s.dualSrQuality=uint32_t(quality);
+    if(!impl_->commit(s))return;
+    impl_->keepSrTier(true,tier,s.dualSrQuality);emit settingsChanged();
 }
 // Algorithm ids of the SR lists: "rtx" standard, "rtx-hb" high bitrate,
 // "rtx-st" streaming and "rtx-db" 1:1 AI deblur (each with tiers 1 low .. 4 ultra);
@@ -136,8 +139,11 @@ QString QmlPlayerBridge::srAlgorithmOf(int quality) const {
 int QmlPlayerBridge::srTierOf(int quality) const {
     return quality>=0&&engine::rtxVideoSr(unsigned(quality))?int(engine::videoSrTier(unsigned(quality))):0;
 }
-// The stored quality for an algorithm at a tier. Coming from DLSS SR or FSR
-// there is no tier yet, so an RTX family starts at the default medium tier.
+int QmlPlayerBridge::srKeptTier(bool second) const {
+    const auto s=settings();
+    return int(impl_->keptSrTier(second,second?s.dualSrQuality:s.videoSrQuality));
+}
+// The stored quality for an algorithm at a tier; an RTX family without one takes medium.
 int QmlPlayerBridge::srQualityFor(const QString& algorithm,int tier) const {
     const auto family=algorithm==QLatin1String("rtx")?std::optional(engine::VideoSrFamily::Standard):
         algorithm==QLatin1String("rtx-hb")?std::optional(engine::VideoSrFamily::HighBitrate):
@@ -176,7 +182,7 @@ void QmlPlayerBridge::setSmartSr(bool enabled) {
 }
 void QmlPlayerBridge::enableSmartSrOneClick() {
     auto s = settings();
-    const uint32_t tier = engine::rtxVideoSr(s.videoSrQuality) ? engine::videoSrTier(s.videoSrQuality) : engine::kDefaultVideoSrQuality;
+    const uint32_t tier = impl_->keptSrTier(false, s.videoSrQuality);
     const uint32_t q = engine::videoSrQualityFor(engine::VideoSrFamily::Standard, tier);
     const auto cap = effectCapabilities().value("sr" + QString::number(q)).toMap();
     if (!cap.value("available").toBool()) { emit notice(cap.value("reason").toString(), true); return; }
@@ -194,11 +200,11 @@ void QmlPlayerBridge::enableSmartSrOneClick() {
     s.dualSrEnabled = false;
     s.srOutput = pipeline::SrOutput::Target;
     s.smartSr = true;
-    if (impl_->commit(s)) { emit chainChanged(); emit settingsChanged(); }
+    if (impl_->commit(s)) { impl_->keepSrTier(false, tier, q); emit chainChanged(); emit settingsChanged(); }
 }
 void QmlPlayerBridge::enableDeblurSrOneClick() {
     auto s = settings();
-    const uint32_t tier = engine::rtxVideoSr(s.videoSrQuality) ? engine::videoSrTier(s.videoSrQuality) : engine::kDefaultVideoSrQuality;
+    const uint32_t tier = impl_->keptSrTier(false, s.videoSrQuality);
     const uint32_t q = engine::videoSrQualityFor(engine::VideoSrFamily::Deblur, tier);
     const auto cap = effectCapabilities().value("sr" + QString::number(q)).toMap();
     if (!cap.value("available").toBool()) { emit notice(cap.value("reason").toString(), true); return; }
@@ -215,7 +221,7 @@ void QmlPlayerBridge::enableDeblurSrOneClick() {
     s.videoSrQuality = q;
     s.dualSrEnabled = false;
     s.smartSr = false;
-    if (impl_->commit(s)) { emit chainChanged(); emit settingsChanged(); }
+    if (impl_->commit(s)) { impl_->keepSrTier(false, tier, q); emit chainChanged(); emit settingsChanged(); }
 }
 // The double SR reduction works with every SR backend; the supersample shrink
 // runs on RTX Video SR (every family) only.
@@ -243,8 +249,11 @@ void QmlPlayerBridge::setVideoSrQuality(int value) {
     if (!cap.value("available").toBool()) { emit notice(cap.value("reason").toString(), true); return; }
     auto s = settings();
     if (int(s.videoSrQuality) == value) return;
+    const uint32_t tier = impl_->keptSrTier(false, s.videoSrQuality);
     s.videoSrQuality = unsigned(value);
-    if (impl_->commit(s)) emit settingsChanged();
+    if (!impl_->commit(s)) return;
+    impl_->keepSrTier(false, tier, s.videoSrQuality);
+    emit settingsChanged();
 }
 int QmlPlayerBridge::audioOffsetMs() const { return settings().audioOffsetMs; }
 void QmlPlayerBridge::setAudioOffsetMs(int value) {
