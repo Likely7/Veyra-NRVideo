@@ -1397,6 +1397,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
             HdrDisplayState displayHdrState;
             bool displayQueryFailed=false;
             uint64_t hdrDisplaySerial=0;
+            bool displayHdr=false; // last answer of displayHdrActive
             // Windows HDR comes from the shared display state (the same background
             // query as refresh and VRR, asked again only on a display change, a
             // monitor change or 刷新显示器状态). A new graph waits for a missing or
@@ -1416,7 +1417,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                 if(!queried&&!displayQueryFailed)veyra::log::warn("display-color",std::format("HDR display query unavailable; using target-local hdr={} (unknown target defaults to SDR)",active));
                 if(queried&&displayQueryFailed)veyra::log::info("display-color",std::format("HDR display query recovered hdr={}",active));
                 displayQueryFailed=!queried.has_value();
-                return active;
+                return displayHdr=active;
             };
             pipeline::EnhanceGraphDesc gd;gd.sourceWidth=width;gd.sourceHeight=height;gd.hdrInput=!isImage&&activeSource->info().color.isHdrPath();
             {const auto& sourceColor=activeSource->info().color;
@@ -1463,6 +1464,10 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
             // adapter, so AMD NR never ran in the product (field log 2026-10-05,
             // RX 9070 XT: "normalized ... nr=false").
             const bool amdNrAdapter=ctx.adapter().vendorId==0x1002;
+            // Smart SR runs on SDR and on HDR10 (PQ). HLG and linear float are HDR as well, so a
+            // change between them does not show in gd.hdrInput.
+            const auto isPq=[](const pipeline::ColorDescription& c){return c.transfer==pipeline::TransferFunction::PQ&&!c.scRgb;};
+            bool sourcePq=isPq(activeSource->info().color);
             auto stageRequest=[&](const PlayerOptions& o){
                 StageRequest r;r.nr=o.nr;r.sr=o.sr;r.fg=o.fg;r.fgMultiplier=o.fgMultiplier;
                 r.width=width;r.height=height;r.stillImage=isImage;r.nvidiaAdapter=nvidiaAdapter;r.amdNr=amdNrAdapter;r.amdAdapter=amdNrAdapter;
@@ -1476,11 +1481,21 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                     if(GetMonitorInfoW(MonitorFromWindow(window,MONITOR_DEFAULTTONEAREST),&info))
                         r.baseCap={uint32_t(info.rcMonitor.right-info.rcMonitor.left),uint32_t(info.rcMonitor.bottom-info.rcMonitor.top)};
                 }
+                // No display query here: one that no hdrOutput follows would hide a display
+                // change from the check in the frame loop. applyDisplayHdr corrects an old answer.
+                if(o.settings.smartSr)
+                    r.smartSrOff=gd.hdrInput&&!sourcePq?pipeline::SmartSrOff::Source:
+                        gd.hdrInput&&!o.settings.useHdrPreview(gd.hdrInput,displayHdr)?pipeline::SmartSrOff::ToneMapped:
+                        pipeline::EnhanceGraph::smartSrFilesPresent()?pipeline::SmartSrOff::No:pipeline::SmartSrOff::FilesMissing;
                 r.nodeOrder=o.nodeOrder?&*o.nodeOrder:nullptr;return r;
+            };
+            const auto applyDisplayHdr=[&](const PlayerOptions& o,pipeline::EnhanceGraphDesc& desc){
+                desc.hdrOutput=o.settings.useHdrPreview(desc.hdrInput,displayHdrActive());
+                if(smartSrMissedDisplay(desc))describeStages(stageRequest(o),o.snapshot(),desc);
             };
             describeStages(stageRequest(options),options.snapshot(),gd);
             gd.noFeatures=false;
-            gd.hdrOutput=options.settings.useHdrPreview(gd.hdrInput,displayHdrActive());
+            applyDisplayHdr(options,gd);
             veyra::log::info("display-color",std::format("hdrInput={} hdrOutput={} forceSdrPreview={}",gd.hdrInput,gd.hdrOutput,options.settings.forceSdrPreview));
             gd.runtimeAbsPath=runtime::localRuntimeDirectory().wstring();
             gd.compatibilityPreflight=[this](const auto& desc,const auto& device){return checkFgCompatibility(desc,device,stop_);};
@@ -1604,7 +1619,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                     // export, the image path and the paused frame infer every frame.
                     desc.nrReusePreview=!isImage;
                     desc.videoHdr=selected.settings.videoHdr;
-                    desc.hdrOutput=selected.settings.useHdrPreview(desc.hdrInput,displayHdrActive());
+                    applyDisplayHdr(selected,desc);
                     // Auto is optional and preview-only; fixed/export policies
                     // retain their existing contract. A prewarmed graph has no pool.
                     desc.nrAutoPoolLayer.reset();
@@ -1658,7 +1673,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                     graphBytes=adopted?graphBytes+newBytes:newBytes;
                     {std::lock_guard lock(mutex_);snapshot_.nrAutoStatus=nrAutoStatus;snapshot_.nrAutoActive=false;
                      snapshot_.nrAutoPercent=snapshot_.nrAutoWidth=snapshot_.nrAutoHeight=0;
-                     snapshot_.smartSrActive=snapshot_.smartSrSettled=snapshot_.smartSrBlocked=false;snapshot_.smartSrWidth=snapshot_.smartSrHeight=0;}
+                     snapshot_.smartSrActive=snapshot_.smartSrSettled=snapshot_.smartSrBlocked=false;snapshot_.smartSrOff=pipeline::SmartSrOff::No;snapshot_.smartSrWidth=snapshot_.smartSrHeight=0;}
                     return true;
                 }
                 if (graph->nrModelLabFailed() && !preserveWorkingNr && SUCCEEDED(ctx.device()->GetDeviceRemovedReason())) {
@@ -3833,7 +3848,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                     auto next=PlayerOptions::from(requested,requestedOrder,&options);auto nextDesc=gd;
                     const bool nvidiaAdapter=ctx.adapter().isNvidia;
                     describeStages(stageRequest(next),next.snapshot(),nextDesc);
-                    nextDesc.hdrOutput=requested.useHdrPreview(nextDesc.hdrInput,displayHdrActive());
+                    applyDisplayHdr(next,nextDesc);
                     bool deblurBudgetVerified=false;
                     // The shared SR timestamp does not separate the two passes of a dual-SR graph.
                     if(!gd.dualSr&&!nextDesc.dualSr&&deblurTimingRevision==previous.revision&&deblurHeadroomFrames>=kDeblurHeadroomFrames&&
@@ -3850,7 +3865,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                     std::wstring deblurSafetyWarning;
                     guardPreviewDeblur(next,nextDesc,deblurSafetyWarning,deblurBudgetVerified);
                     const auto nextSettings=next.snapshot();
-                    nextDesc.hdrOutput=nextSettings.useHdrPreview(nextDesc.hdrInput,displayHdrActive());
+                    applyDisplayHdr(next,nextDesc);
                     const bool waitingForAmdObject=!prepareAmdObject(nextDesc);
                     // Rebuild decision.
                     //  - requiresGraphRebuild(): everything derivable from the
@@ -3884,7 +3899,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                        (gd.enableNr&&gd.nrLayersExtent!=nextDesc.nrLayersExtent)||
                        gd.flowWidth!=nextDesc.flowWidth||gd.flowHeight!=nextDesc.flowHeight||
                        gd.dualSr!=nextDesc.dualSr||gd.dualSrQuality!=nextDesc.dualSrQuality||gd.firstSrWidth!=nextDesc.firstSrWidth||gd.firstSrHeight!=nextDesc.firstSrHeight||
-                       gd.smartSr!=nextDesc.smartSr||gd.smartSrNativeCopy!=nextDesc.smartSrNativeCopy||gd.smartSrBlocked!=nextDesc.smartSrBlocked||
+                       gd.smartSr!=nextDesc.smartSr||gd.smartSrNativeCopy!=nextDesc.smartSrNativeCopy||gd.smartSrBlocked!=nextDesc.smartSrBlocked||gd.smartSrOff!=nextDesc.smartSrOff||
                        gd.srInputWidth!=nextDesc.srInputWidth||gd.srInputHeight!=nextDesc.srInputHeight||
                        gd.srOutputWidth!=nextDesc.srOutputWidth||gd.srOutputHeight!=nextDesc.srOutputHeight)rebuild=true;
                     bool accepted=ring.drainQueue();out={};hasOutput=false;
@@ -3910,7 +3925,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                        gd.flowWidth==nextDesc.flowWidth&&gd.flowHeight==nextDesc.flowHeight&&
                        gd.dualSr==nextDesc.dualSr&&gd.dualSrQuality==nextDesc.dualSrQuality&&
                        gd.firstSrWidth==nextDesc.firstSrWidth&&gd.firstSrHeight==nextDesc.firstSrHeight&&
-                       gd.smartSr==nextDesc.smartSr&&gd.smartSrNativeCopy==nextDesc.smartSrNativeCopy&&gd.smartSrBlocked==nextDesc.smartSrBlocked&&
+                       gd.smartSr==nextDesc.smartSr&&gd.smartSrNativeCopy==nextDesc.smartSrNativeCopy&&gd.smartSrBlocked==nextDesc.smartSrBlocked&&gd.smartSrOff==nextDesc.smartSrOff&&
                        gd.srInputWidth==nextDesc.srInputWidth&&gd.srInputHeight==nextDesc.srInputHeight&&
                        gd.srOutputWidth==nextDesc.srOutputWidth&&gd.srOutputHeight==nextDesc.srOutputHeight&&
                        !(nextDesc.amdObjectShader&&!gd.amdObjectShader&&!graph->amdObjectFlowActive())){
@@ -4485,7 +4500,15 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                 const bool nativeCapture=physicalCapture&&activeSource->info().videoDecodePath=="decklink";
                 // An IPTV channel can insert an SDR segment before its HLG
                 // program. A later HEVC VUI may change without a new extent.
-                const bool networkHdrChanged=networkMedia&&!isCapture&&!isStream&&frame&&pkt.colorInfo.isHdrPath()!=gd.hdrInput;
+                bool networkHdrChanged=false;
+                if(networkMedia&&!isCapture&&!isStream&&frame){
+                    networkHdrChanged=pkt.colorInfo.isHdrPath()!=gd.hdrInput;
+                    if(!networkHdrChanged&&isPq(pkt.colorInfo)!=sourcePq){
+                        // PQ to HLG or back: the same graph, unless smart SR was asked for.
+                        if(gd.smartSr||gd.smartSrBlocked||gd.smartSrOff!=pipeline::SmartSrOff::No)networkHdrChanged=true;
+                        else sourcePq=!sourcePq;
+                    }
+                }
                 if(networkHdrChanged||((isStream||isScreen||nativeCapture)&&frame&&(uint32_t(frame->width)!=width||uint32_t(frame->height)!=height||
                     (isScreen&&gd.hdrInput!=activeSource->info().color.isHdrPath())||
                     (nativeCapture&&!source::decklink::sameColor(captureGraphColor,activeSource->info().color))))){
@@ -4493,12 +4516,13 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                     drainLivePresentation();if(!ring.drainQueue()){status(L"串流尺寸切换排空失败",true);break;}
                     deblurTimingAt={};
                     width=uint32_t(frame->width);height=uint32_t(frame->height);
+                    const auto resizeSourceColor=networkHdrChanged?pkt.colorInfo:activeSource->info().color;
+                    gd.hdrInput=!isImage&&resizeSourceColor.isHdrPath();sourcePq=isPq(resizeSourceColor);
                     describeStages(stageRequest(options),options.snapshot(),gd);
                     const auto resizeRequested=options.snapshot();
                     std::wstring resizeSafetyWarning;
                     guardPreviewDeblur(options,gd,resizeSafetyWarning);
-                    const auto resizeSourceColor=networkHdrChanged?pkt.colorInfo:activeSource->info().color;
-                    gd.hdrInput=!isImage&&resizeSourceColor.isHdrPath();gd.hdrOutput=options.settings.useHdrPreview(gd.hdrInput,displayHdrActive());
+                    applyDisplayHdr(options,gd);
                     const unsigned resizeMastering=hdrMetadataNits(resizeSourceColor.hdrMasteringPeakNits);
                     const unsigned resizeCll=hdrMetadataNits(resizeSourceColor.hdrMaxCllNits);
                     const unsigned resizeFall=hdrMetadataNits(resizeSourceColor.hdrMaxFallNits);
@@ -4661,7 +4685,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                         describeStages(stageRequest(next),settings,desc);
                         guardPreviewDeblur(next,desc,startupWarning);
                         settings=next.snapshot();
-                        desc.hdrOutput=settings.useHdrPreview(desc.hdrInput,displayHdrActive());
+                        applyDisplayHdr(next,desc);
                         desc.compatibilityPreflight=capturePreflight;
                         desc.nrReusePreview=true;
                         desc.deferRdna3Init=false;  // this preparation is already off the presentation thread
@@ -7220,6 +7244,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                     snapshot_.nrAutoWidth=autoExtent.width;snapshot_.nrAutoHeight=autoExtent.height;
                     snapshot_.smartSrActive=graph->smartSrDetecting();snapshot_.smartSrSettled=graph->smartSrSettled();
                     snapshot_.smartSrWidth=smartExtent.width;snapshot_.smartSrHeight=smartExtent.height;snapshot_.smartSrBlocked=graph->smartSrBlocked();
+                    snapshot_.smartSrOff=graph->smartSrOff();
                     snapshot_.nrAutoStatus=nrAutoStatus;
                     snapshot_.nrReuseActive=graph->nrReuseActive();snapshot_.nrReuseAutomatic=graph->nrReuseAutomatic();
                     snapshot_.nrReuseLevel=graph->nrReuseActive()?graph->nrReuseLevel():0;

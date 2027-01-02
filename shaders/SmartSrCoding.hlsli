@@ -23,9 +23,13 @@ float3 SmartSrDecode(float3 coded, uint domain)
     return select(coded <= 0.04045, coded / 12.92, pow((coded + 0.055) / 1.055, 2.4));
 }
 
-// Luma of the coded values with the domain's own weights (BT.709 / BT.2020).
+// Luma of coded values with the domain's own weights (BT.709 / BT.2020).
+float SmartSrCodedLuma(float3 coded, uint domain)
+{
+    return dot(coded, domain == 1u ? float3(0.2627, 0.6780, 0.0593) : float3(0.2126, 0.7152, 0.0722));
+}
+
 float SmartSrLuma(float4 linearValue, uint domain)
 {
-    const float3 coded = SmartSrEncode(linearValue.rgb, domain);
-    return dot(coded, domain == 1u ? float3(0.2627, 0.6780, 0.0593) : float3(0.2126, 0.7152, 0.0722));
+    return SmartSrCodedLuma(SmartSrEncode(linearValue.rgb, domain), domain);
 }

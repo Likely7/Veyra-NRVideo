@@ -1,5 +1,6 @@
 #pragma once
 #include "veyra/pipeline/FramePacket.h"
+#include "veyra/pipeline/SmartSr.h"
 #include "veyra/engine/PresentTearingDetector.h"
 #include <windows.h>
 #include <atomic>
@@ -113,8 +114,10 @@ struct PlayerSnapshot {
     uint32_t nrAutoPercent=0,nrAutoWidth=0,nrAutoHeight=0;
     // Smart SR: the preview graph detects the render extent; settled once a verdict
     // held for three probes; the extent SR enlarges (zero: the ordinary SR path).
-    // Blocked: switched on, but a stage ahead of SR changes the picture.
+    // Blocked: switched on, but a stage ahead of SR changes the picture. Off: switched on, but it
+    // cannot run here at all.
     bool smartSrActive=false,smartSrSettled=false,smartSrBlocked=false;
+    pipeline::SmartSrOff smartSrOff=pipeline::SmartSrOff::No;
     uint32_t smartSrWidth=0,smartSrHeight=0;
     std::wstring nrAutoStatus;
     // NR inference reuse: whether the preview graph runs it, whether Auto

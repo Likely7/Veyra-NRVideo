@@ -1787,6 +1787,31 @@ __declspec(noinline) static void testSmartSrStages(){
     check(d->smartSr&&!d->smartSrBlocked,"smart SR: an NR-first setting without NR does not block it");
     *other=*list;other->smartSr=false;other->videoDenoiseEnabled=true;describeStages(r,*other,*d);
     check(!d->smartSrBlocked,"smart SR off: never blocked");
+    // Not possible here (a shader file missing, an HDR source that is not PQ or is shown as SDR): the
+    // plan is the one of the switch off, with the reason and without the hint about a blocking stage.
+    for(const bool enlarging:{false,true})for(const auto reason:{pipeline::SmartSrOff::FilesMissing,pipeline::SmartSrOff::Source,pipeline::SmartSrOff::ToneMapped}){
+        r.width=enlarging?1920:3840;r.height=enlarging?1080:2160;r.smartSrOff=reason;
+        *other=*list;other->smartSr=false;describeStages(r,*other,*d);
+        const bool sr=d->enableSr,post=d->sourcePostActive();const auto aa=slot(EffectType::AntiAliasing);const auto srStep=stepOf(EffectType::SuperResolution);
+        const bool quiet=d->smartSrOff==pipeline::SmartSrOff::No;
+        describeStages(r,*list,*d);
+        check(quiet&&!d->smartSr&&!d->smartSrBlocked&&!d->smartSrNativeCopy&&d->smartSrOff==reason&&d->enableSr==sr&&d->enableSr==enlarging&&
+              d->sourcePostActive()==post&&slot(EffectType::AntiAliasing)==aa&&stepOf(EffectType::SuperResolution)==srStep&&d->validateFixedExecutionPlan().empty(),
+              "smart SR: where it cannot run the plan is the one without it");
+        *other=*list;other->videoDenoiseEnabled=true;describeStages(r,*other,*d);
+        check(!d->smartSrBlocked&&d->smartSrOff==reason,"smart SR: where it cannot run no stage is blamed");
+    }
+    // HDR10 and a display that changed after the description, in both directions.
+    d->hdrInput=true;
+    for(const auto reason:{pipeline::SmartSrOff::No,pipeline::SmartSrOff::FilesMissing,pipeline::SmartSrOff::Source,pipeline::SmartSrOff::ToneMapped})for(const bool shown:{false,true}){
+        r.smartSrOff=reason;describeStages(r,*list,*d);d->hdrOutput=shown;
+        check(smartSrMissedDisplay(*d)==(shown?reason==pipeline::SmartSrOff::ToneMapped:reason==pipeline::SmartSrOff::No),"smart SR: a description older than the display is seen");
+    }
+    *other=*list;other->smartSr=false;r.smartSrOff=pipeline::SmartSrOff::No;describeStages(r,*other,*d);d->hdrOutput=false;
+    check(!smartSrMissedDisplay(*d),"smart SR off: the display does not matter");
+    d->hdrInput=d->hdrOutput=false;describeStages(r,*list,*d);
+    check(d->smartSr&&!smartSrMissedDisplay(*d),"smart SR: the display does not matter to an SDR source");
+    r.width=3840;r.height=2160;r.smartSrOff=pipeline::SmartSrOff::No;
 
     const auto node=[&](const std::vector<EffectType>& types,bool enabled=true){
         auto chain=std::make_unique<EffectChain>();chain->mode=ChainMode::Node;
@@ -1854,6 +1879,27 @@ static void testSmartSr(){
         double even=0.0,odd=0.0;for(int i=80;i<=120;++i){even+=pipeline::smartSrAlignedWeight(200,i);odd+=pipeline::smartSrAlignedWeight(201,i);}
         check(std::abs(even-1.0)<1e-12&&std::abs(odd-1.0)<1e-12&&pipeline::smartSrAlignedWeight(200,97)==pipeline::smartSrAlignedWeight(200,103)&&
               pipeline::smartSrAlignedWeight(201,100)==pipeline::smartSrAlignedWeight(201,101),"smart SR: both aligned phases are symmetric and sum to one");
+    }
+    {
+        // The HDR10 proxy's white: the 98th percentile of the brightest channel over 0.9,
+        // kept between the HOME-page white and 1000 nits, and stepped half way per probe.
+        const auto code=[](double nits){
+            const double y=std::pow(nits/10000.0,2610.0/16384);
+            return std::pow((3424.0/4096+2413.0/128*y)/(1+2392.0/128*y),2523.0/32);
+        };
+        const auto picture=[&](std::initializer_list<std::pair<double,uint32_t>> levels){
+            std::array<uint32_t,pipeline::kSmartSrWhiteBins> bins{};
+            for(const auto& [nits,count]:levels)bins[std::min<size_t>(size_t(code(nits)*bins.size()),bins.size()-1)]+=count;
+            return pipeline::smartSrHdrWhiteTarget(bins.data(),bins.size());
+        };
+        const std::array<uint32_t,pipeline::kSmartSrWhiteBins> none{};
+        const float home=picture({{40.0,300},{211.0,1900},{231.0,104}}),bright=picture({{60.0,400},{420.0,1864},{2000.0,40}});
+        check(pipeline::smartSrHdrWhiteTarget(none.data(),none.size())==pipeline::kSmartSrHdrWhite&&home==pipeline::kSmartSrHdrWhite&&
+              bright>420.0f/0.9f*0.95f&&bright<420.0f/0.9f*1.05f&&picture({{5000.0,2304}})==pipeline::kSmartSrHdrWhiteMax,
+              "smart SR: the HDR10 white covers the page and leaves sparse highlights out, between 280 and 1000 nits");
+        check(pipeline::smartSrHdrWhiteStep(0.0f,400.0f)==400.0f&&pipeline::smartSrHdrWhiteStep(500.0f,510.0f)==500.0f&&
+              std::abs(pipeline::smartSrHdrWhiteStep(280.0f,1000.0f)-529.15f)<0.1f&&pipeline::smartSrHdrWhiteStep(900.0f,280.0f)<900.0f,
+              "smart SR: the HDR10 white steps half way and holds within 5 %");
     }
     {
         // The probe of one row (SmartSrProbeReduce / Residual) on almost flat pictures.

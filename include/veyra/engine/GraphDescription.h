@@ -83,6 +83,8 @@ struct StageRequest {
     bool amdNr=false;        // AMD adapter: NR runs on the lmxxf runtime (no NGX)
     // Raw capture-card or screen frames: nothing compressed for native-size RTX Video SR to repair.
     bool uncompressedSource=false;
+    // Why smart SR cannot run on this source or installation. The engine looks only while it is switched on.
+    pipeline::SmartSrOff smartSrOff=pipeline::SmartSrOff::No;
     const ChainRuntimeOrder* nodeOrder=nullptr; // paired with this settings transaction
     bool amdAdapter=false;
     bool liveSource=false; // capture, screen and console streams
@@ -163,6 +165,12 @@ inline bool smartSrBlocked(const EffectChain& chain,bool nodeOrder,bool nrRuns,b
     return !nodeOrder&&nrRuns&&nrFirst;
 }
 
+// The display can change between the description and the query that sets hdrOutput. Smart SR runs on
+// HDR10 only while it is shown in HDR: true where the two contradict each other.
+inline bool smartSrMissedDisplay(const pipeline::EnhanceGraphDesc& desc){
+    return desc.hdrInput&&(desc.hdrOutput?desc.smartSrOff==pipeline::SmartSrOff::ToneMapped:desc.smartSr||desc.smartSrBlocked);
+}
+
 // Fills the stage, size and parameter fields of `desc` from `settings`.
 // Source-format fields (hdrInput, rgbInput, packedInput, ...), hdrOutput and
 // host hooks are left untouched: the caller owns those.
@@ -239,8 +247,10 @@ inline pipeline::ResolutionPlan describeStages(const StageRequest& request,const
     const bool smartSrAsked=settings.smartSr&&srRequested&&!request.stillImage&&!request.exportJob&&request.nvidiaAdapter&&
         ngxVideoSr(settings.videoSrQuality)&&!plan.dualSrApplied&&
         srOutput==pipeline::SrOutput::Target;
-    desc.smartSrBlocked=smartSrAsked&&smartSrBlocked(chain,request.nodeOrder!=nullptr,desc.enableNr,lowLatency);
-    const bool smartSr=smartSrAsked&&!desc.smartSrBlocked;
+    desc.smartSrOff=smartSrAsked?request.smartSrOff:pipeline::SmartSrOff::No;
+    const bool smartSrPossible=smartSrAsked&&desc.smartSrOff==pipeline::SmartSrOff::No;
+    desc.smartSrBlocked=smartSrPossible&&smartSrBlocked(chain,request.nodeOrder!=nullptr,desc.enableNr,lowLatency);
+    const bool smartSr=smartSrPossible&&!desc.smartSrBlocked;
     const bool nativeVideoRestore=nativeDeblur||smartSr;
     desc.enableSr=(plan.srApplied||nativeVideoRestore)&&videoSrRunsOn(settings.videoSrQuality,request.nvidiaAdapter,request.amdAdapter);
     desc.smartSr=smartSr&&desc.enableSr;
