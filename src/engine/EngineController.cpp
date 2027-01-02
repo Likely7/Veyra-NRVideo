@@ -3072,7 +3072,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                 // The audio is between read attempts: freeze the media clock so the picture
                 // waits for the sound. Otherwise the picture runs ahead and the sound comes
                 // back seconds behind (field log 2026-10-25: leadMs -1081, -7495).
-                if(audioPipe.retryingRead()){audioClockExhausted=false;smoothClock.stood(realMs);return lastAudioClockMs;}
+                if(audioPipe.retryingRead()){audioClockExhausted=false;return lastAudioClockMs=std::max(lastAudioClockMs,smoothClock.stood(realMs,playbackRate));}
                 if(std::isfinite(a)){
                     if(evenClock!=(evenRhythm_&&!isCapture&&lastEvenFps>=0)){
                         evenClock=!evenClock;smoothClock.reset();
@@ -3082,6 +3082,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                     else lastAudioClockMs=smoothClock.at(realMs,a,playbackRate);
                     audioClockExhausted=false;return lastAudioClockMs;
                 }
+                const double soundMs=smoothClock.stood(realMs,playbackRate);
                 // A disconnected endpoint freezes the shared media clock. Only a
                 // fully exhausted audio stream may hand its tail to the wall clock.
                 if(audioPipe.clockExhausted()){
@@ -3090,14 +3091,13 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                     // 缓冲恢复后视频要等很久才追上来 —— 观感就是「画面卡住不恢复」
                     // （现场 2026-10-24：clockMs 8 秒内前进 10 秒，coverage 停在原处）。
                     if(networkHolding.load()){
-                        audioClockExhausted=false;smoothClock.stood(realMs);
+                        audioClockExhausted=false;
                         return lastAudioClockMs;
                     }
-                    if(!audioClockExhausted){audioClockExhausted=true;audioTailAnchor=Clock::now();smoothClock.reset();}
+                    if(!audioClockExhausted){audioClockExhausted=true;audioTailAnchor=Clock::now();}
                     return lastAudioClockMs+std::chrono::duration<double,std::milli>(Clock::now()-audioTailAnchor).count()*playbackRate;
                 }
-                smoothClock.stood(realMs);
-                return lastAudioClockMs;
+                return lastAudioClockMs=std::max(lastAudioClockMs,soundMs);
             };
             // Network sources and files on a server: statistics for the signal panel, and the buffering /
             // reconnect explanation on the status line while playback is held. The previous status comes
