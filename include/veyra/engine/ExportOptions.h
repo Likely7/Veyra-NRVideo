@@ -34,6 +34,7 @@ struct ExportMediaOptions {
     // Text conversion is explicit. The UI reports it before start; bitmap
     // subtitles and incompatible audio are never silently dropped/transcoded.
     bool convertTextSubtitles = true;
+    bool evenRhythm = false;   // source::PictureRhythm
     bool valid() const { return container <= ExportContainer::Matroska && audio.valid() && subtitles.valid(); }
 };
 }

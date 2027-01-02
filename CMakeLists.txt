@@ -783,6 +783,9 @@ veyra_add_compute_shader(veyra_shader_amd_object_plane_expand AmdObjectPlaneExpa
 veyra_add_compute_shader(veyra_shader_amd_thin_grow AmdThinGrow)
 veyra_add_compute_shader(veyra_shader_amd_motion_blur AmdMotionBlur)
 veyra_add_compute_shader(veyra_shader_amd_xess_depth AmdXessDepth)
+veyra_add_compute_shader(veyra_shader_picture_rhythm_find PictureRhythmFind)
+veyra_add_compute_shader(veyra_shader_picture_rhythm_still PictureRhythmStill)
+veyra_add_compute_shader(veyra_shader_picture_rhythm_fill PictureRhythmFill)
 add_dependencies(veyra_pipeline veyra_shader_aa_luma veyra_shader_aa_fxaa3 veyra_shader_aa_fxaa4 veyra_shader_aa_fxaa5
   veyra_shader_aa_smaa_edges veyra_shader_aa_smaa_weights_low veyra_shader_aa_smaa_weights_medium
   veyra_shader_aa_smaa_weights_high veyra_shader_aa_smaa_weights_ultra veyra_shader_aa_smaa_blend veyra_shader_aa_temporal
@@ -1031,6 +1034,9 @@ if(VEYRA_FFMPEG_ROOT AND EXISTS "${VEYRA_FFMPEG_ROOT}/include/libavformat/avform
   add_library(veyra_sources STATIC
     src/source/NativeCaptureSink.cpp
     src/source/MediaFileSource.cpp
+    src/source/PictureRhythm.cpp
+    src/source/RhythmEyeCard.cpp
+    src/source/RhythmEyeProcessor.cpp
     src/source/CaptureCardSource.cpp
     src/source/DeckLinkCapture.cpp
     src/source/DeckLinkDriver.cpp
@@ -1045,6 +1051,7 @@ if(VEYRA_FFMPEG_ROOT AND EXISTS "${VEYRA_FFMPEG_ROOT}/include/libavformat/avform
     src/source/MagewellCapture.cpp
   )
   veyra_apply_warnings(veyra_sources)
+  add_dependencies(veyra_sources veyra_shader_picture_rhythm_find veyra_shader_picture_rhythm_still veyra_shader_picture_rhythm_fill)
   # Optional external DeckLink SDK. Generate the official COM ABI outside the
   # source tree; Desktop Video supplies the installed COM server at run time.
   set(VEYRA_DECKLINK_SDK_DIR "" CACHE PATH "External DeckLink SDK Win IDL directory")
@@ -1127,6 +1134,12 @@ if(VEYRA_FFMPEG_ROOT AND EXISTS "${VEYRA_FFMPEG_ROOT}/include/libavformat/avform
     UNICODE _UNICODE WIN32_LEAN_AND_MEAN NOMINMAX)
   target_include_directories(veyra_source_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include)
   target_link_libraries(veyra_source_tests PRIVATE veyra_sources)
+
+  add_executable(veyra_picture_rhythm_tests tests/unit/PictureRhythmTests.cpp)
+  target_compile_features(veyra_picture_rhythm_tests PRIVATE cxx_std_20)
+  target_compile_definitions(veyra_picture_rhythm_tests PRIVATE UNICODE _UNICODE WIN32_LEAN_AND_MEAN NOMINMAX)
+  target_link_libraries(veyra_picture_rhythm_tests PRIVATE veyra_sources d3d12 dxgi)
+  add_test(NAME veyra_picture_rhythm COMMAND veyra_picture_rhythm_tests)
 
   add_executable(veyra_capture_tests tests/integration/CaptureSourceTests.cpp)
   add_executable(veyra_network_interlace_tests tests/integration/NetworkInterlaceTests.cpp)

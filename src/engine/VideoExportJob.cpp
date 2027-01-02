@@ -64,7 +64,7 @@ bool exportVideo(const std::wstring& input,const std::wstring& output,PlayerOpti
         // are gated below instead of failing the job.
         const bool nvidiaAdapter=ctx.adapter().isNvidia;
         if(!nvidiaAdapter)veyra::log::info("export",std::format("adapter={} vendor={}; selected AMD NR/FSR runtimes are checked independently of NVIDIA features; encoder uses the system Media Foundation hardware MFT",utf8(ctx.adapter().description),ctx.adapter().vendorIdHex));
-        source::SourceOpenDesc od;od.path=input;od.preferHardwareDecode=false;if(!source.open(od)){failureReason=source.errorMessage();break;}
+        source::SourceOpenDesc od;od.path=input;od.preferHardwareDecode=false;od.evenRhythm=options.exportMedia.evenRhythm;if(!source.open(od)){failureReason=source.errorMessage();break;}
         auto info=source.info();if(!pipeline::Extent{info.width,info.height}.valid()){progress(0,L"输入尺寸超出GPU单纹理能力");break;}
         // The first decoded frame is authoritative when container headers omit
         // transfer/range metadata. Retain it instead of scanning and reopening.

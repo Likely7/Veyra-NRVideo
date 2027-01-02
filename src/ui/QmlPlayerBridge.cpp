@@ -212,6 +212,7 @@ QmlPlayerBridge::QmlPlayerBridge(engine::EngineController& engine, std::filesyst
     applyPreference(QStringLiteral("prewarmNgxCore"));
     impl_->engine.setFullscreenMemoryProtection(impl_->prefBool("fullscreenMemoryProtection",false));
     impl_->engine.setDisplayProcessing(impl_->prefBool("processAtDisplaySize",false));
+    applyPreference(QStringLiteral("evenRhythm"));
     impl_->engine.setVirtualCameraIncludeOverlays(impl_->prefBool("virtualCameraSubtitles",true));
     applyPreference(QStringLiteral("fullscreenFrameStats"));
 #ifdef VEYRA_ENABLE_REMOTEPLAY
@@ -836,7 +837,7 @@ QmlPlayerBridge::QmlPlayerBridge(engine::EngineController& engine, std::filesyst
 
             if (structuralChanged || prevSnap.inputVideoBps != s.inputVideoBps ||
                 prevSnap.inputAudioBps != s.inputAudioBps || prevSnap.sourceVideoCodec != s.sourceVideoCodec ||
-                prevSnap.sourceDeinterlaced != s.sourceDeinterlaced ||
+                prevSnap.sourceDeinterlaced != s.sourceDeinterlaced || prevSnap.evenRhythmFps != s.evenRhythmFps ||
                 prevSnap.captureAudio.inputChannels != s.captureAudio.inputChannels ||
                 prevSnap.captureAudio.inputChannelMask != s.captureAudio.inputChannelMask ||
                 prevSnap.captureAudio.inputBitstream != s.captureAudio.inputBitstream) emit inputSignalChanged();
