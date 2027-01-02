@@ -40,6 +40,7 @@
 #include "veyra/engine/CaptureReconnectBudget.h"
 #include "veyra/engine/DisplayFgBudget.h"
 #include "veyra/engine/AdaptiveFgMultiplier.h"
+#include "veyra/engine/BrowserSoundDelay.h"
 #include "veyra/engine/FramePacingRepair.h"
 #include "veyra/source/MediaFileSource.h"
 #include "veyra/source/CaptureCardSource.h"
@@ -2199,6 +2200,12 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
             // Frame pacing repair (FramePacingRepair.h, from PushFPS): even times for the kept
             // frames of a locked game whose frames the console shows unevenly.
             FramePacingRepair pacingRepair;int64_t pacingLastPts=0;bool pacingHaveLast=false;int64_t nextPacingLog=0;
+            // Browser sound (BrowserSoundDelay.h): screen sources, only while observed.
+            PictureDelay pictureDelay;
+            const auto notePictureDelay=[&](int64_t drawn100ns,int64_t shown100ns){
+                pictureDelay.observe(drawn100ns,shown100ns);
+                if(const auto delay=pictureDelay.ms()){std::lock_guard lock(mutex_);if(snapshot_.sessionId==runSessionId)snapshot_.pictureDelayMs=delay;}
+            };
             ContentDedup::Stats dedupLogged{};
             static const bool legacyCadence=GetEnvironmentVariableW(L"VEYRA_TEST_CONTENT_DEDUP_LEGACY",nullptr,0)>0;
             const auto dedupContent=[](ContentRate content){return content!=ContentRate::Transport&&!isCaptureHalfRate(content);};
@@ -2385,6 +2392,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                 // B1: presented before the GPU finished; the completion poll
                 // records the GPU-ready time (from jobStart) instead of the job.
                 bool presentedBeforeReady=false;
+                int64_t pictureDrawn100ns=0; // such a picture's stamp, while its delay is observed
                 Clock::time_point jobStart{};
                 std::atomic<bool> ready=false;
                 Clock::time_point readyObserved{};
@@ -2714,6 +2722,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                     }
                     completeReset(batch.batch.identity);
                     watch.readyObserved=Clock::now();
+                    if(watch.pictureDrawn100ns>0)notePictureDelay(watch.pictureDrawn100ns,host100ns(watch.readyObserved));
                     if(watch.presentedBeforeReady&&watch.flow==frameFlow&&liveScheduler){
                         const double readyMs=std::max(0.0,std::chrono::duration<double,std::milli>(watch.readyObserved-watch.jobStart).count());
                         watch.flow->cpu(diagnostics::CpuStage::ReadyWait,readyMs,host100ns());
@@ -6219,7 +6228,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
 #endif
                         appFg=options.fg&&!presentSinkFrameGeneration(options.settings.frameGenerationBackend),
                         vfgQuality=options.settings.frameGenerationBackend==FrameGenerationBackend::Vfg?int(options.settings.vfgQuality):-1,
-                        &seekDecoded,&seekStarted,&seekDemuxDone,&audio,&audioPipe,&audioStarted,&cadence,&ctx,&fileAudioAlignPending,&fileAwaitingVideo,&fileInputEnded,&generatedDropCap,&generatedDropCapacity,&generatedDropDeadline,&playbackRate,&frameFlow,&graph,&host100ns,&isCapture,&isImage,isLiveStream,&liveArrival,&livePresent,&liveScheduler,&nextFgDeadlineLog,&nowMs,&options,&pendingCompletions,&physicalCapture,&processingGraph,&presentEntryDeviation,&presentReturnDeviation,&presentationEffective,&presentationGeneration,&presentationPaced,&liveDisplayCapacityStalled,&liveDisplayHistoryResetPending,cardCapacityRecovery,liveDisplayCapacityTimeout,&presentationSkippedGenerated,&presenter,&ring,&runSessionId,&seekPreviewPending,&observeFrameReady,&traceSubframe,&traceCpu,&captureStarting,&rawFirstPresent,&lastRawPresent,&firstEnhancedRevision,&retiredCapturePreview,&capturePreviewWindow,&rawSurfaceRevealed,privateTrace,traceSubframes,watch,step,timeline,captureArrival,sourceArrivalHost=pkt.arrivalHost100ns,baselineReady,delayEnhanced,activeSeekId,lineage,jobGeneration,rereadCached,recoveredDisplay,sourceIntervalMs,fileGpuHeadroom,submitThenPresent,generatedGrace=liveGeneratedGrace,smoothedCapacity=smoothTransportAnchor||smoothContentAnchor,halfRate,dedupActive,pairFgHeld,loadRatioNow,ultraLowLatency,smoothLatency,legacyLateGenerated,captureClockCorrected,hasDriverPts,driverPts100ns,flow=frameFlow,&deadlineMargin,learnDeadlineMargin=marginPair&&!precedingHalfRatePair,pairExtra,vrrFrameInterval=nominalPhaseInterval/std::max(1u,previewFgMultiplier),&displayLock,&displayLockAllowance,&displayLockStats,&displayLockActive,&nextDisplayLockLog,&setDisplayLockActive,&resetDisplayLock,sliceGuard,&sliceHoldCount,&slicePrepareSkips,&nextSliceLog](int64_t now)->LiveGpuScheduler::Step{
+                        &seekDecoded,&seekStarted,&seekDemuxDone,&audio,&audioPipe,&audioStarted,&cadence,&ctx,&fileAudioAlignPending,&fileAwaitingVideo,&fileInputEnded,&generatedDropCap,&generatedDropCapacity,&generatedDropDeadline,&playbackRate,&frameFlow,&graph,&host100ns,&isCapture,&isImage,isLiveStream,&liveArrival,&livePresent,&liveScheduler,&nextFgDeadlineLog,&nowMs,&options,&pendingCompletions,&physicalCapture,&processingGraph,&presentEntryDeviation,&presentReturnDeviation,&presentationEffective,&presentationGeneration,&presentationPaced,&liveDisplayCapacityStalled,&liveDisplayHistoryResetPending,cardCapacityRecovery,liveDisplayCapacityTimeout,&presentationSkippedGenerated,&presenter,&ring,&runSessionId,&seekPreviewPending,&observeFrameReady,&traceSubframe,&traceCpu,&captureStarting,&notePictureDelay,&isScreen,samplePts100ns,&rawFirstPresent,&lastRawPresent,&firstEnhancedRevision,&retiredCapturePreview,&capturePreviewWindow,&rawSurfaceRevealed,privateTrace,traceSubframes,watch,step,timeline,captureArrival,sourceArrivalHost=pkt.arrivalHost100ns,baselineReady,delayEnhanced,activeSeekId,lineage,jobGeneration,rereadCached,recoveredDisplay,sourceIntervalMs,fileGpuHeadroom,submitThenPresent,generatedGrace=liveGeneratedGrace,smoothedCapacity=smoothTransportAnchor||smoothContentAnchor,halfRate,dedupActive,pairFgHeld,loadRatioNow,ultraLowLatency,smoothLatency,legacyLateGenerated,captureClockCorrected,hasDriverPts,driverPts100ns,flow=frameFlow,&deadlineMargin,learnDeadlineMargin=marginPair&&!precedingHalfRatePair,pairExtra,vrrFrameInterval=nominalPhaseInterval/std::max(1u,previewFgMultiplier),&displayLock,&displayLockAllowance,&displayLockStats,&displayLockActive,&nextDisplayLockLog,&setDisplayLockActive,&resetDisplayLock,sliceGuard,&sliceHoldCount,&slicePrepareSkips,&nextSliceLog](int64_t now)->LiveGpuScheduler::Step{
 
                         using State=LiveGpuScheduler::State;auto& batch=watch->output;auto& s=*step;
                         // The graph may have started this capture frame before an older batch
@@ -6808,6 +6817,11 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                             if(didPresent&&!generated&&!rereadCached){
                                 const auto returned=host100ns();
                                 flow->latency(captureArrival,returned);
+                                if(isScreen&&pictureDelayObserved_.load(std::memory_order_relaxed)){
+                                    // Presented before the GPU finished: shown when it has.
+                                    if(watch->presentedBeforeReady&&!watch->ready)watch->pictureDrawn100ns=samplePts100ns;
+                                    else notePictureDelay(samplePts100ns,returned);
+                                }
                                 const double age=double(returned-captureArrival)/10000;
                                 if(physicalCapture&&age>=80.0)veyra::log::info("capture-age-stall",std::format("source={} epoch={} revision={} callbackToReturnMs={:.3f} readyObservedAgeMs={:.3f} gpuSpanMs={:.3f} deadlineAgeMs={:.3f} decisionLateMs={:.3f} deadlineWaitMs={:.3f} presentMs={:.3f} (CPU observation includes scheduling; not scanout; -1 means unknown or no paced deadline)",item.identity.sourceFrameId,item.identity.epoch,item.identity.settingsRevision,age,watch->frameReadyObserved[s.next]?double(watch->frameReadyObserved[s.next]-captureArrival)/10000:-1.0,watch->gpuExecutionMs.value_or(-1.0),timeline.paced()?double(timeline.deadline(item.pts100ns)-captureArrival)/10000:-1.0,timeline.paced()?double(optionalNow-timeline.deadline(item.pts100ns))/10000:-1.0,waited,elapsed));
                             }

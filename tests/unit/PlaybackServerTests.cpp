@@ -57,6 +57,18 @@ int main(int argc, char** argv) {
     check(request(post(R"({"url":"https://example.com/live.m3u8","quality":80,"cookie":""})")).startsWith("HTTP/1.1 200"),"legacy direct URL without credentials");
     check(delivered==2&&last=="https://example.com/live.m3u8","legacy direct URL delivered");
 
+    // Delay of a captured tab's sound: read by the extension, never by a web page.
+    const QByteArray askSound="GET /sound-delay HTTP/1.1\r\nHost: "+host+"\r\n";
+    check(request(askSound+"\r\n").startsWith("HTTP/1.1 404"),"no sound delay without a handler");
+    int soundReads=0;
+    server.setSoundDelayHandler([&]{++soundReads;return QJsonObject{{"state","ready"},{"needed",true},{"delayMs",322}};});
+    reply=request(askSound+"Origin: "+origin+"\r\n\r\n");
+    const auto sound=QJsonDocument::fromJson(reply.mid(reply.indexOf("\r\n\r\n")+4)).object();
+    check(reply.startsWith("HTTP/1.1 200")&&reply.contains("Access-Control-Allow-Origin: "+origin),"sound delay for the extension");
+    check(sound.value("ok").toBool()&&sound.value("state").toString()=="ready"&&sound.value("delayMs").toInt()==322&&soundReads==1,"sound delay answer");
+    check(request(askSound+"Origin: https://evil.example\r\n\r\n").startsWith("HTTP/1.1 403")&&soundReads==1,"sound delay refused to web pages");
+    check(request("POST /sound-delay HTTP/1.1\r\nHost: "+host+"\r\nContent-Length: 0\r\n\r\n").startsWith("HTTP/1.1 404")&&soundReads==1,"sound delay is read-only");
+
     using Action = veyra::ui::CaptureControlAction;
     using Result = veyra::ui::CaptureControlResult;
     QList<Action> actions;

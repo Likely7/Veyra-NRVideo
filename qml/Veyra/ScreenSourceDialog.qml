@@ -142,4 +142,6 @@ DialogLayer {
             }
         }
     }
+    DialogSection { text: qsTr("声音") }
+    BrowserSoundRows {}
 }

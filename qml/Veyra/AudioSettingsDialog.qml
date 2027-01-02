@@ -115,6 +115,7 @@ DialogLayer {
             }
         }
     }
+    BrowserSoundRows { visible: veyra.sourceKind === "screen" }
     DialogSection { text: qsTr("音画同步") }
     DialogGroup {
         VRow {

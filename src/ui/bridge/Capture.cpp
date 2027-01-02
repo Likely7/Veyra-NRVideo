@@ -1,5 +1,6 @@
 // QML bridge: Capture responsibilities.
 #include "../QmlPlayerBridge_p.h"
+#include "veyra/engine/BrowserSoundDelay.h"
 #include "veyra/source/WasapiAudioInput.h"
 #include "veyra/source/CaptureAutoAdapt.h"
 #include "VirtualCaptureAudioSetup.h"
@@ -1068,12 +1069,22 @@ bool QmlPlayerBridge::startScreenCapture(bool cropPreview) {
     openSourceUri(value.uri(), wideOf(screenTargetLabel()), !cropPreview && o.value("fill").toBool());
     impl_->screenCropPreview = cropPreview;
     impl_->liveKind = QStringLiteral("screen");
+    impl_->screenCaptured = impl_->screenTarget;
     impl_->liveLabel = screenTargetLabel();
     impl_->screenFitClient = impl_->screenFitImage = QSize();
     if(cropPreview) applyAspect(true);
     emit compareChanged();
     if(!cropPreview) rememberSource(QStringLiteral("screen"), screenTargetLabel());
     return true;
+}
+QVariantMap QmlPlayerBridge::browserSoundState() const {
+    if (!impl_->prefBool("browserSoundDelay", false)) return {{"state", "off"}};
+    if (sourceKind() != QLatin1String("screen")) return {{"state", "idle"}};
+    const auto picture = impl_->snapshot.pictureDelayMs;
+    if (!picture) return {{"state", "measuring"}, {"target", impl_->screenCaptured}};
+    const auto sound = engine::browserSound(*picture, impl_->prefInt("browserSoundOffsetMs", 0));
+    return {{"state", "ready"}, {"target", impl_->screenCaptured}, {"pictureMs", int(std::lround(*picture))}, {"needed", sound.needed},
+            {"delayMs", sound.delayMs}, {"soundMs", sound.soundMs}};
 }
 bool QmlPlayerBridge::applyScreenCrop(int left,int top,int right,int bottom) {
     if (!impl_->screenCropPreview || impl_->openingSource || sourceKind() != QLatin1String("screen") ||

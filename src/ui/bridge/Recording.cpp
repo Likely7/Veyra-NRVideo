@@ -177,6 +177,9 @@ void QmlPlayerBridge::attachLocalCaptureControl(PlaybackServer& server) {
     server.setControlHandlers([bridge](CaptureControlAction action) {
         return bridge ? bridge->dispatchLocalCaptureControl(action) : CaptureControlResult::Unavailable;
     }, [bridge] { return bridge ? bridge->localCaptureControlState() : QJsonObject{}; });
+    server.setSoundDelayHandler([bridge] {
+        return bridge ? QJsonObject::fromVariantMap(bridge->browserSoundState()) : QJsonObject{};
+    });
     connect(&server, &PlaybackServer::controlChanged, this, &QmlPlayerBridge::localCaptureControlChanged);
     emit localCaptureControlChanged();
 }

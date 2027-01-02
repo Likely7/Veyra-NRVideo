@@ -24,6 +24,7 @@ VMenu {
         const tracks = backend.audioTracks
         if (tracks.length === 0)
             return [{ label: qsTr("片源没有音轨或尚未打开"), disabled: true }]
+                .concat(backend.sourceKind === "screen" ? [{ sep: true }, settings] : []) // the sound of a captured browser
         return tracks.map(t => ({ label: t.label, index: t.index,
             note: t.channels > 0 ? t.channels + qsTr(" 声道") : "",
             checked: t.index === backend.selectedAudioTrack })).concat([{ sep: true }, settings])

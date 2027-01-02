@@ -7,6 +7,7 @@
 #include "../LiveTranslation.h"
 #include <QColor>
 #include <QWindow>
+#include "veyra/engine/BrowserSoundDelay.h"
 #include "veyra/ngx/AnrProvider.h"
 #include "veyra/gfx/AmfFrcBackend.h"
 #include "veyra/gfx/RifeDmlBackend.h"
@@ -385,6 +386,7 @@ bool QmlPlayerBridge::setPreference(const QString& key, const QVariant& value) {
         {"subtitleSize", {16, 56}}, {"subtitleFont", {0, 5}}, {"subtitleOutline", {0, 3}},
         {"subtitleMargin", {0, 240}}, {"subtitleLines", {0, 8}},
         {"gameSubOffsetMs", {-gameSubOffsetLimitMs, gameSubOffsetLimitMs}}, {"gameSubDisplayMode", {0, 2}},
+        {"browserSoundOffsetMs", {-engine::kBrowserSoundOffsetLimitMs, engine::kBrowserSoundOffsetLimitMs}},
         {"gameSubSize", {0, 2}}, {"gameSubPosition", {0, 2}},
         {"gameSubNpcMode", {0, 1}},
         {"gameSubRadioEnabled", {0, 1}}, {"gameSubNpcEnabled", {0, 1}}, {"gameSubPoliceEnabled", {0, 1}},
@@ -427,7 +429,7 @@ bool QmlPlayerBridge::setPreference(const QString& key, const QVariant& value) {
         {"danmakuArea", {25, 100}},
         {"danmakuSpeed", {70, 150}}};
     static const QStringList flags{"gameSubEnabled", "recordHevc", "recordCfr", "recordAudio", "recordGameSubHud", "recordingTimerVisible", "virtualCameraSubtitles", "recordMic", "recordMicTrack", "replayEnabled", "subtitleEnabled", "subtitleBackground", "subtitleFit",
-                                   "subtitleSecondLanguage", "danmakuEnabled", "audioForceStereo", "captureAudioMonitor", "captureHdmiPassthrough", "holdCompare",
+                                   "subtitleSecondLanguage", "danmakuEnabled", "audioForceStereo", "captureAudioMonitor", "captureHdmiPassthrough", "browserSoundDelay", "holdCompare",
                                    "magewellLowLatency", "blackmagicNativeCapture", "captureShowAllFrameRates", "cinePillHidden", "exportStopsPlayback", "obsGameCapture", "autoResume", "startFullscreen", "fullscreenMemoryProtection", "prewarmEnhancement", "prewarmNgxCore", "processAtDisplaySize", "hdrFgCompatibility", "computeOnMonitorGpu", "deinterlace", "networkAutoReconnect",
                                    // 设置 → 外观 → 启动动画 / 剔除遮罩（2.1.9）
                                    "introAnimation", "exclusionOverlay", "fullscreenFrameStats",
@@ -669,6 +671,8 @@ void QmlPlayerBridge::applyPreference(const QString& key) {
         drawSubtitleOverlay();
         return;
     }
+    if(key==QLatin1String("browserSoundDelay"))
+        impl_->engine.observePictureDelay(impl_->prefBool("browserSoundDelay",false));
     if(key==QLatin1String("captureAudioMonitor"))
         impl_->engine.setCaptureAudioMonitoring(impl_->prefBool("captureAudioMonitor",true));
     // The replay buffer re-arms with what a recording would use.

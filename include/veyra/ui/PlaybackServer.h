@@ -17,6 +17,7 @@ enum class CaptureControlResult { Accepted, Unchanged, Busy, Unavailable };
 //
 //   GET  /ping          -> {"ok":true,"app":"veyra"}   (extension uses it to detect Veyra)
 //   POST /play          -> {"ok":true}                  body: {"url":"https://..."}
+//   GET  /sound-delay   -> {"ok":true,"state":...}      how much later the captured tab's sound should play
 //
 // Loopback only, bounded HTTP framing, extension-origin/Host validation; queued
 // handler receives only validated HTTP(S) playback requests. No wildcard CORS.
@@ -33,6 +34,7 @@ public:
     quint16 serverPort() const { return server_.serverPort(); }
 
     void setControlHandlers(ControlHandler control, StateHandler state);
+    void setSoundDelayHandler(StateHandler state) { soundDelay_ = std::move(state); }
     bool setControlEnabled(bool enabled);
     bool controlAvailable() const { return server_.isListening() && control_ && state_; }
     bool controlEnabled() const { return !controlToken_.isEmpty(); }
@@ -53,6 +55,7 @@ private:
     unsigned activeConnections_=0;
     ControlHandler control_;
     StateHandler state_;
+    StateHandler soundDelay_;
     QByteArray controlToken_;
     quint64 controlGeneration_ = 0;
     bool controlPending_ = false;
