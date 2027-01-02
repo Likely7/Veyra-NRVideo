@@ -985,6 +985,10 @@ public:
     Q_INVOKABLE bool applyCaptureAutoAdapt(const QString& key, int colorSpace, int contentRate);
     Q_INVOKABLE bool setScreenOption(const QString& key, const QVariant& value);
     Q_INVOKABLE bool startScreenCapture(bool cropPreview = false);
+    // Browser sound follows the captured picture (BrowserSoundDelay.h). state: off, idle (no
+    // screen source), measuring, ready (then pictureMs, needed, delayMs and soundMs are set). Read by
+    // the browser extension and, while they are shown, by the rows of BrowserSoundRows.qml.
+    Q_INVOKABLE QVariantMap browserSoundState() const;
     Q_INVOKABLE bool applyScreenCrop(int left, int top, int right, int bottom);
 
     QVariantList screenTargets() const;

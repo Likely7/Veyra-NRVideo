@@ -120,6 +120,7 @@ ConsoleKeymapOverlay 1.0 ConsoleKeymapOverlay.qml
 PcSourceDialog 1.0 PcSourceDialog.qml
 XboxSourceDialog 1.0 XboxSourceDialog.qml
 ScreenSourceDialog 1.0 ScreenSourceDialog.qml
+BrowserSoundRows 1.0 BrowserSoundRows.qml
 SubtitleSettingsDialog 1.0 SubtitleSettingsDialog.qml
 LiveTranslationDialog 1.0 LiveTranslationDialog.qml
 AudioSettingsDialog 1.0 AudioSettingsDialog.qml

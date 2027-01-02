@@ -60,6 +60,15 @@ Item {
             tryCompare(menu, "visible", false)
         }
 
+        function test_captured_window_reaches_the_sound_settings() {
+            bridge.sourceKind = "screen"
+            compare(menu.items[0].disabled, true)
+            clickOption(qsTr("音频设置…"))
+            compare(settingsSpy.count, 1)
+            bridge.sourceKind = "file"
+            compare(menu.items.length, 1, "a file without sound as before")
+        }
+
         function test_capture_without_tracks_can_restore_local_sound() {
             verify(menu.captureSource)
             verify(menu.monitorOff)

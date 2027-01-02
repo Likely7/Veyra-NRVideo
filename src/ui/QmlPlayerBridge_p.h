@@ -391,6 +391,7 @@ struct QmlPlayerBridge::Impl {
     QString currentPage;
     std::wstring captureDevice;
     QString screenTarget;
+    QString screenCaptured; // the target of the capture that runs, whatever the dialog shows
     bool screenCropPreview = false;
     QString remotePlayHost, remotePlayPin;
 

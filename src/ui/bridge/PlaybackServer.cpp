@@ -132,8 +132,12 @@ void PlaybackServer::handleRequest(QTcpSocket* socket,const QByteArray& request)
         handleControl(socket, method, path, headers.value("authorization"), headers.value("content-type"), request.mid(end + 4));
         return;
     }
-    if(method=="OPTIONS"&&(path=="/play"||path=="/ping")){respond(socket,200,"{}",origin);return;}
+    if(method=="OPTIONS"&&(path=="/play"||path=="/ping"||path=="/sound-delay")){respond(socket,200,"{}",origin);return;}
     if(method=="GET"&&path=="/ping"){respond(socket,200,R"({"ok":true,"app":"veyra"})",origin);return;}
+    if(method=="GET"&&path=="/sound-delay"&&soundDelay_){
+        auto state=soundDelay_();state.insert("ok",true);
+        respond(socket,200,QJsonDocument(state).toJson(QJsonDocument::Compact),origin);return;
+    }
     if(method!="POST"||path!="/play"){respond(socket,404,R"({"ok":false,"error":"not found"})",origin);return;}
     if(headers.value("content-type").split(';').first().trimmed().toLower()!="application/json"){
         respond(socket,415,R"({"ok":false,"error":"expected application/json"})",origin);return;

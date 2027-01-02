@@ -1174,6 +1174,19 @@ if(VEYRA_FFMPEG_ROOT AND EXISTS "${VEYRA_FFMPEG_ROOT}/include/libavformat/avform
   target_include_directories(veyra_gpu_overlay_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include)
   add_test(NAME veyra_gpu_overlay COMMAND veyra_gpu_overlay_tests)
 
+  # Sound of a captured browser tab: header-only logic.
+  add_executable(veyra_browser_sound_delay_tests tests/unit/BrowserSoundDelayTests.cpp)
+  target_compile_features(veyra_browser_sound_delay_tests PRIVATE cxx_std_20)
+  target_compile_options(veyra_browser_sound_delay_tests PRIVATE /utf-8)
+  target_include_directories(veyra_browser_sound_delay_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include)
+  add_test(NAME veyra_browser_sound_delay COMMAND veyra_browser_sound_delay_tests)
+  # The browser extension's side of it, where Node is installed.
+  find_program(VEYRA_NODE_EXECUTABLE node)
+  if(VEYRA_NODE_EXECUTABLE)
+    add_test(NAME veyra_chrome_extension COMMAND ${VEYRA_NODE_EXECUTABLE} --test
+      ${CMAKE_CURRENT_SOURCE_DIR}/tests/extension/sound-logic.test.mjs ${CMAKE_CURRENT_SOURCE_DIR}/tests/extension/fullscreen.test.mjs)
+  endif()
+
   # Frame pacing repair and the adaptive multiplier (ported from PushFPS): header-only logic.
   add_executable(veyra_frame_pacing_repair_tests tests/unit/FramePacingRepairTests.cpp)
   target_compile_features(veyra_frame_pacing_repair_tests PRIVATE cxx_std_20)

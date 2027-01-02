@@ -216,6 +216,9 @@ struct PlayerSnapshot {
     bool captureSampledBlack=false; // Sparse CPU-source samples, not no-signal detection.
     bool captureRecovering=false;unsigned captureReconnectAttempts=0;
     uint64_t captureDriverWaitMs=0;
+    // From the compositor's stamp of a captured picture to its Present (BrowserSoundDelay.h).
+    // Measured for screen sources while observePictureDelay() is on.
+    std::optional<double> pictureDelayMs;
     double captureFps=0,captureReadAgeMs=0,captureAgeMs=0,captureAgeP95Ms=0;
     double schedulingWaitP95Ms=0,processCpuP95Ms=0,presentCpuP95Ms=0;
     // Realtime file preview: dropped enhancement opportunities this metrics
@@ -387,6 +390,7 @@ public:
     void setDisplayProcessing(bool enabled){displayProcessing_=enabled;}
     void setFullscreenFrameStats(int corner){fullscreenFrameStatsCorner_=corner;}
     void observeHdrCoverage(bool on){hdrCoverageObserved_=on;}
+    void observePictureDelay(bool on){pictureDelayObserved_=on;}
     void previewView(PreviewView view){if(!std::isfinite(view.zoom)||!std::isfinite(view.centerX)||!std::isfinite(view.centerY)||!std::isfinite(view.displayAspect)||view.displayAspect<0||view.mode<0||view.mode>PreviewView::kAdaptiveWideMode)return;std::lock_guard lock(mutex_);view.zoom=std::clamp(view.zoom,.05f,64.0f);view.adaptivePreservation=std::clamp(view.adaptivePreservation,0,100);view.adaptiveZoom=std::clamp(view.adaptiveZoom,0,15);if(view.displayAspect==0)view.displayAspect=previewView_.displayAspect;view.rotationDegrees=previewView_.rotationDegrees;view.userQuarterTurns=previewView_.userQuarterTurns;if(previewView_==view)return;previewView_=view;idleWake_.notify();}
     bool rotatePreviewClockwise(uint64_t session){std::lock_guard lock(mutex_);if(session!=snapshot_.sessionId||(!snapshot_.running&&!snapshot_.image))return false;previewView_.rotateClockwise();idleWake_.notify();return true;}
     PreviewView previewView()const{std::lock_guard lock(mutex_);return previewView_;}
@@ -532,6 +536,7 @@ private:
     std::atomic<bool> remotePlayTouchpadPressOnly_{false};
 #endif
     std::atomic<bool> hdrCoverageObserved_{false};
+    std::atomic<bool> pictureDelayObserved_{false};
     std::atomic<uint64_t> vfgFaultLockGeneration_{0};
     int pendingAudioTrack_=-1;uint64_t pendingAudioSession_=0; // mutex_
     std::atomic<int> comparisonMode_{0};std::atomic<bool> comparisonBase_{false};std::atomic<float> comparisonSplit_{.5f};

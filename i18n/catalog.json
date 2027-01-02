@@ -25249,6 +25249,21 @@
    "pl": "Synchronizacja dźwięku, głośność i urządzenie wyjściowe."
   },
   {
+   "zh": "声音微调",
+   "src": "qml/BrowserSoundRows.qml",
+   "zh-TW": "聲音微調",
+   "en": "Sound adjustment",
+   "ja": "音声の微調整",
+   "ko": "소리 미세 조정",
+   "es": "Ajuste del sonido",
+   "fr": "Réglage du son",
+   "de": "Ton-Feinabgleich",
+   "pt-BR": "Ajuste do som",
+   "ru": "Подстройка звука",
+   "tr": "Ses ince ayarı",
+   "pl": "Korekta dźwięku"
+  },
+  {
    "zh": "处理 CPU P95: %1 ms",
    "src": "src/ui/bridge/Export.cpp",
    "zh-TW": "處理 CPU P95: %1 ms",
@@ -33169,6 +33184,21 @@
    "pl": "Rozpocznij przechwytywanie"
   },
   {
+   "zh": "开始捕获后显示",
+   "src": "qml/BrowserSoundRows.qml",
+   "zh-TW": "開始擷取後顯示",
+   "en": "Shown once capture starts",
+   "ja": "キャプチャ開始後に表示",
+   "ko": "캡처를 시작하면 표시됩니다",
+   "es": "Se muestra al iniciar la captura",
+   "fr": "Affiché après le début de la capture",
+   "de": "Wird nach dem Start der Aufnahme angezeigt",
+   "pt-BR": "Exibido após iniciar a captura",
+   "ru": "Появится после начала захвата",
+   "tr": "Yakalama başlayınca gösterilir",
+   "pl": "Widoczne po rozpoczęciu przechwytywania"
+  },
+  {
    "zh": "开始播放前先攒够的秒数；“跟随缓冲档”按上面的缓冲档位决定。下次打开网络视频生效",
    "src": "qml/SettingsPage.qml",
    "zh-TW": "開始播放前先累積足夠的秒數；「跟隨緩衝檔」依上方的緩衝檔位決定。下次開啟網路影片生效",
@@ -38748,6 +38778,21 @@
    "ru": "Автовыравнивание по звуковой дорожке",
    "tr": "Ses parçasına göre otomatik hizala",
    "pl": "Automatycznie wyrównuj według ścieżki audio"
+  },
+  {
+   "zh": "捕获浏览器窗口时，画面比浏览器里晚，声音却不等。打开后，在播放的标签页点 Veyra 扩展的「让声音跟随画面」，声音会晚同样的时间",
+   "src": "qml/BrowserSoundRows.qml",
+   "zh-TW": "擷取瀏覽器視窗時，畫面比瀏覽器裡晚，聲音卻不等。開啟後，在播放的分頁點 Veyra 擴充功能的「让声音跟随画面」，聲音會晚同樣的時間",
+   "en": "A captured browser window is shown later than in the browser, but its sound does not wait. Turn this on, then start sound sync in the Veyra extension on the playing tab: the sound is delayed by the same time",
+   "ja": "ブラウザーのウィンドウをキャプチャすると、映像はブラウザーより遅れますが、音声は待ちません。オンにしてから、再生中のタブで Veyra 拡張機能の音声同期を開始すると、音声も同じ時間だけ遅れます",
+   "ko": "브라우저 창을 캡처하면 화면은 브라우저보다 늦지만 소리는 기다리지 않습니다. 켠 다음 재생 중인 탭에서 Veyra 확장 프로그램의 소리 동기화를 시작하면 소리도 같은 시간만큼 늦춰집니다",
+   "es": "Al capturar una ventana del navegador, la imagen llega más tarde que en el navegador, pero el sonido no espera. Actívelo e inicie la sincronización del sonido en la extensión de Veyra, en la pestaña que reproduce: el sonido se retrasa lo mismo",
+   "fr": "Lors de la capture d'une fenêtre du navigateur, l'image arrive plus tard que dans le navigateur, mais le son n'attend pas. Activez ceci, puis lancez la synchronisation du son dans l'extension Veyra sur l'onglet en lecture : le son est retardé d'autant",
+   "de": "Ein aufgenommenes Browserfenster erscheint später als im Browser, der Ton wartet aber nicht. Einschalten und dann im spielenden Tab die Tonsynchronisierung der Veyra-Erweiterung starten: Der Ton kommt um dieselbe Zeit später",
+   "pt-BR": "Ao capturar uma janela do navegador, a imagem chega mais tarde que no navegador, mas o som não espera. Ative e inicie a sincronização do som na extensão do Veyra, na aba em reprodução: o som atrasa o mesmo tempo",
+   "ru": "Захваченное окно браузера показывается позже, чем в браузере, а звук не ждёт. Включите и запустите синхронизацию звука в расширении Veyra на вкладке с видео: звук задержится на то же время",
+   "tr": "Yakalanan tarayıcı penceresi tarayıcıdakinden geç gösterilir, ses ise beklemez. Bunu açın, ardından oynatılan sekmede Veyra uzantısından ses eşitlemeyi başlatın: ses de aynı süre gecikir",
+   "pl": "Przechwycone okno przeglądarki pojawia się później niż w przeglądarce, ale dźwięk nie czeka. Włącz tę opcję, a potem uruchom synchronizację dźwięku w rozszerzeniu Veyra na odtwarzanej karcie: dźwięk opóźni się o tyle samo"
   },
   {
    "zh": "捕获目标",
@@ -48426,6 +48471,21 @@
    "pl": "Wartość dodatnia opóźnia dźwięk, ujemna go przyspiesza (tylko tryb ręczny)"
   },
   {
+   "zh": "正值延后声音，负值提前声音。蓝牙耳机本身就慢，往负值调",
+   "src": "qml/BrowserSoundRows.qml",
+   "zh-TW": "正值延後聲音，負值提前聲音。藍牙耳機本身就慢，往負值調",
+   "en": "Positive values delay the sound, negative values bring it forward. Bluetooth headphones are late by themselves: use a negative value",
+   "ja": "正の値で音声を遅らせ、負の値で早めます。Bluetooth ヘッドホンはもともと遅れるため、負の値にしてください",
+   "ko": "양수는 소리를 늦추고 음수는 앞당깁니다. 블루투스 헤드폰은 원래 늦으므로 음수로 조정하세요",
+   "es": "Los valores positivos retrasan el sonido y los negativos lo adelantan. Los auriculares Bluetooth ya van con retraso: use un valor negativo",
+   "fr": "Les valeurs positives retardent le son, les négatives l'avancent. Un casque Bluetooth est déjà en retard : utilisez une valeur négative",
+   "de": "Positive Werte verzögern den Ton, negative ziehen ihn vor. Bluetooth-Kopfhörer sind von sich aus spät: negativen Wert wählen",
+   "pt-BR": "Valores positivos atrasam o som, negativos o adiantam. Fones Bluetooth já têm atraso: use um valor negativo",
+   "ru": "Положительные значения задерживают звук, отрицательные — опережают. Bluetooth-наушники запаздывают сами: выберите отрицательное значение",
+   "tr": "Pozitif değerler sesi geciktirir, negatif değerler öne alır. Bluetooth kulaklıklar zaten geç çalar: negatif bir değer seçin",
+   "pl": "Wartości dodatnie opóźniają dźwięk, ujemne go przyspieszają. Słuchawki Bluetooth same się spóźniają: wybierz wartość ujemną"
+  },
+  {
    "zh": "正值延后音频",
    "src": "qml/SettingsPage.qml",
    "zh-TW": "正值延後音訊",
@@ -49624,6 +49684,21 @@
    "ru": "Измерение отклика изображения %1% · Esc отменяет",
    "tr": "Video tepkisi ölçülüyor %1% · Esc iptal eder",
    "pl": "Pomiar odpowiedzi wideo %1% · Esc anuluje"
+  },
+  {
+   "zh": "正在测量画面延迟",
+   "src": "qml/BrowserSoundRows.qml",
+   "zh-TW": "正在測量畫面延遲",
+   "en": "Measuring the picture delay",
+   "ja": "映像の遅延を測定中",
+   "ko": "화면 지연 측정 중",
+   "es": "Midiendo el retraso de la imagen",
+   "fr": "Mesure du retard de l'image",
+   "de": "Bildverzögerung wird gemessen",
+   "pt-BR": "Medindo o atraso da imagem",
+   "ru": "Измеряется задержка изображения",
+   "tr": "Görüntü gecikmesi ölçülüyor",
+   "pl": "Pomiar opóźnienia obrazu"
   },
   {
    "zh": "正在生成 B 站登录二维码…",
@@ -51486,6 +51561,21 @@
    "pl": "Zmierz opóźnienie wejścia"
   },
   {
+   "zh": "浏览器声音跟随画面延迟",
+   "src": "qml/BrowserSoundRows.qml",
+   "zh-TW": "瀏覽器聲音跟隨畫面延遲",
+   "en": "Browser sound follows the picture delay",
+   "ja": "ブラウザーの音声を映像の遅延に合わせる",
+   "ko": "브라우저 소리를 화면 지연에 맞추기",
+   "es": "El sonido del navegador sigue el retraso de la imagen",
+   "fr": "Le son du navigateur suit le retard de l'image",
+   "de": "Browserton folgt der Bildverzögerung",
+   "pt-BR": "Som do navegador acompanha o atraso da imagem",
+   "ru": "Звук браузера следует за задержкой изображения",
+   "tr": "Tarayıcı sesi görüntü gecikmesini izlesin",
+   "pl": "Dźwięk przeglądarki podąża za opóźnieniem obrazu"
+  },
+  {
    "zh": "浓烈色彩 / 立体光影",
    "src": "qml/NrTuningWindow.qml",
    "zh-TW": "濃烈色彩 / 立體光影",
@@ -53121,6 +53211,21 @@
    "pl": "Kompensacja otoczenia: dodaj trochę w jasnym pomieszczeniu; w ciemnym nie używaj wcale"
   },
   {
+   "zh": "现在",
+   "src": "qml/BrowserSoundRows.qml",
+   "zh-TW": "現在",
+   "en": "Now",
+   "ja": "現在",
+   "ko": "현재",
+   "es": "Ahora",
+   "fr": "Actuellement",
+   "de": "Aktuell",
+   "pt-BR": "Agora",
+   "ru": "Сейчас",
+   "tr": "Şu an",
+   "pl": "Teraz"
+  },
+  {
    "zh": "琥珀橙",
    "src": "qml/SettingsPage.qml",
    "zh-TW": "琥珀橙",
@@ -54094,6 +54199,36 @@
    "ru": "Текст на экране (карта захвата / субтитры PS5)",
    "tr": "Ekrandaki metin (yakalama kartı / PS5 altyazıları)",
    "pl": "Tekst na ekranie (karta przechwytująca / napisy PS5)"
+  },
+  {
+   "zh": "画面晚 %1 毫秒，不需要延后声音",
+   "src": "qml/BrowserSoundRows.qml",
+   "zh-TW": "畫面晚 %1 毫秒，不需要延後聲音",
+   "en": "Picture %1 ms late, the sound does not need a delay",
+   "ja": "映像の遅れは %1 ミリ秒、音声を遅らせる必要はありません",
+   "ko": "화면이 %1 ms 늦음, 소리를 늦출 필요 없음",
+   "es": "Imagen con %1 ms de retraso; no hace falta retrasar el sonido",
+   "fr": "Image en retard de %1 ms, inutile de retarder le son",
+   "de": "Bild %1 ms später, der Ton braucht keine Verzögerung",
+   "pt-BR": "Imagem com %1 ms de atraso; não é preciso atrasar o som",
+   "ru": "Изображение позже на %1 мс, задерживать звук не нужно",
+   "tr": "Görüntü %1 ms geç, sesi geciktirmek gerekmiyor",
+   "pl": "Obraz spóźniony o %1 ms, dźwięku nie trzeba opóźniać"
+  },
+  {
+   "zh": "画面晚 %1 毫秒，扩展会让声音晚 %2 毫秒",
+   "src": "qml/BrowserSoundRows.qml",
+   "zh-TW": "畫面晚 %1 毫秒，擴充功能會讓聲音晚 %2 毫秒",
+   "en": "Picture %1 ms late, the extension makes the sound %2 ms late",
+   "ja": "映像の遅れは %1 ミリ秒、拡張機能が音声を %2 ミリ秒遅らせます",
+   "ko": "화면이 %1 ms 늦음, 확장 프로그램이 소리를 %2 ms 늦춤",
+   "es": "Imagen con %1 ms de retraso; la extensión retrasa el sonido %2 ms",
+   "fr": "Image en retard de %1 ms, l'extension retarde le son de %2 ms",
+   "de": "Bild %1 ms später, die Erweiterung verzögert den Ton um %2 ms",
+   "pt-BR": "Imagem com %1 ms de atraso; a extensão atrasa o som em %2 ms",
+   "ru": "Изображение позже на %1 мс, расширение задерживает звук на %2 мс",
+   "tr": "Görüntü %1 ms geç, uzantı sesi %2 ms geciktirir",
+   "pl": "Obraz spóźniony o %1 ms, rozszerzenie opóźnia dźwięk o %2 ms"
   },
   {
    "zh": "画面未收齐即可开始传输。持续丢帧时按原格式切回普通采集。重新连接后生效。",

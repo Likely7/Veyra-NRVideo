@@ -186,6 +186,9 @@ QtObject {
     property int audioOffsetMs: 0
     property bool audioSkewKnown: false
     function refreshAudioDevices() {}
+    property var browserSound: ({ state: "idle" })
+    property int browserSoundReads: 0
+    function browserSoundState() { ++browserSoundReads; return browserSound }
     property real duration: 100
     property bool hasSource: true
     property bool isCapture: false

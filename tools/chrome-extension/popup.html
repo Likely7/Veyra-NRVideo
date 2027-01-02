@@ -14,6 +14,10 @@
   button:disabled{opacity:.5;cursor:default}
   #status{margin-top:8px;font-size:12px;min-height:16px}
   .ok{color:#4ade80}.err{color:#f87171}
+  #sound{margin-top:10px;padding-top:10px;border-top:1px solid #33363f}
+  #sound h3{margin-bottom:4px}
+  #sound-note{margin-bottom:8px;font-size:12px;color:#c4c7ce}
+  #sound-note.err{color:#f87171}
 </style>
 </head>
 <body>
@@ -24,6 +28,12 @@
   <div id="url"></div>
   <button id="go" disabled>发送到 Veyra 播放</button>
   <div id="status"></div>
+  <div id="sound" hidden>
+    <h3>捕获这个窗口时的声音</h3>
+    <div id="sound-note"></div>
+    <button id="sound-go" disabled>让声音跟随画面</button>
+  </div>
   <script src="popup.js"></script>
+  <script type="module" src="popup-sound.js"></script>
 </body>
 </html>
