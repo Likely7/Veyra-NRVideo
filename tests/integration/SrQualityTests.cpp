@@ -18,6 +18,7 @@
 #include <memory>
 #include <array>
 #include <string>
+#include <tuple>
 #include <vector>
 extern "C" {
 #include <libavutil/frame.h>
@@ -691,11 +692,15 @@ int supersample(const std::filesystem::path& directory){
 }
 // Smart SR on HDR10: a 1080p picture enlarged to 4K in PQ codes by each known scaler is
 // found, and strokes keep their width through descale, RTX Video SR and the HDR restore.
-// With a raw RGBA32F scRGB 3840x2160 file it runs that picture and stores the result.
+// With a raw RGBA32F 3840x2160 file it runs that picture and stores the result; "off" behind it
+// enlarges the middle 1920x1080 with smart SR off, to compare two builds.
 double pqOf(double nits){const double y=std::pow(std::clamp(nits/10000.0,0.0,1.0),2610.0/16384.0);
     return std::pow((3424.0/4096.0+2413.0/128.0*y)/(1+2392.0/128.0*y),2523.0/32.0);}
-// PQ codes (BT.2020 R'G'B', three per pixel) as P010.
-Frame pqFrame(const std::vector<double>& code,unsigned w,unsigned h){
+double nitsOfPq(double code){const double p=std::pow(std::clamp(code,0.0,1.0),32.0/2523.0);
+    return 10000.0*std::pow(std::max(p-3424.0/4096.0,0.0)/(2413.0/128.0-2392.0/128.0*p),16384.0/2610.0);}
+// PQ codes (BT.2020 R'G'B', three per pixel) as P010. evenRows: chroma of the even lines, as the
+// aligned 2x scaler sends it.
+Frame pqFrame(const std::vector<double>& code,unsigned w,unsigned h,bool evenRows=false){
     Frame f(av_frame_alloc());if(!f)return {};
     f->format=AV_PIX_FMT_P010;f->width=int(w);f->height=int(h);
     f->color_range=AVCOL_RANGE_MPEG;f->colorspace=AVCOL_SPC_BT2020_NCL;f->color_primaries=AVCOL_PRI_BT2020;f->color_trc=AVCOL_TRC_SMPTE2084;
@@ -704,67 +709,97 @@ Frame pqFrame(const std::vector<double>& code,unsigned w,unsigned h){
     const auto q=[](double v){return uint16_t(std::clamp(std::lround(v),0l,1023l)<<6);};
     for(unsigned y=0;y<h;++y)for(unsigned x=0;x<w;++x)
         reinterpret_cast<uint16_t*>(f->data[0]+size_t(y)*f->linesize[0])[x]=q(64+876*luma(size_t(y)*w+x));
+    // The chroma samples YuvToLinearRgb.hlsl made this picture of, for a screenshot of a capture:
+    // left-sited, and rows 2y-1 .. 2y+2 hold 1/4, 3/4, 3/4, 1/4 of row y.
     for(unsigned y=0;y<h/2;++y)for(unsigned x=0;x<w/2;++x){
-        double cb=0,cr=0;for(unsigned k=0;k<4;++k){const size_t i=size_t(y*2+k/2)*w+x*2+k%2;const double l=luma(i);cb+=(code[i*3+2]-l)/1.8814/4;cr+=(code[i*3]-l)/1.4746/4;}
+        double cb=0,cr=0;for(int k=-1;k<3;++k){const size_t i=size_t(std::clamp(int(y*2)+k,0,int(h)-1))*w+x*2;const double l=luma(i),share=evenRows?double(k==0):k==0||k==1?.75:-.25;
+            cb+=share*(code[i*3+2]-l)/1.8814;cr+=share*(code[i*3]-l)/1.4746;}
         auto* row=reinterpret_cast<uint16_t*>(f->data[1]+size_t(y)*f->linesize[1]);row[x*2]=q(512+896*cb);row[x*2+1]=q(512+896*cr);
     }
     return f;
 }
-int smart(const std::filesystem::path& directory,const std::filesystem::path& raw){
+// rawHdr: the file is an HDR10 picture (scRGB), else an SDR one (linear, 1.0 = white) as 8-bit RGB.
+int smart(const std::filesystem::path& directory,const std::filesystem::path& raw,bool rawHdr=true,bool off=false){
     std::filesystem::create_directories(directory);Logger::instance().openFile((directory/L"engine.log").wstring());
     gfx::D3D12DeviceContext ctx;gfx::CommandSlotRing ring;Status status;
     if(!ctx.initialize({},status)||!ring.initialize(ctx.device(),ctx.directQueue(),ctx.fence(),ctx.fenceEvent(),4,status))return 2;
     using pipeline::SmartSrScaler;
     constexpr unsigned W=3840,H=2160,w=1920,h=1080;
-    struct Result{bool ok=false;pipeline::Extent extent{};SmartSrScaler scaler{};sink::RgbaImage image;double srMs=-1;};
-    const auto process=[&](const AVFrame* frame){
-        Result r;auto settings=vsr(4,pipeline::SrTarget::Uhd4K);settings.smartSr=true;
-        engine::StageRequest request;request.width=W;request.height=H;request.sr=true;request.uncompressedSource=true;
+    struct Result{bool ok=false;pipeline::Extent extent{};SmartSrScaler scaler{};sink::RgbaImage image;double srMs=-1;float white=0;};
+    const auto process=[&](const AVFrame* frame,bool hdr,bool rgb,const pipeline::ColorDescription* color=nullptr){
+        Result r;auto settings=vsr(4,pipeline::SrTarget::Uhd4K);settings.smartSr=!off;
+        engine::StageRequest request;request.width=unsigned(frame->width);request.height=unsigned(frame->height);request.sr=true;request.uncompressedSource=true;
         pipeline::EnhanceGraphDesc desc;engine::describeStages(request,settings,desc);
-        desc.hdrInput=desc.hdrOutput=true;desc.outputDitherStep=0;desc.runtimeAbsPath=runtime::localRuntimeDirectory().wstring();
+        desc.hdrInput=desc.hdrOutput=hdr;desc.rgbInput=rgb;desc.outputDitherStep=0;desc.runtimeAbsPath=runtime::localRuntimeDirectory().wstring();
         pipeline::EnhanceGraph graph(ctx,ring);
         if(!graph.initialize(desc)||!graph.createViews()){graph.shutdown();return r;}
+        // Long enough for the render extent (three probes) and the HDR10 white (five) to settle.
         graph.recordGpuTimings();std::vector<double> ms;pipeline::EnhanceGraph::FrameOutputs out;bool ok=true;
-        for(unsigned i=0;i<150&&ok;++i){
-            out={};ok=graph.process(frame,i*16.666667,i==0,out,i+1)&&ring.waitIdle();
-            for(const auto& t:graph.takeGpuTimings()){const auto& v=t.gpu[size_t(diagnostics::GpuStage::Sr)];if(v.milliseconds&&t.identity.sourceFrameId>120)ms.push_back(*v.milliseconds);}
+        for(unsigned i=0;i<240&&ok;++i){
+            out={};ok=graph.process(frame,i*16.666667,i==0,out,i+1,color)&&ring.waitIdle();
+            for(const auto& t:graph.takeGpuTimings()){const auto& v=t.gpu[size_t(diagnostics::GpuStage::Sr)];if(v.milliseconds&&t.identity.sourceFrameId>180)ms.push_back(*v.milliseconds);}
         }
         if(ok){auto* tex=graph.videoFrameResource(out.videoSlot);
-            ok=tex&&tex->GetDesc().Format==DXGI_FORMAT_R16G16B16A16_FLOAT&&read(ctx,ring,tex,D3D12_RESOURCE_STATE_COMMON,8,r.image);}
-        r.extent=graph.smartSrExtent();r.scaler=graph.smartSrVerdict().scaler;r.ok=ok;
+            ok=tex&&(tex->GetDesc().Format==DXGI_FORMAT_R16G16B16A16_FLOAT)==hdr&&read(ctx,ring,tex,D3D12_RESOURCE_STATE_COMMON,hdr?8:4,r.image);}
+        r.extent=graph.smartSrExtent();r.scaler=graph.smartSrVerdict().scaler;r.white=graph.smartSrHdrWhite();r.ok=ok;
         if(!ms.empty()){std::sort(ms.begin(),ms.end());r.srMs=ms[ms.size()/2];}
         out={};ring.drainQueue();graph.shutdown();return r;
     };
     if(!raw.empty()){
         std::ifstream in(raw,std::ios::binary);std::vector<float> px(size_t(W)*H*4);
         if(!in.read(reinterpret_cast<char*>(px.data()),std::streamsize(px.size()*sizeof(float))))return 2;
-        std::vector<double> code(size_t(W)*H*3);
-        constexpr double m[9]={.627404,.329283,.043313,.069097,.919540,.011362,.016391,.088013,.895595};
-        for(size_t i=0;i<size_t(W)*H;++i)for(unsigned c=0;c<3;++c)
-            code[i*3+c]=pqOf(80.0*std::max(0.0,m[c*3]*px[i*4]+m[c*3+1]*px[i*4+1]+m[c*3+2]*px[i*4+2]));
-        const auto frame=pqFrame(code,W,H);if(!frame)return 2;
-        const auto r=process(frame.get());
-        std::cout<<"SMART_HDR raw extent="<<r.extent.width<<'x'<<r.extent.height<<" aligned="<<(r.scaler==SmartSrScaler::Aligned2x)<<" srMs="<<r.srMs<<" ok="<<r.ok<<std::endl;
+        if(off){
+            std::vector<float> middle(size_t(w)*h*4);
+            for(size_t y=0;y<h;++y)std::copy_n(px.begin()+std::ptrdiff_t(((y+h/2)*W+w/2)*4),size_t(w)*4,middle.begin()+std::ptrdiff_t(y*w*4));
+            px=std::move(middle);
+        }
+        const unsigned rawW=off?w:W,rawH=off?h:H;Frame frame;
+        if(rawHdr){
+            std::vector<double> code(size_t(rawW)*rawH*3);
+            constexpr double m[9]={.627404,.329283,.043313,.069097,.919540,.011362,.016391,.088013,.895595};
+            for(size_t i=0;i<size_t(rawW)*rawH;++i)for(unsigned c=0;c<3;++c)
+                code[i*3+c]=pqOf(80.0*std::max(0.0,m[c*3]*px[i*4]+m[c*3+1]*px[i*4+1]+m[c*3+2]*px[i*4+2]));
+            frame=pqFrame(code,rawW,rawH);
+        }else{
+            sink::RgbaImage rgb;rgb.width=rawW;rgb.height=rawH;rgb.pixels.assign(size_t(rawW)*rawH*4,255);
+            for(size_t i=0;i<size_t(rawW)*rawH;++i)for(unsigned c=0;c<3;++c)rgb.pixels[i*4+c]=uint8_t(std::lround(encode(px[i*4+c])));
+            frame=sdrFrame(rgb);
+        }
+        if(!frame)return 2;
+        const auto r=process(frame.get(),rawHdr,!rawHdr);
+        std::cout<<"SMART_HDR raw "<<(rawHdr?"hdr10":"sdr")<<(off?" off":"")<<" extent="<<r.extent.width<<'x'<<r.extent.height<<" aligned="<<(r.scaler==SmartSrScaler::Aligned2x)<<" srMs="<<r.srMs<<" white="<<r.white<<" ok="<<r.ok<<std::endl;
         if(r.ok){std::ofstream o(directory/L"smart-output.f16",std::ios::binary);o.write(reinterpret_cast<const char*>(r.image.pixels.data()),std::streamsize(r.image.pixels.size()));}
         ring.shutdown();ctx.shutdown();return r.ok?0:1;
     }
-    // 1080p render in PQ codes. Left: text-like strokes, dark on 211 nits above and bright
-    // (203 nits) on black below; right: detail at every frequency for the detection.
-    const double paper=pqOf(211),ink=pqOf(1.2),light=pqOf(203),night=pqOf(0.2);
-    std::vector<double> render(size_t(w)*h);
+    // The picture the console sends: PQ codes for HDR10, sRGB codes for SDR.
+    const auto sent=[&](const std::vector<double>& code,bool hdr,bool evenRows=false,unsigned W=3840,unsigned H=2160){
+        if(hdr)return pqFrame(code,W,H,evenRows);
+        sink::RgbaImage grey;grey.width=W;grey.height=H;grey.pixels.assign(size_t(W)*H*4,255);
+        for(size_t i=0;i<size_t(W)*H;++i)for(unsigned c=0;c<3;++c)grey.pixels[i*4+c]=uint8_t(std::lround(std::clamp(code[i*3+c],0.0,1.0)*255));
+        return sdrFrame(grey);
+    };
+    // 1080p render in those codes (SDR: 250 nits are white). Left: text-like strokes, dark on
+    // 211 nits above and bright (203 nits) on black below; right: detail at every frequency for
+    // the detection.
     const auto texture=pattern(w,h);
-    for(unsigned y=0;y<h;++y)for(unsigned x=0;x<w;++x){
-        double v;
-        if(x<w/2){
-            const bool top=y<h/2;
-            const unsigned u=x%37,s=y%41;
-            const bool stroke=(u>=8&&u<10)||(s>=12&&s<14)||((x+y)%53<2)||(u>=20&&u<23&&s>18&&s<36);
-            v=top?(stroke?ink:paper):(stroke?light:night);
-        }else v=pqOf(decode(texture.pixels[(size_t(y)*w+x)*4+1])*200);
-        render[size_t(y)*w+x]=v;
-    }
     bool ok=true;
-    for(const auto scaler:{SmartSrScaler::Bilinear,SmartSrScaler::Aligned2x}){
+    // The last one is a page of 700 nits: the white of the HDR10 proxy has to follow it there (778
+    // at the 98th percentile, held within 5 %).
+    for(const auto& [hdr,scaler,scale]:{std::tuple{true,SmartSrScaler::Bilinear,1.0},std::tuple{true,SmartSrScaler::Aligned2x,1.0},
+            std::tuple{false,SmartSrScaler::Bilinear,1.0},std::tuple{false,SmartSrScaler::Aligned2x,1.0},std::tuple{true,SmartSrScaler::Bilinear,700.0/211}}){
+        const auto codeOf=[&](double nits){return hdr?pqOf(nits*scale):encode(nits/250)/255;};
+        const double paper=codeOf(211),ink=codeOf(1.2),light=codeOf(203),night=codeOf(0.2);
+        std::vector<double> render(size_t(w)*h);
+        for(unsigned y=0;y<h;++y)for(unsigned x=0;x<w;++x){
+            double v;
+            if(x<w/2){
+                const bool top=y<h/2;
+                const unsigned u=x%37,s=y%41;
+                const bool stroke=(u>=8&&u<10)||(s>=12&&s<14)||((x+y)%53<2)||(u>=20&&u<23&&s>18&&s<36);
+                v=top?(stroke?ink:paper):(stroke?light:night);
+            }else v=codeOf(decode(texture.pixels[(size_t(y)*w+x)*4+1])*200);
+            render[size_t(y)*w+x]=v;
+        }
         const auto weight=[&](uint32_t j,uint32_t high,uint32_t low,int i){
             if(scaler==SmartSrScaler::Aligned2x)return pipeline::smartSrAlignedWeight(j,i);
             int i0,i1;double w0,w1;pipeline::smartSrBilinear(j,high,low,i0,w0,i1,w1);
@@ -779,23 +814,139 @@ int smart(const std::filesystem::path& directory,const std::filesystem::path& ra
             double v=0;for(int i=int(y/2)-4;i<=int(y/2)+4;++i)if(const double k=weight(y,H,h,i))v+=k*rows[size_t(std::clamp(i,0,int(h)-1))*W+x];
             for(unsigned c=0;c<3;++c)code[(size_t(y)*W+x)*3+c]=std::clamp(v,0.0,1.0);
         }
-        const auto frame=pqFrame(code,W,H);if(!frame)return 2;
-        const auto r=process(frame.get());
+        const auto frame=sent(code,hdr);if(!frame)return 2;
+        const auto r=process(frame.get(),hdr,false);
         const bool found=r.ok&&r.extent==pipeline::Extent{w,h}&&r.scaler==scaler&&r.image.width==W&&r.image.height==H;
-        // Stroke area: samples past half way (in PQ codes) from the background to the stroke,
+        // Stroke area: samples past half way (in those codes) from the background to the stroke,
         // against the strokes of the render itself (four output samples per render sample).
-        double area[2][2]{};
+        // Edges that are symmetric in PQ codes pass that and still leave dark text thin, so also the
+        // light the strokes take from their page, or add to it, against the picture that was sent.
+        const auto nitsOf=[&](double v){return hdr?nitsOfPq(v):250*(v<=0.04045?v/12.92:std::pow((v+0.055)/1.055,2.4));};
+        double area[2][2]{},taken[2][2]{};
         if(found)for(unsigned y=16;y<H-16;++y)for(unsigned x=16;x<W/2-16;++x){
             if(y>H/2-16&&y<H/2+16)continue;
             const bool top=y<H/2;const double middle=top?(paper+ink)/2:(light+night)/2;
             const size_t p=(size_t(y)*W+x)*4;
-            const double out=pqOf(80.0*std::max(0.0,0.212639*half(r.image,p)+0.715169*half(r.image,p+1)+0.072192*half(r.image,p+2)));
+            const auto channel=[&](unsigned c){return hdr?double(half(r.image,p+c)):decode(r.image.pixels[p+c]);};
+            const double nits=(hdr?80.0:250.0)*std::max(0.0,0.212639*channel(0)+0.715169*channel(1)+0.072192*channel(2)),out=codeOf(nits/(hdr?scale:1.0));
+            const double page=nitsOf(top?paper:night);taken[top?0:1][0]+=page-nitsOf(code[(size_t(y)*W+x)*3]);taken[top?0:1][1]+=page-nits;
             area[top?0:1][0]+=(render[size_t(y/2)*w+x/2]<middle)==top;area[top?0:1][1]+=(out<middle)==top;
         }
         const double dark=found?area[0][1]/area[0][0]:0,bright=found?area[1][1]/area[1][0]:0;
-        const bool passed=found&&dark>0.92&&dark<1.08&&bright>0.92&&bright<1.08;
-        std::cout<<"SMART_HDR scaler="<<(scaler==SmartSrScaler::Aligned2x?"aligned2x":"bilinear")<<" extent="<<r.extent.width<<'x'<<r.extent.height
-                 <<" darkStrokes="<<dark<<" brightStrokes="<<bright<<" srMs="<<r.srMs<<" passed="<<passed<<std::endl;
+        const double darkLight=found?taken[0][1]/taken[0][0]:0,brightLight=found?taken[1][1]/taken[1][0]:0;  // bright strokes are left as SR draws them: printed only
+        const double white=hdr?std::clamp(211*scale/0.9,280.0,1000.0):0;
+        const bool passed=found&&dark>0.92&&dark<1.08&&bright>0.92&&bright<1.08&&darkLight>0.90&&darkLight<1.10&&r.white>=white*0.94&&r.white<=white*1.06;
+        std::cout<<"SMART_HDR strokes "<<(hdr?"hdr10":"sdr")<<" scaler="<<(scaler==SmartSrScaler::Aligned2x?"aligned2x":"bilinear")<<" extent="<<r.extent.width<<'x'<<r.extent.height
+                 <<" darkStrokes="<<dark<<" brightStrokes="<<bright<<" darkLight="<<darkLight<<" brightLight="<<brightLight<<" page="<<211*scale<<" white="<<r.white<<" srMs="<<r.srMs<<" passed="<<passed<<std::endl;
+        ok=ok&&passed;
+    }
+    // Colour through the aligned 2x scaler: a 1080p signal whose chroma has half the columns, each
+    // held twice, or (SDR) all of them. Red shapes on white and white ones on red must not get
+    // more rims darker than the red (its luma with the colour of the white) than the same
+    // picture through the bilinear scaler. Bright SDR colours leave the scaler's halos no room:
+    // they are cut off at 0 and 255, and the luma beside them comes back darker. Those may get
+    // 4.5 % more (6.7-9.2 % with the colour out of place). HDR10 has no such rim at all behind
+    // the bilinear scaler; with half the colour columns it may get 2 % (1.2 %, 12.9 % with the
+    // colour out of place). The bilinear SDR pictures have 5.0 % and, bright, 5.8 % themselves.
+    enum class Chroma{Bilinear,Held,Full};double plain=1;
+    for(const auto& [hdr,kind,bright]:{std::tuple{true,Chroma::Bilinear,false},std::tuple{true,Chroma::Held,false},
+            std::tuple{false,Chroma::Bilinear,false},std::tuple{false,Chroma::Held,false},std::tuple{false,Chroma::Full,false},
+            std::tuple{false,Chroma::Bilinear,true},std::tuple{false,Chroma::Held,true}}){
+        const bool aligned=kind!=Chroma::Bilinear;
+        const auto weight=[&](uint32_t j,int low,int i){
+            if(aligned)return pipeline::smartSrAlignedWeight(j,i);
+            int i0,i1;double w0,w1;pipeline::smartSrBilinear(j,uint32_t(low)*2,uint32_t(low),i0,w0,i1,w1);return (i==i0?w0:0.0)+(i==i1?w1:0.0);
+        };
+        const std::array<double,3> luma=hdr?std::array{.2627,.6780,.0593}:std::array{.2126,.7152,.0722};
+        const std::array<double,3> paper=hdr?std::array{pqOf(211),pqOf(211),pqOf(211)}:bright?std::array{.94,.94,.94}:std::array{.80,.80,.80},red=hdr?std::array{pqOf(120),pqOf(25),pqOf(8)}:bright?std::array{.90,.07,.12}:std::array{.76,.20,.22};
+        std::vector<double> y1(size_t(w)*h),code(size_t(W)*H*3);std::vector<std::array<double,3>> colour(size_t(w)*h),rows(size_t(W)*h);
+        for(unsigned y=0;y<h;++y)for(unsigned x=0;x<w;++x){
+            const int u=int(x%64)-32,v=int(y%64)-32;const bool disc=u*u+v*v<24*24,hole=(u>=-9&&u<-2&&v>-11&&v<11)||(u-7)*(u-7)+v*v<30;
+            const double detail=decode(texture.pixels[(size_t(y)*w+x)*4+1]);
+            const auto c=x>=w/2?std::array{hdr?pqOf(detail*200):detail,hdr?pqOf(detail*200):detail,hdr?pqOf(detail*200):detail}:disc&&!hole?red:paper;
+            const double l=luma[0]*c[0]+luma[1]*c[1]+luma[2]*c[2];y1[size_t(y)*w+x]=l;for(size_t k=0;k<3;++k)colour[size_t(y)*w+x][k]=c[k]-l;
+        }
+        // The bilinear scaler enlarges R'G'B', the aligned one luma.
+        const auto sample=[&](unsigned x,unsigned y){const auto& c=colour[size_t(y)*w+x];const double l=y1[size_t(y)*w+x];return aligned?std::array{l,l,l}:std::array{l+c[0],l+c[1],l+c[2]};};
+        for(unsigned y=0;y<h;++y)for(unsigned x=0;x<W;++x)for(int i=int(x/2)-4;i<=int(x/2)+4;++i)if(const double k=weight(x,int(w),i)){
+            const auto v=sample(unsigned(std::clamp(i,0,int(w)-1)),y);for(size_t c=0;c<3;++c)rows[size_t(y)*W+x][c]+=k*v[c];
+        }
+        for(unsigned y=0;y<H;++y)for(unsigned x=0;x<W;++x){
+            std::array<double,3> v{};for(int i=int(y/2)-4;i<=int(y/2)+4;++i)if(const double k=weight(y,int(h),i))for(size_t c=0;c<3;++c)v[c]+=k*rows[size_t(std::clamp(i,0,int(h)-1))*W+x][c];
+            if(aligned)for(size_t c=0;c<3;++c)v[c]+=colour[size_t(y/2)*w+(kind==Chroma::Held?x/4*2:x/2)][c];
+            for(size_t c=0;c<3;++c)code[(size_t(y)*W+x)*3+c]=std::clamp(v[c],0.0,1.0);
+        }
+        // As a capture card describes it: chroma sited left. Behind the aligned scaler it lies on the even lines.
+        pipeline::ColorDescription capture;capture.reconstructChroma=true;capture.chromaLocation=pipeline::ChromaLocation::Left;
+        const auto frame=sent(code,hdr,aligned);if(!frame)return 2;
+        const auto r=process(frame.get(),hdr,false,&capture);
+        const bool found=r.ok&&r.extent==pipeline::Extent{w,h}&&r.scaler==(aligned?SmartSrScaler::Aligned2x:SmartSrScaler::Bilinear);
+        // Red channel of the red, from the middle of a disc, and the samples well below it.
+        const auto channel=[&](unsigned x,unsigned y){const size_t p=(size_t(y)*W+x)*4;return hdr?double(half(r.image,p)):decode(r.image.pixels[p]);};
+        size_t dark=0,shapes=0;
+        if(found){const double middle=channel(W/4/128*128+64,H/2/128*128+64+30);
+            for(unsigned y=128;y<H-128;++y)for(unsigned x=128;x<W/2-128;++x){dark+=channel(x,y)<middle*.8;shapes+=colour[size_t(y/2)*w+x/2][0]>.01;}}
+        const double share=found&&shapes?double(dark)/double(shapes):1;if(!aligned)plain=share;
+        const bool passed=found&&share<=(aligned?hdr?.02:plain+(bright?.045:0):hdr?.001:bright?.07:.06);
+        std::cout<<"SMART_HDR colour "<<(hdr?"hdr10":bright?"sdr bright":"sdr")<<(aligned?kind==Chroma::Held?" aligned2x held":" aligned2x full":" bilinear")<<" extent="<<r.extent.width<<'x'<<r.extent.height<<" scaler="<<unsigned(r.scaler)<<" darkRims="<<share*100<<"% passed="<<passed<<std::endl;
+        ok=ok&&passed;
+    }
+    // A drawn render of three codes a sample, enlarged bilinearly.
+    const auto drawn=[&](const std::vector<std::array<double,3>>& render,unsigned width,unsigned height,unsigned W,unsigned H,bool hdr){
+        std::vector<double> code(size_t(W)*H*3);
+        for(unsigned y=0;y<H;++y){
+            int y0,y1;double v0,v1;pipeline::smartSrBilinear(y,H,height,y0,v0,y1,v1);
+            for(unsigned x=0;x<W;++x){
+                int x0,x1;double u0,u1;pipeline::smartSrBilinear(x,W,width,x0,u0,x1,u1);
+                const auto &a=render[size_t(y0)*width+x0],&b=render[size_t(y0)*width+x1],&c=render[size_t(y1)*width+x0],&d=render[size_t(y1)*width+x1];
+                for(size_t k=0;k<3;++k)code[(size_t(y)*W+x)*3+k]=v0*(u0*a[k]+u1*b[k])+v1*(u0*c[k]+u1*d[k]);
+            }
+        }
+        return sent(code,hdr,false,W,H);
+    };
+    // Frames ("mouths") 14 render samples wide on the left, detail for the detection on the right.
+    const auto framesOn=[&](unsigned width,unsigned height,std::array<double,3> ink,std::array<double,3> page,bool hdr){
+        const auto detail=pattern(width,height);std::vector<std::array<double,3>> render(size_t(width)*height);
+        for(unsigned y=0;y<height;++y)for(unsigned x=0;x<width;++x){
+            const int u=std::abs(int(x%32)*2-31),v=std::abs(int(y%32)*2-31);const double d=detail.pixels[(size_t(y)*width+x)*4+1];const double t=hdr?pqOf(decode(d)*200):d/255.0;
+            render[size_t(y)*width+x]=x>=width/2?std::array{t,t,t}:std::max(u,v)<14&&std::max(u,v)>10?ink:page;
+        }
+        return render;
+    };
+    // Dark strokes of one saturated colour on another. The edge between them should not get much
+    // darker than both. RTX Video SR itself leaves some such samples (colour has half the columns
+    // and lines here): 0.7 and 0.3 %. With the least of each channel as the darker side they were
+    // 2.1 and 1.6 %.
+    for(const auto& [name,ink,page,hdr]:{std::tuple{"blue on yellow",std::array{.10,.15,.80},std::array{.95,.85,.10},false},std::tuple{"red on green",std::array{.75,.05,.05},std::array{.20,.85,.20},true}}){
+        const auto codes=[&](const std::array<double,3>& c){auto v=c;if(hdr){
+            const std::array l{decode(uint8_t(c[0]*255))*200,decode(uint8_t(c[1]*255))*200,decode(uint8_t(c[2]*255))*200};
+            v={pqOf(.6274*l[0]+.3293*l[1]+.0433*l[2]),pqOf(.0691*l[0]+.9195*l[1]+.0114*l[2]),pqOf(.0164*l[0]+.0880*l[1]+.8956*l[2])};}return v;};
+        const auto frame=drawn(framesOn(w,h,codes(ink),codes(page),hdr),w,h,W,H,hdr);if(!frame)return 2;
+        const auto r=process(frame.get(),hdr,false);const bool found=r.ok&&r.extent==pipeline::Extent{w,h};
+        size_t black=0,rim=0;
+        if(found)for(unsigned y=128;y<H-128;++y)for(unsigned x=128;x<W/2-128;++x){
+            const int u=std::abs(int(x%64)*2-63),v=std::abs(int(y%64)*2-63);if(std::max(u,v)>36||std::max(u,v)<12)continue;
+            double top=0;const size_t p=(size_t(y)*W+x)*4;for(unsigned c=0;c<3;++c)top=std::max(top,hdr?encode(std::max(0.0f,half(r.image,p+c))*80.0/200)/255:r.image.pixels[p+c]/255.0);
+            ++rim;black+=top<.3;
+        }
+        const double share=rim?double(black)/double(rim):1;const bool passed=found&&share<.012;
+        std::cout<<"SMART_HDR rims "<<(hdr?"hdr10 ":"sdr ")<<name<<" extent="<<r.extent.width<<'x'<<r.extent.height<<" nearBlack="<<share*100<<"% passed="<<passed<<std::endl;
+        ok=ok&&passed;
+    }
+    // A 1440-line source on a 4K output, no whole multiple: the strokes gain weight evenly on all
+    // sides, so the middle of every frame stays where it was drawn. RTX Video SR alone moves it by
+    // up to 0.03; with the weight on one side it was 0.27-0.41.
+    for(const bool hdr:{true,false}){
+        const double paper=hdr?pqOf(211):.94,ink=hdr?pqOf(1.2):.05;
+        const auto frame=drawn(framesOn(1280,720,{ink,ink,ink},{paper,paper,paper},hdr),1280,720,2560,1440,hdr);if(!frame)return 2;
+        const auto r=process(frame.get(),hdr,false);const bool found=r.ok&&r.extent==pipeline::Extent{1280,720}&&r.image.width==W&&r.image.height==H;
+        double sum=0,sx=0,sy=0;
+        if(found){const double page=hdr?211.0/80:decode(240);
+            for(unsigned y=96*3;y<96*19;++y)for(unsigned x=96;x<96*18;++x){const size_t p=(size_t(y)*W+x)*4+1;
+                const double dark=std::max(0.0,1-(hdr?double(half(r.image,p)):decode(r.image.pixels[p]))/page);if(dark<.05)continue;
+                sum+=dark;sx+=dark*(x%96-47.5);sy+=dark*(y%96-47.5);}}
+        const double dx=sum?sx/sum:1,dy=sum?sy/sum:1;const bool passed=found&&std::abs(dx)<.05&&std::abs(dy)<.05;
+        std::cout<<"SMART_HDR even "<<(hdr?"hdr10":"sdr")<<" 720 in 1440 to 4K extent="<<r.extent.width<<'x'<<r.extent.height<<" strokes moved "<<dx<<" / "<<dy<<" output samples passed="<<passed<<std::endl;
         ok=ok&&passed;
     }
     ring.shutdown();ctx.shutdown();std::cout<<"SMART_HDR_RESULT passed="<<ok<<std::endl;return ok?0:1;
@@ -928,7 +1079,9 @@ int wmain(int argc,wchar_t** argv){
         const int result=stage::any(argv[1],hdr,!hdr,argc==5?std::stoi(argv[3]):-1,argc==5?std::stoi(argv[4]):-1);
         CoUninitialize();return result;
     }
-    if((argc==3||argc==4)&&std::wstring_view(argv[2])==L"smart-hdr"){const int result=stage::smart(argv[1],argc==4?argv[3]:L"");CoUninitialize();return result;}
+    const bool smartOff=argc==5&&std::wstring_view(argv[4])==L"off";
+    if((argc==3||argc==4||smartOff)&&std::wstring_view(argv[2])==L"smart-hdr"){const int result=stage::smart(argv[1],argc>3?argv[3]:L"",true,smartOff);CoUninitialize();return result;}
+    if((argc==4||smartOff)&&std::wstring_view(argv[2])==L"smart-sdr"){const int result=stage::smart(argv[1],argv[3],false,smartOff);CoUninitialize();return result;}
     if(argc==3&&std::wstring_view(argv[2])==L"supersample"){const int result=stage::supersample(argv[1]);CoUninitialize();return result;}
     if(argc>=11&&std::wstring_view(argv[2])==L"sr-image"){
         const int result=stage::image(argv[1],argv[3],argv[4],unsigned(std::stoi(argv[5])),argv[6],argv[7],argv[8],argv[9],unsigned(std::stoi(argv[10])),argc>11?argv[11]:L"video");

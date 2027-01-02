@@ -18,6 +18,8 @@ ColumnLayout {
     readonly property bool finalFsr: (dualSrActive ? secondAlgorithm : algorithm) === "5"
     readonly property bool usesNis: veyra.videoSrQuality === 24 || (dualSrActive && veyra.dualSrQuality === 24)
     readonly property bool smartSrSupported: algorithm === "rtx" && srAvailable
+    // Switched on, and the line under the switch says how it goes or why it does not run.
+    readonly property bool smartSrExplained: veyra.smartSr && veyra.smartSrStatus.length > 0
     readonly property bool manual: veyra.srPrescale >= 150 && veyra.srPrescale <= 190
     readonly property var targets: [{id:"1",label:"2K"},{id:"2",label:"4K"},{id:"4",label:"5K"},{id:"5",label:"6K"},{id:"6",label:"7K"},{id:"3",label:"8K"}]
     // SR-3: Explicit notice when SR is on for a 4K source with no enlargement,
@@ -46,6 +48,7 @@ ColumnLayout {
                 Layout.fillWidth: true
             }
             Text {
+                visible: !editor.smartSrExplained
                 text: qsTr("游戏机 4K 画面常由 1080p/1440p 放大输出，可一键开启智能超分先还原再超分；若希望同分辨率去糊锐化，可切换 1:1 AI 去模糊，或调高目标尺寸至 5K–8K。")
                 color: Theme.t1
                 font.family: Theme.fontUi
@@ -58,7 +61,7 @@ ColumnLayout {
                 spacing: 6
                 VButton {
                     objectName: editor.namePrefix + "-sr-oneclick-smart"
-                    visible: Support.available(veyra, "sr2")
+                    visible: !editor.smartSrExplained && Support.available(veyra, "sr2")
                     primary: true
                     fontSize: 11
                     text: qsTr("一键开启智能超分")

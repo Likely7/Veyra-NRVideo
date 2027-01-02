@@ -56,10 +56,20 @@ Smart SR is therefore its own switch on the single SR pass.
   `shaders/SmartSrCoding.hlsli`): sRGB codes for SDR, PQ codes of BT.2020 with
   BT.2020 luma weights for an HDR10 source kept as HDR. HLG, linear float
   (scRGB) sources and HDR tone-mapped to SDR at ingest keep the ordinary path.
-  HdrVideoSrRestore takes the extent of its base and proxy input from root
-  constants [5]/[6] (0: whole texture, as every other caller binds), so the HDR
-  restore samples only the render extent. If smart SR cannot run on a raw frame
-  at the work size, the frame is copied as without smart SR.
+  What SR makes of the render goes through `SmartSrRestore.hlsl` ("The picture
+  after SR" below). If smart SR cannot run on a raw frame at the work size, the
+  frame is copied as without smart SR.
+- Where it cannot run at all (`SmartSrOff`: a shader file of its own is missing, the
+  source is HLG or linear float, or HDR10 is shown as SDR) the engine says so in the
+  `StageRequest`, and `describeStages` gives the graph of the switch off: same
+  order, same SR, same skip at the same size, none of the memory of smart SR. The
+  log and the row under the switch give the reason. A network stream that changes
+  between PQ and HLG rebuilds the graph while the switch is on. Without
+  `SmartSrWhite.dxil` smart SR runs with the fixed white of 280 nits.
+- HDR10 shown as SDR: `stageRequest` uses the last answer about the display and does not
+  ask itself, since a query that no `hdrOutput` follows would hide a display change from
+  the check in the frame loop. `applyDisplayHdr` sets `hdrOutput` and describes the
+  stages again where the two contradict each other (`smartSrMissedDisplay`).
 - Order: SR has to read the source's own scaled picture. In list mode without
   NR anti-aliasing normally runs at source size ahead of SR; with smart SR it
   runs behind SR (`ChainExecutionRequest::smartSr`; the SR step then also exists
@@ -70,7 +80,9 @@ Smart SR is therefore its own switch on the single SR pass.
   into the input conversion) and only weakens the detection.
 - Status: `PlayerSnapshot::smartSr*` -> `QmlPlayerBridge::smartSrStatus`
   ("超分之前有会改动画面的处理…" / "正在检测…" / "检测到渲染分辨率 WxH…" /
-  "画面不是放大输出…") under the switch.
+  "画面不是放大输出…" / "缺少智能超分的着色器文件…" / "智能超分只支持 SDR 和
+  HDR10…" / "HDR10 正以 SDR 显示…") under the switch. While it says why smart SR does not run, the 4K notice
+  above does not offer to switch it on.
 - Field log: one `[smart-sr] probes N: in use=.. kept=.. none=.. other=.. flat=..`
   line per 40 probes (about 20 s at 60 fps).
 - Storage (after merging upstream 2.2.1, which took presets v38/v39, library
@@ -238,6 +250,79 @@ scalers: dark 0.50 and bright 1.49 of the render's strokes before, 0.96 and 1.05
 (`veyra_sr_quality_tests OUT smart-hdr`, new; fails with the old shader). SR stage 5.3 ms
 before and now. `supersample` and `dual-restore` still pass. SDR does not restore a base
 and is not changed.
+
+(Superseded: the next section replaces this restore for smart SR, and
+`HdrVideoSrRestore.hlsl` is again what it was before smart SR.)
+
+## The picture after SR (2026-12-20)
+
+`SmartSrRestore.hlsl` turns the result of RTX Video SR into the output, for HDR10 and SDR.
+
+Why HDR10 does not go through SR as PQ codes: since the native 1.8.3.0 path
+(`hdrVideoSrPq10_`) thin text was back. SR's edges are symmetric in the codes it reads; in PQ
+codes they are asymmetric in light, so dark strokes on a bright page lose weight, bright ones on
+dark gain it, and the page gets bright rims and grain. Two HOME screenshots, quality 4, the
+console's own 4K picture = 100 % (measured again 2027-01-01, "SR on PQ codes" is main 2.2.7):
+
+| | SR on PQ codes | now |
+|---|---|---|
+| dark text, light the strokes take from the page (nine places) | 71-86 %, one 99 % | 95-99 %, one 105 % |
+| light text on dark, light it adds | 114-136 % | 103-114 % |
+| brightest rim beside dark text (console 31-126 nits) | 118-265 nits | 26-79 nits |
+| flat page, standard deviation | 0.21-0.71 nit | 0 nit |
+
+HDR10 in three steps:
+
+1. `SmartSrProxy` (`HdrColor.hlsli`) turns the render into sRGB codes, linear up to 0.9 of a white
+   and compressed above. RTX Video SR reads and writes it as R10G10B10A2 on native 1.8.3.0; 8 bits
+   left a pattern of 0.75-0.86 nit on the flat page.
+2. The white follows the picture. When a probe completes, `SmartSrWhite.hlsl` bins a 64x36 grid of
+   the source by brightness; the 256 bins sit behind the probe statistics and come back in the same
+   readback. The white is the 98th percentile over 0.9, between 280 and 1000 nits, half way per
+   probe and held within 5 %. `VEYRA_TEST_SMART_SR_HDR_WHITE` (100-2000) fixes it.
+3. `SmartSrRestore.hlsl` adds what SR changed, against a bilinear enlargement of its own input, to
+   the same enlargement of the HDR render. Both are mixed in sRGB codes, so on an edge they cancel
+   and SR's own edge is left. The result stays within the 4x4 render pixels around it, which keeps
+   SR's rims and dots out. Above the knee of the proxy the enlarged render stays.
+
+SDR takes steps 1 and 3 without the proxy: the render's own sRGB codes, in 10 bits on native
+1.8.3.0. Without a found render SDR keeps the ordinary pass, in the same 10 bits (8 with the switch
+off); HDR10 takes the three steps for the whole source. A source at the output size is copied.
+
+Then the weight of dark text. SR draws dark strokes on a bright page thinner and the page beside
+them brighter, so small text looked faint. Each pixel goes towards the darkest of the 3x3 around it
+by the share that brings the light of the neighbourhood (gaussian, sigma 2 px) back to the source
+picture's. Only where the neighbourhood has no bright skew, so light text on dark keeps what SR
+gives it. Light the strokes take, the source picture = 100 %, quality 4 ("SR alone" on HDR10 is SR
+on the proxy, not main; grey notes and HDR10 page measured 2026-12-20):
+
+| | SR alone | now |
+|---|---|---|
+| HDR10, settings page: labels and menu / grey note | 66-70 % / 51 % | 94-96 % / 92 % |
+| SDR, settings page: labels and menu / grey note | 81-90 % / 83 % | 99-100 % / 98 % |
+
+The price: black text on white is further from a page drawn natively in 4K than with main (RGB
+error at 1080 lines, HDR10 16.4 -> 18.8, SDR 12.3 -> 16.3; the whole test page, HDR10 11.2 -> 11.2,
+SDR 8.7 -> 10.3).
+
+Colour behind the aligned 2x scaler. That scaler gets a 4:2:2 signal: it enlarges luma only, repeats
+each colour sample over two render columns, and its chroma rows lie on the even lines. Icons had
+dark rims on one side. `SmartSrReduce.hlsl` (coding bit 3) keeps its inverse for luma and takes
+colour from the even rows and columns; a column that repeats its neighbour is filled between its
+neighbours as far as luma went. `SmartSrRestore.hlsl` compares the light half a source pixel off
+there, where that scaler puts its samples. Rims darker than a red shape, in % of the shape: HDR10
+12.9 -> 1.2, SDR 8.7 -> 1.6, bright red on near-white in SDR 11.8 -> 5.9 (the halos of the scaler
+are cut off at 0 and 255 there, so luma is not recovered exactly).
+
+Tests (by hand, they need the card): `veyra_sr_quality_tests OUT smart-hdr` draws strokes, red shapes, strokes of one colour on
+another and a 1440-line source on a 4K output, in HDR10 and SDR, through both scalers, and a page of
+700 nits for the white. The strokes are checked twice, by their width in codes and by the light they
+take from the page (`darkLight`): SR on PQ codes keeps the width and
+loses the light (HDR10, bilinear and aligned 2x: 0.70 and 0.69 before, 0.98 and 0.97 now). `smart-hdr RAW` and `smart-sdr RAW` run a stored 3840x2160 picture, with
+`off` behind it the ordinary SR on its middle.
+
+No SDR capture of the aligned 2x scaler was at hand: that its colour is repeated there too is an
+assumption, and a sample that is no repeat is left alone.
 
 The sections below record the work on the 2.1.1 base (feature/smart-sr), where
 `VEYRA_TEST_SMART_SR_HEIGHT` was the test switch.

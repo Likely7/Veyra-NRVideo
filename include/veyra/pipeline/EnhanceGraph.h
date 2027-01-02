@@ -173,6 +173,7 @@ struct EnhanceGraphDesc {
     // (smartSrNativeCopy, the skip of uncompressed sources) and anything else keeps SR.
     // smartSrBlocked: asked for, but a stage ahead of SR changes the picture.
     bool smartSr=false,smartSrNativeCopy=false,smartSrBlocked=false;
+    SmartSrOff smartSrOff=SmartSrOff::No; // asked for, but it cannot run at all
     uint32_t firstSrWidth=0,firstSrHeight=0,dualSrQuality=engine::kDefaultVideoSrQuality;
     uint32_t finalSrQuality()const{return dualSr?dualSrQuality:videoSrQuality;}
     bool firstSrEnlarges()const{return firstSrWidth!=sourceWidth||firstSrHeight!=sourceHeight;}
@@ -872,6 +873,11 @@ public:
     bool smartSrDetecting() const { return smartSrAuto_; }
     bool smartSrSettled() const { return smartSrSettled_; }
     bool smartSrBlocked() const { return desc_.smartSrBlocked; }
+    SmartSrOff smartSrOff() const { return desc_.smartSrOff; }
+    // Every shader smart SR cannot do without. The engine asks before it describes a graph, so an
+    // incomplete installation loses smart SR and nothing else.
+    static bool smartSrFilesPresent();
+    float smartSrHdrWhite() const { return smartSrHdrWhite_; }  // nits; 0 on SDR
     Extent smartSrExtent() const { return {smartSrW_,smartSrH_}; }
     const SmartSrVerdict& smartSrVerdict() const { return smartSrVerdict_; }
     bool nrEnabled() const { return nrEnabled_ && !nrPreparing_; }
@@ -1248,7 +1254,9 @@ private:
     ComputePass workReducePass_;   // source -> display-capped preview extent
     bool srResolveSrgb_ = false; // Sampling the SDR SR result decodes sRGB before filtering.
     ComputePass smartSrPass_;                   // SmartSrReduce: descale rows / columns
+    ComputePass smartSrRestorePass_;            // SmartSrRestore: SR's change on the render
     ComputePass smartSrProbeReducePass_, smartSrProbeResidualPass_;
+    ComputePass smartSrWhitePass_;              // SmartSrWhite: brightness bins behind the probe statistics
     ComputePass firstSrRestorePass_;
     ComputePass downsamplePass_,downsampleEncodePass_,downsampleEncode2xPass_,downsampleEncode3To2Pass_,residualPass_,stackProtectionPass_,flowAdaptPass_;
     ComputePass flowRefinePass_,flowFillPass_,fgFlowAdaptPass_,flowClaimPass_;
@@ -1490,6 +1498,12 @@ private:
     std::wstring vsr183Directory_;
     bool vsr183Native_ = false;
     bool hdrVideoSrPq10_ = false;
+    // Smart SR on HDR10: the white of its proxy (nits), 0 otherwise. It follows the picture
+    // (smartSrHdrWhiteAuto_) unless VEYRA_TEST_SMART_SR_HDR_WHITE fixes it.
+    float smartSrHdrWhite_ = 0, smartSrHdrWhiteLogged_ = 0;
+    bool smartSrHdrWhiteAuto_ = false;
+    // RTX Video SR in/out as R10G10B10A2: PQ10, or the smart SR proxy on native 1.8.3.0.
+    bool videoSr10Bit_ = false;
     uint32_t nrSeh_ = 0;
     // Init1Ext succeeded: Shutdown1 is owed before the snippet DLL is unloaded.
     bool nrSnippetInitialized_ = false;
